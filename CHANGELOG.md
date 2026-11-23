@@ -122,6 +122,9 @@ it is tagged.
   written from where it's kept, with the rest, in one write of many
   pieces: answering queries takes another 11% less CPU, with no buffer the
   size of a query's events taken and given back each time.
+- Events' base64 content is read and written with SIMD: storing events
+  takes 4% less CPU, as a quarter of Dreamith's are gift wraps, and
+  answering queries 4% less.
 - The relay allocates memory with mimalloc rather than the C library's
   allocator: the release binaries' musl's is slow with many threads.
   Storing a flood of events goes about 6% faster on 5% less CPU, and

@@ -39,9 +39,6 @@
 use std::borrow::Cow;
 use std::cmp::Ordering;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-
 use crate::analysis::{self, Analysis, Sentiment};
 use crate::event::{Event, is_hex64};
 
@@ -133,8 +130,8 @@ fn decode_base64(content: &str) -> Option<Vec<u8>> {
     if content.is_empty() || !content.len().is_multiple_of(4) {
         return None;
     }
-    let bytes = STANDARD.decode(content).ok()?;
-    (STANDARD.encode(&bytes) == content).then_some(bytes)
+    let bytes = base64_simd::STANDARD.decode_to_vec(content).ok()?;
+    (base64_simd::STANDARD.encode_to_string(&bytes) == content).then_some(bytes)
 }
 
 /// NIP-04 content, `base64?iv=base64`, as the ciphertext's bytes then the
@@ -258,11 +255,13 @@ impl<'a> Content<'a> {
     fn push_text(self, out: &mut String) {
         match self {
             Content::Text(text) => out.push_str(text),
-            Content::Base64(bytes) => STANDARD.encode_string(bytes, out),
+            // With SIMD: a third of the work of writing out stored events
+            // that aren't kept as JSON, in base64 as many are.
+            Content::Base64(bytes) => base64_simd::STANDARD.encode_append(bytes, out),
             Content::Nip04 { ciphertext, iv } => {
-                STANDARD.encode_string(ciphertext, out);
+                base64_simd::STANDARD.encode_append(ciphertext, out);
                 out.push_str(NIP04_IV);
-                STANDARD.encode_string(iv, out);
+                base64_simd::STANDARD.encode_append(iv, out);
             }
         }
     }
@@ -851,6 +850,8 @@ pub fn tag_value(value: &str) -> Vec<u8> {
 mod tests {
     use super::*;
     use crate::event::tests::signed;
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
 
     fn roundtrip(event: &Event) -> Event {
         let record = encode(event);
@@ -1038,6 +1039,51 @@ mod tests {
             json.len()
         );
         assert_eq!(roundtrip(&event), event);
+    }
+
+    /// SIMD base64 reads and writes it as the base64 crate does, only text
+    /// that encodes back to exactly itself taken for base64.
+    #[test]
+    fn decodes_and_encodes_base64_as_the_base64_crate_does() {
+        let old = |content: &str| {
+            if content.is_empty() || !content.len().is_multiple_of(4) {
+                return None;
+            }
+            let bytes = STANDARD.decode(content).ok()?;
+            (STANDARD.encode(&bytes) == content).then_some(bytes)
+        };
+        let mut cases: Vec<String> = Vec::new();
+        for len in 0..300usize {
+            let bytes: Vec<u8> = (0..len).map(|i| (i * 31 + len) as u8).collect();
+            let encoded = STANDARD.encode(&bytes);
+            let mut written = String::from("x");
+            base64_simd::STANDARD.encode_append(&bytes, &mut written);
+            assert_eq!(written[1..], encoded, "{len}");
+            cases.push(encoded);
+        }
+        for odd in [
+            "QQ",
+            "QQ=",
+            "QQ==",
+            "QR==",
+            "QUI=",
+            "QUJ=",
+            "QUJD",
+            "Q===",
+            "====",
+            "QQ==QQ==",
+            "QU JD",
+            "QUJD\n",
+            "-_-_",
+            "QUJD+/+/",
+            "AAAA",
+            "aGVsbG8gd29ybGQ=",
+        ] {
+            cases.push(odd.into());
+        }
+        for case in &cases {
+            assert_eq!(decode_base64(case), old(case), "{case:?}");
+        }
     }
 
     #[test]
