@@ -600,7 +600,15 @@ fn push_json_str(out: &mut String, value: &str) {
     let mut start = 0;
     let mut i = 0;
     while i < bytes.len() {
-        // Eight bytes at a time while there's nothing to escape.
+        // Sixteen bytes at a time while there's nothing to escape, then
+        // eight.
+        #[cfg(target_arch = "x86_64")]
+        if let Some(chunk) = bytes.get(i..i + 16)
+            && !needs_escape_16(chunk.try_into().unwrap())
+        {
+            i += 16;
+            continue;
+        }
         if let Some(chunk) = bytes.get(i..i + 8)
             && !needs_escape(u64::from_ne_bytes(chunk.try_into().unwrap()))
         {
@@ -647,6 +655,22 @@ fn needs_escape(chunk: u64) -> bool {
     below(chunk, 0x20)
         || zero(chunk ^ (ONES * u64::from(b'"')))
         || zero(chunk ^ (ONES * u64::from(b'\\')))
+}
+
+/// Whether any of sixteen bytes must be escaped in a JSON string, as
+/// [`needs_escape`] says of eight.
+#[cfg(target_arch = "x86_64")]
+fn needs_escape_16(chunk: &[u8; 16]) -> bool {
+    use std::arch::x86_64::*;
+    // SAFETY: SSE2 is part of x86_64; the load is unaligned, of 16 bytes.
+    unsafe {
+        let x = _mm_loadu_si128(chunk.as_ptr().cast());
+        // Below 0x20 as unsigned bytes: no greater than its least with 0x1f.
+        let control = _mm_cmpeq_epi8(_mm_min_epu8(x, _mm_set1_epi8(0x1f)), x);
+        let quote = _mm_cmpeq_epi8(x, _mm_set1_epi8(b'"' as i8));
+        let backslash = _mm_cmpeq_epi8(x, _mm_set1_epi8(b'\\' as i8));
+        _mm_movemask_epi8(_mm_or_si128(control, _mm_or_si128(quote, backslash))) != 0
+    }
 }
 
 /// The tags of an event.
@@ -1039,6 +1063,21 @@ mod tests {
             json.len()
         );
         assert_eq!(roundtrip(&event), event);
+    }
+
+    /// Sixteen bytes at a time, as a byte at a time: every byte, anywhere.
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn finds_what_to_escape_sixteen_bytes_at_a_time() {
+        for byte in 0..=255u8 {
+            let must = byte < 0x20 || byte == b'"' || byte == b'\\';
+            for at in 0..16 {
+                let mut chunk = [b'a'; 16];
+                chunk[at] = byte;
+                assert_eq!(needs_escape_16(&chunk), must, "{byte:#x} at {at}");
+            }
+        }
+        assert!(!needs_escape_16(&[0xff; 16]));
     }
 
     /// SIMD base64 reads and writes it as the base64 crate does, only text
