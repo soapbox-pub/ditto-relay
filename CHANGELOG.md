@@ -87,11 +87,13 @@ it is tagged.
   durable, so the database's files grew by about as much as was written
   in 10 seconds: after storing a flood of events they're 40% smaller, and
   the relay holds 20% less memory.
-- After each checkpoint the relay unmaps the database's pages it has
-  mapped in. They stay in the page cache, and are read from there again
-  as they're needed; LMDB maps in every page a write copies, so storing
-  events alone left all of them counted in the relay's memory: 740 MB
-  after storing 200,000 events, 410 MB now.
+- After a checkpoint, at most once a minute, the relay unmaps the pages
+  of the records file it has mapped in. They stay in the page cache, and
+  are read from there again as they're needed; LMDB maps in every page a
+  write copies, so storing events alone left all of them counted in the
+  relay's memory: 740 MB after storing 200,000 events, 410 MB now. Once
+  a second, after every checkpoint, unmapping them took most of a quiet
+  relay's CPU, walking the map of the whole file.
 - Only text that looks like prose has its language and sentiment guessed:
   three words of letters or more, making up at least half of it. In hex,
   base64, JSON and identifiers, whatlang found languages, Welsh most of
