@@ -553,6 +553,21 @@ struct Checkpoints {
     released: Instant,
 }
 
+impl Drop for Store {
+    fn drop(&mut self) {
+        // A checkpoint being made durable writes in the database's
+        // directory: done with before the store's let go, so that one
+        // opened there after doesn't race it to the file.
+        let checkpoints = self
+            .checkpoints
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(thread) = checkpoints.finishing.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
 /// How often, at most, the records' pages are unmapped, after a checkpoint.
 /// Unmapping them walks the map of the whole file, and the pages read since
 /// are faulted in again as they're read: after every checkpoint, once a
