@@ -116,9 +116,12 @@ it is tagged.
   memory rather than 27.
 - WebSocket connections are the relay's own, rather than tungstenite's,
   through axum: frames are read into one buffer and unmasked in place,
-  and what's sent is framed straight into one buffer, an EVENT message's
-  JSON copied once, then written at once. Queries take 9-16% less CPU,
-  and sending to live subscriptions 4% less.
+  and what's sent is framed straight into one buffer, then written at
+  once. Queries take 9-16% less CPU, and sending to live subscriptions 4%
+  less. An EVENT message's JSON of 1 KiB or more isn't copied into it, but
+  written from where it's kept, with the rest, in one write of many
+  pieces: answering queries takes another 11% less CPU, with no buffer the
+  size of a query's events taken and given back each time.
 - The relay allocates memory with mimalloc rather than the C library's
   allocator: the release binaries' musl's is slow with many threads.
   Storing a flood of events goes about 6% faster on 5% less CPU, and

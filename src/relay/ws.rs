@@ -1,11 +1,13 @@
 //! WebSocket (RFC 6455), the server's side, over an upgraded HTTP/1.1
 //! connection. Frames are read into one buffer and unmasked in place; what's
-//! sent is framed straight into one buffer, an EVENT message's JSON copied
-//! once, and written at once when flushed. No extensions are taken: a
-//! client offering compression is answered without it.
+//! sent is framed straight into one buffer, and written at once when
+//! flushed, an EVENT message's JSON, if it's big, written from where it's
+//! kept rather than copied in. No extensions are taken: a client offering
+//! compression is answered without it.
 
+use std::collections::VecDeque;
 use std::future::Future;
-use std::io;
+use std::io::{self, IoSlice};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll, Waker};
@@ -408,16 +410,32 @@ struct Out {
 
 struct OutState {
     io: Box<dyn Write>,
+    /// What's framed, but for the events' JSON spliced in.
     buf: Vec<u8>,
-    /// How much of `buf` is sent.
+    /// Events' JSON to send where it's kept, each at its place in `buf`,
+    /// in order: the bytes of `buf` before it go first.
+    spliced: VecDeque<(usize, Arc<String>)>,
+    /// How much of `buf` is sent, and of the first JSON spliced, once
+    /// what's before it is.
     sent: usize,
+    sent_spliced: usize,
+    /// How much waits to be sent, in all.
+    unsent: usize,
 }
 
 /// The most a [`Direct`] lets wait unsent before it refuses more.
 const MAX_UNSENT: usize = 16 << 20;
 
+/// An event's JSON this long or longer is spliced in rather than copied:
+/// a write of one more piece costs more than copying less than this.
+const SPLICE_AT: usize = 1024;
+
+/// The most pieces written at once.
+const MAX_SLICES: usize = 64;
+
 impl OutState {
     fn header(&mut self, opcode: u8, len: usize) {
+        let framed = self.buf.len();
         self.buf.push(0x80 | opcode);
         match len {
             0..=125 => self.buf.push(len as u8),
@@ -430,35 +448,88 @@ impl OutState {
                 self.buf.extend_from_slice(&(len as u64).to_be_bytes());
             }
         }
+        // The payload's counted as it's framed, or spliced.
+        self.unsent += self.buf.len() - framed;
     }
 
-    fn event(&mut self, sub_id: &str, json: &str) {
+    /// Frame `bytes` of the message whose header is framed.
+    fn push(&mut self, bytes: &[u8]) {
+        self.buf.extend_from_slice(bytes);
+        self.unsent += bytes.len();
+    }
+
+    fn event(&mut self, sub_id: &str, json: &Arc<String>) {
         const OPEN: &[u8] = b"[\"EVENT\",";
         self.header(TEXT, OPEN.len() + sub_id.len() + 1 + json.len() + 1);
-        self.buf.extend_from_slice(OPEN);
-        self.buf.extend_from_slice(sub_id.as_bytes());
-        self.buf.push(b',');
-        self.buf.extend_from_slice(json.as_bytes());
-        self.buf.push(b']');
+        self.push(OPEN);
+        self.push(sub_id.as_bytes());
+        self.push(b",");
+        if json.len() >= SPLICE_AT {
+            self.spliced.push_back((self.buf.len(), json.clone()));
+            self.unsent += json.len();
+        } else {
+            self.push(json.as_bytes());
+        }
+        self.push(b"]");
     }
 
     fn unsent(&self) -> usize {
-        self.buf.len() - self.sent
+        self.unsent
+    }
+
+    /// Note that `n` bytes more of what's unsent are sent.
+    fn advance(&mut self, mut n: usize) {
+        self.unsent -= n;
+        while n > 0 {
+            match self.spliced.front() {
+                Some((place, _)) if self.sent < *place => {
+                    let k = n.min(place - self.sent);
+                    self.sent += k;
+                    n -= k;
+                }
+                Some((_, json)) => {
+                    let k = n.min(json.len() - self.sent_spliced);
+                    self.sent_spliced += k;
+                    n -= k;
+                    if self.sent_spliced == json.len() {
+                        self.spliced.pop_front();
+                        self.sent_spliced = 0;
+                    }
+                }
+                None => {
+                    self.sent += n;
+                    n = 0;
+                }
+            }
+        }
     }
 
     /// Send what it can of what's framed: ready once it's all sent, and
     /// flushed from any layer between, as TLS.
     fn poll_send(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        while self.sent < self.buf.len() {
-            let OutState { io, buf, sent } = self;
-            match Pin::new(&mut **io).poll_write(cx, &buf[*sent..]) {
+        let mut wrote = false;
+        while self.unsent > 0 {
+            let OutState {
+                io,
+                buf,
+                spliced,
+                sent,
+                sent_spliced,
+                ..
+            } = &mut *self;
+            let slices = slices(buf, spliced, *sent, *sent_spliced);
+            let written = Pin::new(&mut **io).poll_write_vectored(cx, &slices);
+            match written {
                 Poll::Ready(Ok(0)) => return Poll::Ready(Err(io::ErrorKind::WriteZero.into())),
-                Poll::Ready(Ok(n)) => *sent += n,
+                Poll::Ready(Ok(n)) => {
+                    self.advance(n);
+                    wrote = true;
+                }
                 Poll::Ready(Err(err)) => return Poll::Ready(Err(err)),
                 Poll::Pending => return Poll::Pending,
             }
         }
-        if self.sent > 0 {
+        if wrote {
             self.buf.clear();
             self.sent = 0;
             if self.buf.capacity() > KEEP_BUFFER {
@@ -469,12 +540,47 @@ impl OutState {
     }
 }
 
+/// The pieces of what's unsent, in order, of `buf` from `sent` with `spliced`
+/// spliced in, the first from `sent_spliced` if `sent` is at its place: as
+/// many as are written at once at most.
+fn slices<'b>(
+    buf: &'b [u8],
+    spliced: &'b VecDeque<(usize, Arc<String>)>,
+    sent: usize,
+    sent_spliced: usize,
+) -> Vec<IoSlice<'b>> {
+    let mut slices = Vec::with_capacity(MAX_SLICES);
+    let mut at = sent;
+    for (n, (place, json)) in spliced.iter().enumerate() {
+        if slices.len() + 2 > MAX_SLICES {
+            return slices;
+        }
+        if at < *place {
+            slices.push(IoSlice::new(&buf[at..*place]));
+        }
+        let from = if n == 0 && sent == *place {
+            sent_spliced
+        } else {
+            0
+        };
+        slices.push(IoSlice::new(&json.as_bytes()[from..]));
+        at = *place;
+    }
+    if at < buf.len() {
+        slices.push(IoSlice::new(&buf[at..]));
+    }
+    slices
+}
+
 impl Writer {
     pub(super) fn new(io: Box<dyn Write>) -> Writer {
         let state = OutState {
             io,
             buf: Vec::new(),
+            spliced: VecDeque::new(),
             sent: 0,
+            sent_spliced: 0,
+            unsent: 0,
         };
         Writer {
             out: Arc::new(Out {
@@ -492,12 +598,12 @@ impl Writer {
     pub fn text(&mut self, text: &str) {
         let mut state = self.state();
         state.header(TEXT, text.len());
-        state.buf.extend_from_slice(text.as_bytes());
+        state.push(text.as_bytes());
     }
 
     /// `["EVENT", sub_id, event]`, the subscription id [quoted](super::quoted)
     /// and the event serialized.
-    pub fn event(&mut self, sub_id: &str, json: &str) {
+    pub fn event(&mut self, sub_id: &str, json: &Arc<String>) {
         self.state().event(sub_id, json);
     }
 
@@ -509,14 +615,14 @@ impl Writer {
     pub fn pong(&mut self, payload: &[u8]) {
         let mut state = self.state();
         state.header(PONG, payload.len());
-        state.buf.extend_from_slice(payload);
+        state.push(payload);
     }
 
     /// A close frame, with a status code.
     pub fn close(&mut self, code: u16) {
         let mut state = self.state();
         state.header(CLOSE, 2);
-        state.buf.extend_from_slice(&code.to_be_bytes());
+        state.push(&code.to_be_bytes());
     }
 
     /// Send what's framed.
@@ -551,7 +657,7 @@ impl Direct {
     /// once, if nothing else waits to be: the rest is left to the
     /// connection, as is all of it if something else waits, to send with
     /// that. Returns false, and sends nothing, if too much waits already.
-    pub fn event(&self, sub_id: &str, json: &str) -> bool {
+    pub fn event(&self, sub_id: &str, json: &Arc<String>) -> bool {
         let mut state = self.0.state.lock().expect("unpoisoned");
         let unsent = state.unsent();
         if unsent > MAX_UNSENT {
@@ -772,7 +878,7 @@ mod tests {
         let mut writer = Writer::new(Box::new(server));
         let long = "y".repeat(60_000);
         writer.text("short");
-        writer.event("\"sub\"", "{\"id\":1}");
+        writer.event("\"sub\"", &Arc::new("{\"id\":1}".into()));
         writer.text(&long);
         writer.ping();
         writer.pong(b"pp");
@@ -822,7 +928,7 @@ mod tests {
         }
 
         // Sent at once, nothing waiting.
-        assert!(direct.event("\"a\"", "1"));
+        assert!(direct.event("\"a\"", &Arc::new("1".into())));
         let (c, got) = read(client, frame("\"a\"", "1").len()).await;
         assert_eq!(got, frame("\"a\"", "1"));
         client = c;
@@ -830,7 +936,7 @@ mod tests {
         // What the connection framed goes first, then this, both sent when
         // it flushes.
         writer.text("t");
-        assert!(direct.event("\"b\"", "2"));
+        assert!(direct.event("\"b\"", &Arc::new("2".into())));
         writer.flush().await.unwrap();
         let mut expect = vec![0x81, 1, b't'];
         expect.extend(frame("\"b\"", "2"));
@@ -838,16 +944,111 @@ mod tests {
         assert_eq!(got, expect);
         client = c;
 
-        // More than the socket takes: the rest is the connection's to send.
-        let long = "x".repeat(200);
-        assert!(direct.event("\"c\"", &long));
-        tokio::time::timeout(std::time::Duration::from_secs(1), writer.wanted())
-            .await
-            .unwrap();
-        let reading = tokio::spawn(read(client, frame("\"c\"", &long).len()));
-        writer.flush().await.unwrap();
-        let (_, got) = reading.await.unwrap();
-        assert_eq!(got, frame("\"c\"", &long));
+        // More than the socket takes: the rest is the connection's to send,
+        // whether it's copied in or spliced.
+        for long in ["x".repeat(200), "z".repeat(SPLICE_AT * 3)] {
+            assert!(direct.event("\"c\"", &Arc::new(long.clone())));
+            tokio::time::timeout(std::time::Duration::from_secs(1), writer.wanted())
+                .await
+                .unwrap();
+            let reading = tokio::spawn(read(client, frame("\"c\"", &long).len()));
+            writer.flush().await.unwrap();
+            let (c, got) = reading.await.unwrap();
+            assert_eq!(got, frame("\"c\"", &long));
+            client = c;
+        }
+    }
+
+    /// A socket that takes a few bytes a write, gathered from the pieces
+    /// it's given, and isn't ready every other time it's asked.
+    struct Trickle {
+        got: Arc<Mutex<Vec<u8>>>,
+        ready: bool,
+    }
+
+    impl AsyncWrite for Trickle {
+        fn poll_write(
+            self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            buf: &[u8],
+        ) -> Poll<io::Result<usize>> {
+            self.poll_write_vectored(cx, &[IoSlice::new(buf)])
+        }
+
+        fn poll_write_vectored(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            slices: &[IoSlice<'_>],
+        ) -> Poll<io::Result<usize>> {
+            self.ready = !self.ready;
+            if !self.ready {
+                cx.waker().wake_by_ref();
+                return Poll::Pending;
+            }
+            let mut left = 7;
+            let mut got = self.got.lock().unwrap();
+            for slice in slices {
+                let n = left.min(slice.len());
+                got.extend_from_slice(&slice[..n]);
+                left -= n;
+                if left == 0 {
+                    break;
+                }
+            }
+            Poll::Ready(Ok(7 - left))
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    /// Events' JSON spliced in, long, or copied, short, and other messages
+    /// between, sent a few bytes at a time, come out as they were framed,
+    /// past as many pieces as are written at once.
+    #[tokio::test]
+    async fn sends_spliced_json_in_order() {
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let mut writer = Writer::new(Box::new(Trickle {
+            got: got.clone(),
+            ready: false,
+        }));
+        let mut expect = Vec::new();
+        for round in 0..3 {
+            for n in 0..MAX_SLICES {
+                let len = if n % 3 == 0 {
+                    10 + n
+                } else {
+                    SPLICE_AT + n * 37
+                };
+                let json = Arc::new(format!(
+                    "\"{}\"",
+                    char::from(b'a' + (n % 26) as u8).to_string().repeat(len)
+                ));
+                writer.event("\"s\"", &json);
+                let text = format!("[\"EVENT\",\"s\",{json}]");
+                expect.push(0x81);
+                match text.len() {
+                    len @ 0..=125 => expect.push(len as u8),
+                    len => {
+                        expect.push(126);
+                        expect.extend_from_slice(&(len as u16).to_be_bytes());
+                    }
+                }
+                expect.extend_from_slice(text.as_bytes());
+                if n % 10 == 0 {
+                    writer.ping();
+                    expect.extend_from_slice(&[0x89, 0]);
+                }
+            }
+            writer.flush().await.unwrap();
+            assert_eq!(*got.lock().unwrap(), expect, "round {round}");
+            assert_eq!(writer.state().unsent(), 0);
+        }
     }
 
     #[test]
