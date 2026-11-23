@@ -6,6 +6,11 @@ it is tagged.
 
 ## [2.5.2]
 
+- NIP-11 lists NIP-85 among the supported NIPs while the relay serves
+  trusted assertions, as it does unless `nip85` is off, and NIP-17 and
+  NIP-59 while `auth_kinds` includes 1059, so that gift wraps are served
+  only to those they're for, once they've authenticated, as both ask of
+  relays.
 - The landing page is redone: the relay's name, large and centered over
   rippling purple silk drawn with WebGL, its address to copy, and live
   numbers: events stored, connections open, the average time to answer a
