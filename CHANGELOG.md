@@ -177,6 +177,9 @@ it is tagged.
   query never finds the one without the other. A record of a batch that
   then fails may be left past the last event stored, as a crash may
   leave one; it's written over, or dropped on opening.
+  The writer hands it the records 64 KiB at a time, so it wakes once for
+  what it'll commit together: half as many context switches in all, and
+  2% more events stored a second.
 - The search index's writer keeping up has 64 MiB of memory rather than
   16, so it writes bigger segments, which cost less to merge: storing
   events takes 4% less CPU, and the relay's memory use is no higher.

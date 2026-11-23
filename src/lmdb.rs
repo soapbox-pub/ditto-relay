@@ -1073,6 +1073,8 @@ impl Env {
             env: deferrer.env,
             deferrer,
             written: HashMap::new(),
+            unsent: Vec::new(),
+            unsent_bytes: 0,
             done: false,
         });
         let journal = self
@@ -1533,6 +1535,7 @@ impl<'env> RwTxn<'env> {
             let reading = std::mem::replace(&mut self.txn.ptrs[deferred.env], ptr::null_mut());
             // SAFETY: a read transaction, not used after.
             unsafe { ffi::mdb_txn_abort(reading) };
+            deferred.send();
             deferred.done = true;
             deferred.deferrer.commit()?;
         }
@@ -1592,6 +1595,8 @@ enum Op {
         db: Db,
         key: Box<[u8]>,
     },
+    /// Writes sent together, in order, so the thread wakes once for them.
+    Writes(Vec<Op>),
     Commit,
     Abort,
 }
@@ -1611,9 +1616,10 @@ impl Deferrer {
                 let mut dels = Vec::new();
                 // How much has been put since the last commit.
                 let mut unsaved = 0;
-                let mut next = None;
+                // Writes received together, still to make.
+                let mut queued = std::collections::VecDeque::new();
                 loop {
-                    let op = match next.take() {
+                    let op = match queued.pop_front() {
                         Some(op) => op,
                         None => match received.recv() {
                             Ok(op) => op,
@@ -1621,6 +1627,7 @@ impl Deferrer {
                         },
                     };
                     match op {
+                        Op::Writes(ops) => queued.extend(ops),
                         Op::Commit => {
                             let result = match (failed.take(), txn.take()) {
                                 (Some(err), _) => Err(err),
@@ -1646,6 +1653,7 @@ impl Deferrer {
                             txn = None;
                             failed = None;
                             dels.clear();
+                            queued.clear();
                             unsaved = 0;
                         }
                         _ if failed.is_some() => {}
@@ -1674,9 +1682,9 @@ impl Deferrer {
                             // its index is, is read by no one meanwhile, and
                             // if it isn't, is put again or dropped on
                             // opening; what's deleted waits for the commit.
-                            if unsaved >= COMMIT_AHEAD {
+                            if unsaved >= COMMIT_AHEAD && queued.is_empty() {
                                 match received.try_recv() {
-                                    Ok(op) => next = Some(op),
+                                    Ok(op) => queued.push_back(op),
                                     Err(mpsc::TryRecvError::Empty) => {
                                         if let Some(Err(err)) = txn.take().map(RwTxn::commit) {
                                             failed = Some(err);
@@ -1736,7 +1744,7 @@ fn apply_deferred(txn: &mut RwTxn, op: Op) -> Result<()> {
         Op::Del { db, key } => {
             txn.del(db, &key, None)?;
         }
-        Op::Commit | Op::Abort => unreachable!("not a write"),
+        Op::Writes(_) | Op::Commit | Op::Abort => unreachable!("not a write"),
     }
     Ok(())
 }
@@ -1748,6 +1756,9 @@ struct Deferred<'env> {
     deferrer: &'env Deferrer,
     /// What's been written, by table.
     written: HashMap<ffi::MDB_dbi, Written>,
+    /// The writes not sent yet, and how many bytes they put.
+    unsent: Vec<Op>,
+    unsent_bytes: usize,
     /// Whether it's been committed.
     done: bool,
 }
@@ -1759,12 +1770,27 @@ impl Deferred<'_> {
             .entry(db.dbi)
             .or_default()
             .insert(key.into(), Some(value.clone()));
-        self.deferrer.send(Op::Put {
+        self.unsent_bytes += value.len();
+        self.unsent.push(Op::Put {
             db,
             key: key.into(),
             value,
             flags,
         });
+        // As much at a time as the thread commits ahead: it wakes once for
+        // what it'll commit together, rather than once a write.
+        if self.unsent_bytes >= COMMIT_AHEAD {
+            self.send();
+        }
+    }
+
+    /// Send the writes not sent yet.
+    fn send(&mut self) {
+        if !self.unsent.is_empty() {
+            self.deferrer
+                .send(Op::Writes(std::mem::take(&mut self.unsent)));
+        }
+        self.unsent_bytes = 0;
     }
 
     fn del(&mut self, db: Db, key: &[u8]) {
@@ -1772,7 +1798,7 @@ impl Deferred<'_> {
             .entry(db.dbi)
             .or_default()
             .insert(key.into(), None);
-        self.deferrer.send(Op::Del {
+        self.unsent.push(Op::Del {
             db,
             key: key.into(),
         });
