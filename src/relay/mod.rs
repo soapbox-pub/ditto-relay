@@ -846,7 +846,7 @@ impl Connection {
         self.send_raw(text).await
     }
 
-    async fn send_event(&mut self, sub_id: &str, json: &str) -> Result<(), Disconnect> {
+    async fn send_event(&mut self, sub_id: &str, json: &Arc<String>) -> Result<(), Disconnect> {
         self.sink.event(&quoted(sub_id), json);
         self.flush_uncorked().await
     }

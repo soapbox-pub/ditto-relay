@@ -549,7 +549,30 @@ struct Checkpoints {
     last: Instant,
     /// The one being made durable, if any.
     finishing: Option<JoinHandle<()>>,
+    /// When the records' pages were last unmapped.
+    released: Instant,
 }
+
+impl Drop for Store {
+    fn drop(&mut self) {
+        // A checkpoint being made durable writes in the database's
+        // directory: done with before the store's let go, so that one
+        // opened there after doesn't race it to the file.
+        let checkpoints = self
+            .checkpoints
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(thread) = checkpoints.finishing.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// How often, at most, the records' pages are unmapped, after a checkpoint.
+/// Unmapping them walks the map of the whole file, and the pages read since
+/// are faulted in again as they're read: after every checkpoint, once a
+/// second, that took most of a quiet relay's CPU.
+const RELEASE_EVERY: Duration = Duration::from_secs(60);
 
 impl Store {
     /// Open the store at `dir`, creating it if need be. If the machine has
@@ -656,6 +679,7 @@ impl Store {
             checkpoints: Mutex::new(Checkpoints {
                 last: Instant::now(),
                 finishing: None,
+                released: Instant::now(),
             }),
             hidden: ArcSwap::default(),
             uncommitted: Mutex::default(),
@@ -729,6 +753,7 @@ impl Store {
             checkpoints: Mutex::new(Checkpoints {
                 last: Instant::now(),
                 finishing: None,
+                released: Instant::now(),
             }),
             hidden: ArcSwap::default(),
             uncommitted: Mutex::default(),
@@ -824,24 +849,34 @@ impl Store {
             self.headers.clone(),
             self.bodies,
         );
-        checkpoints.finishing = Some(std::thread::spawn(move || {
-            let start = Instant::now();
-            let finished = sync_headers(headers.as_deref())
-                .and_then(|()| checkpoint::finish(&env, &dir, &files, boot_id.as_deref(), &metas));
-            // The records written, and only read as they're asked for. The
-            // main file's pages are the indexes', which the writer walks all
-            // the time: unmapped, they'd be faulted in again at once.
-            env.release(bodies);
-            METRICS.checkpoints.since(start);
-            match finished {
-                Ok(()) if start.elapsed() > checkpoint::SLOW => tracing::warn!(
-                    "a checkpoint took {:.1?}: the disk may not keep up",
-                    start.elapsed()
-                ),
-                Ok(()) => tracing::debug!("checkpointed in {:.1?}", start.elapsed()),
-                Err(err) => tracing::error!("a checkpoint failed: {err:#}"),
-            }
-        }));
+        let release = checkpoints.released.elapsed() >= RELEASE_EVERY;
+        if release {
+            checkpoints.released = Instant::now();
+        }
+        let spawned = std::thread::Builder::new()
+            .name("checkpoint".into())
+            .spawn(move || {
+                let start = Instant::now();
+                let finished = sync_headers(headers.as_deref()).and_then(|()| {
+                    checkpoint::finish(&env, &dir, &files, boot_id.as_deref(), &metas)
+                });
+                // The records written, and only read as they're asked for. The
+                // main file's pages are the indexes', which the writer walks all
+                // the time: unmapped, they'd be faulted in again at once.
+                if release {
+                    env.release(bodies);
+                }
+                METRICS.checkpoints.since(start);
+                match finished {
+                    Ok(()) if start.elapsed() > checkpoint::SLOW => tracing::warn!(
+                        "a checkpoint took {:.1?}: the disk may not keep up",
+                        start.elapsed()
+                    ),
+                    Ok(()) => tracing::debug!("checkpointed in {:.1?}", start.elapsed()),
+                    Err(err) => tracing::error!("a checkpoint failed: {err:#}"),
+                }
+            });
+        checkpoints.finishing = Some(spawned.expect("failed to spawn a checkpoint's thread"));
     }
 
     /// Make a checkpoint of the latest commit, durably, before returning,
