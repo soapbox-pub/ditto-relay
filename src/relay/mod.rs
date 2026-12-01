@@ -359,6 +359,14 @@ fn nip11(config: &Config, keypair: &Keypair, public_url: &str) -> Value {
     if config.negentropy {
         nips.push(77);
     }
+    if config.nip85 {
+        nips.push(85);
+    }
+    // What NIP-17 and NIP-59 ask of relays: gift wraps served only to those
+    // they're for, once they've authenticated.
+    if config.auth_kinds.contains(&crate::store::GIFT_WRAP) {
+        nips.extend([17, 59]);
+    }
     nips.sort_unstable();
     let mut info = json!({
         "name": config.name,

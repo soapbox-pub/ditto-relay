@@ -385,6 +385,25 @@ async fn reads_are_open_without_auth_kinds() {
     assert_eq!(client.req("all", &[json!({})]).await, [dm.id.as_str()]);
 }
 
+/// NIP-17 and NIP-59 are said to be supported only while gift wraps are
+/// kept to those they're for.
+#[tokio::test]
+async fn says_it_guards_gift_wraps_only_if_it_does() {
+    for (auth_kinds, guarded) in [(vec![], false), (vec![4], false), (vec![4, 1059], true)] {
+        let relay = Relay::start_with(Config {
+            auth_kinds,
+            ..config()
+        })
+        .await;
+        let (_, body) = get(relay.addr, "application/nostr+json").await;
+        let info: Value = serde_json::from_str(&body).unwrap();
+        let nips = info["supported_nips"].as_array().unwrap();
+        for nip in [17, 59] {
+            assert_eq!(nips.contains(&json!(nip)), guarded, "{nip}: {nips:?}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn keeps_auth_kinds_to_their_parties() {
     let relay = Relay::start_with(Config {
@@ -696,10 +715,13 @@ async fn nip85_can_be_turned_off() {
         let found = client.req("a", &[filter]).await;
         assert_eq!(found.len(), usize::from(nip85), "nip85 = {nip85}");
 
-        // The key is the relay's all the same.
+        // The key is the relay's all the same; the NIP is said only if
+        // it's served.
         let (_, body) = get(relay.addr, "application/nostr+json").await;
         let info: Value = serde_json::from_str(&body).unwrap();
         assert_eq!(info["self"], relay_pubkey);
+        let nips = info["supported_nips"].as_array().unwrap();
+        assert_eq!(nips.contains(&json!(85)), nip85, "nip85 = {nip85}");
     }
 }
 
