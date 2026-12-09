@@ -6,6 +6,7 @@
 //! `ditto-relay.example.toml` lists every key with its default. Only `url`
 //! is required.
 
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, anyhow, bail};
@@ -69,6 +70,17 @@ pub struct Config {
     pub max_filter_values: usize,
     /// Reject events with `created_at` further than this many seconds in the future.
     pub max_future_seconds: u64,
+    /// How fast a client's allowance for REQ results refills, in bytes a
+    /// second: past it, its REQs wait. 0 turns the allowance off.
+    pub req_bytes_per_second: u64,
+    /// How much a client may download before its REQs wait.
+    pub req_burst_bytes: u64,
+    /// The longest a REQ is held for its client's allowance: one that would
+    /// wait longer is refused as rate-limited instead.
+    pub req_max_wait_seconds: u64,
+    /// Clients with no allowance: addresses, address ranges, and pubkeys
+    /// once they've authenticated.
+    pub req_exempt: Vec<Exempt>,
     /// Tags with longer names than a letter to index, so filter by.
     pub indexed_tags: Vec<String>,
     /// Whether replaceable and addressable events keep the versions they
@@ -125,6 +137,78 @@ pub struct Config {
     pub tls: Option<Tls>,
     /// Serving the relay as a Tor onion service too. None turns it off.
     pub tor: Option<Tor>,
+}
+
+/// A client let off the REQ allowance.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Exempt {
+    /// Addresses whose first `prefix` bits are `net`'s.
+    Net { net: IpAddr, prefix: u8 },
+    /// A pubkey, once a connection has authenticated as it.
+    Pubkey([u8; 32]),
+}
+
+impl Exempt {
+    /// An address (`127.0.0.1`), a range (`10.0.0.0/8`, `2001:db8::/32`),
+    /// or a pubkey in 64 lowercase hex.
+    fn parse(text: &str) -> anyhow::Result<Self> {
+        if let Some(pubkey) = decode_hex::<32>(text) {
+            return Ok(Exempt::Pubkey(pubkey));
+        }
+        let (addr, prefix) = match text.split_once('/') {
+            Some((addr, prefix)) => (addr, Some(prefix)),
+            None => (text, None),
+        };
+        let net: IpAddr = addr.parse().with_context(|| {
+            format!("req_exempt: {text:?} is not an address, a range, or a pubkey in hex")
+        })?;
+        let bits = if net.is_ipv4() { 32 } else { 128 };
+        let prefix = match prefix {
+            Some(prefix) => prefix
+                .parse::<u8>()
+                .ok()
+                .filter(|prefix| *prefix <= bits)
+                .with_context(|| format!("req_exempt: {text:?} has a bad prefix length"))?,
+            None => bits,
+        };
+        Ok(Exempt::Net { net, prefix })
+    }
+
+    /// Whether `ip` is among the addresses. An IPv4 address mapped into
+    /// IPv6 is taken as the IPv4 address it is.
+    pub fn covers(&self, ip: IpAddr) -> bool {
+        let Exempt::Net { net, prefix } = *self else {
+            return false;
+        };
+        let ip = ip.to_canonical();
+        let mask = |bits: u32, width: u32| match bits {
+            0 => 0u128,
+            bits => u128::MAX << (width - bits),
+        };
+        match (net, ip) {
+            (IpAddr::V4(net), IpAddr::V4(ip)) => {
+                let mask = mask(prefix.into(), 32) as u32;
+                u32::from(net) & mask == u32::from(ip) & mask
+            }
+            (IpAddr::V6(net), IpAddr::V6(ip)) => {
+                let mask = mask(prefix.into(), 128);
+                u128::from(net) & mask == u128::from(ip) & mask
+            }
+            _ => false,
+        }
+    }
+}
+
+impl std::fmt::Display for Exempt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Exempt::Net { net, prefix } if *prefix == if net.is_ipv4() { 32 } else { 128 } => {
+                write!(f, "{net}")
+            }
+            Exempt::Net { net, prefix } => write!(f, "{net}/{prefix}"),
+            Exempt::Pubkey(pubkey) => write!(f, "{}", hex::encode(pubkey)),
+        }
+    }
 }
 
 /// An image NIP-11 links to, as the icon or the banner.
@@ -231,6 +315,10 @@ struct File {
     max_limit: Option<u64>,
     max_filter_values: Option<usize>,
     max_future_seconds: Option<u64>,
+    req_bytes_per_second: Option<u64>,
+    req_burst_bytes: Option<u64>,
+    req_max_wait_seconds: Option<u64>,
+    req_exempt: Option<Vec<String>>,
     indexed_tags: Option<Vec<String>>,
     history: Option<bool>,
     history_excluded_kinds: Option<Vec<u16>>,
@@ -533,6 +621,17 @@ impl Config {
             // Generous enough for a big follow list.
             max_filter_values: file.max_filter_values.unwrap_or(20_000),
             max_future_seconds: file.max_future_seconds.unwrap_or(900),
+            // 2 Mbit/s, after 64 MiB at once: an app opening never waits,
+            // and the whole store takes weeks.
+            req_bytes_per_second: file.req_bytes_per_second.unwrap_or(256 * 1024),
+            req_burst_bytes: file.req_burst_bytes.unwrap_or(64 * 1024 * 1024),
+            req_max_wait_seconds: file.req_max_wait_seconds.unwrap_or(60),
+            req_exempt: file
+                .req_exempt
+                .unwrap_or_default()
+                .iter()
+                .map(|text| Exempt::parse(text))
+                .collect::<anyhow::Result<_>>()?,
             // NIP-48 proxies, NIP-89 clients, and NIP-36 content warnings.
             indexed_tags: file.indexed_tags.unwrap_or_else(|| {
                 ["proxy", "client", "content-warning"]
@@ -631,6 +730,11 @@ impl Config {
             Some(int(self.max_filter_values as u64)),
         );
         set("max_future_seconds", Some(int(self.max_future_seconds)));
+        set("req_bytes_per_second", Some(int(self.req_bytes_per_second)));
+        set("req_burst_bytes", Some(int(self.req_burst_bytes)));
+        set("req_max_wait_seconds", Some(int(self.req_max_wait_seconds)));
+        let exempt: Vec<String> = self.req_exempt.iter().map(Exempt::to_string).collect();
+        set("req_exempt", Some(texts(&exempt)));
         set("auth_kinds", Some(kinds(&self.auth_kinds)));
         set("indexed_tags", Some(texts(&self.indexed_tags)));
         set("history", Some(Value::Boolean(self.history)));
@@ -950,6 +1054,40 @@ mod tests {
     }
 
     #[test]
+    fn req_exempt_takes_addresses_ranges_and_pubkeys() {
+        let c = config(
+            "url = \"ws://x\"\nreq_exempt = [\"127.0.0.1\", \"10.0.0.0/8\", \"2001:db8::/32\", \
+             \"::1\", \"0000000000000000000000000000000000000000000000000000000000000002\"]",
+        )
+        .unwrap();
+        let covered = |ip: &str| {
+            let ip: IpAddr = ip.parse().unwrap();
+            c.req_exempt.iter().any(|exempt| exempt.covers(ip))
+        };
+        assert!(covered("127.0.0.1"));
+        assert!(!covered("127.0.0.2"));
+        assert!(covered("10.200.3.4"));
+        assert!(!covered("11.0.0.1"));
+        assert!(covered("2001:db8:1::5"));
+        assert!(!covered("2001:db9::5"));
+        assert!(covered("::1"));
+        // An IPv4 address as an IPv6 socket sees it.
+        assert!(covered("::ffff:10.1.2.3"));
+        let mut pubkey = [0; 32];
+        pubkey[31] = 2;
+        assert_eq!(c.req_exempt[4], Exempt::Pubkey(pubkey));
+
+        let all = config("url = \"ws://x\"\nreq_exempt = [\"0.0.0.0/0\"]").unwrap();
+        assert!(all.req_exempt[0].covers("8.8.8.8".parse().unwrap()));
+        for bad in ["nope", "10.0.0.0/33", "::/129", "10.0.0.0/x", "npub1x"] {
+            assert!(
+                config(&format!("url = \"ws://x\"\nreq_exempt = [\"{bad}\"]")).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
     fn the_example_is_valid() {
         let c = config(include_str!("../ditto-relay.example.toml")).unwrap();
         assert_eq!(c.url, "wss://relay.example.com/");
@@ -1007,6 +1145,10 @@ mod tests {
                 max_limit = 8
                 max_filter_values = 9
                 max_future_seconds = 10
+                req_bytes_per_second = 0
+                req_burst_bytes = 17
+                req_max_wait_seconds = 18
+                req_exempt = ["127.0.0.1", "10.0.0.0/8", "2001:db8::/32", "0000000000000000000000000000000000000000000000000000000000000002"]
                 auth_kinds = [4]
                 indexed_tags = []
                 history = false

@@ -132,6 +132,10 @@ pub struct Metrics {
     /// Stored events loaded to answer REQs and COUNTs, matching or not.
     pub events_examined: Counter,
     pub counts_refused: Counter,
+    /// REQs held for their client's allowance to refill, and for how long.
+    pub reqs_held: Timer,
+    /// REQs refused as their client would have waited too long.
+    pub reqs_rate_limited: Counter,
     /// COUNTs answered with a count another connection asked for.
     pub counts_shared: Counter,
     pub errors_write: Counter,
@@ -174,6 +178,8 @@ pub static METRICS: Metrics = Metrics {
     filters_cut_short: Counter::new(),
     events_examined: Counter::new(),
     counts_refused: Counter::new(),
+    reqs_held: Timer::new(),
+    reqs_rate_limited: Counter::new(),
     counts_shared: Counter::new(),
     errors_write: Counter::new(),
     errors_query: Counter::new(),
@@ -646,6 +652,17 @@ pub fn render(store: &Store, search: Option<&SearchIndex>) -> anyhow::Result<Str
         "counter",
         "COUNTs refused as too expensive.",
         m.counts_refused.get() as f64,
+    );
+    out.timer(
+        "held_req",
+        "REQs held until their client's download allowance refilled",
+        &m.reqs_held,
+    );
+    out.one(
+        "reqs_rate_limited_total",
+        "counter",
+        "REQs refused because their client's download allowance wouldn't refill in time.",
+        m.reqs_rate_limited.get() as f64,
     );
     out.one(
         "counts_shared_total",

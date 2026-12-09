@@ -36,12 +36,14 @@ use counts::Counts;
 use monitors::{ConnId, Hub, Link, Live, Outbound};
 use preparers::Preparers;
 use queue::Queue;
+use throttle::{Client, Throttle, Verdict as Allowance};
 
 mod counts;
 mod monitors;
 mod preparers;
 mod queue;
 mod stats;
+mod throttle;
 mod ws;
 
 #[derive(Clone)]
@@ -86,6 +88,8 @@ pub struct AppState {
     onion_location: Option<HeaderValue>,
     /// The live numbers the landing page shows.
     stats: Arc<stats::Stats>,
+    /// What each client may download in REQ results, if that's limited.
+    throttle: Option<Arc<Throttle>>,
 }
 
 /// The NIP-11 information document, and the landing page made from it.
@@ -156,6 +160,7 @@ impl AppState {
         };
         let writer = Writer::spawn(store.clone(), indexer, stored);
         Self {
+            throttle: Throttle::new(&config, Instant::now()).map(Arc::new),
             plugin,
             urls,
             clearnet: Arc::new(clearnet),
@@ -276,9 +281,14 @@ async fn root(
             Via::Socket(peer) => Peer::Ip(client_ip(&state.config, &headers, peer)),
             Via::Tor => Peer::Tor,
         };
+        // Only for the log, if the client is held back.
+        let agent = headers
+            .get(header::USER_AGENT)
+            .and_then(|v| v.to_str().ok())
+            .map(|agent| agent.chars().take(MAX_AGENT).collect());
         return ws.on_upgrade(max, move |reader, writer| {
             let connections = state.connections.clone();
-            connections.track_future(Connection::run(reader, writer, state, peer))
+            connections.track_future(Connection::run(reader, writer, state, peer, agent))
         });
     }
 
@@ -451,6 +461,14 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(10);
 const PARSE_HERE: usize = 64 * 1024;
 
 const PING_INTERVAL: Duration = Duration::from_secs(30);
+
+/// The most characters of a client's User-Agent kept, for the log.
+const MAX_AGENT: usize = 120;
+
+/// What an event sent to a subscription takes beyond the event and the
+/// subscription id: `["EVENT",`, the commas and the bracket, and the frame's
+/// header, at its usual size.
+const EVENT_OVERHEAD: usize = 16;
 
 /// Live events waiting to go out to one client. One that falls this far
 /// behind is dropped: holding more for it would be without end.
@@ -628,6 +646,11 @@ struct Connection {
     answers: Arc<Queue<Published>>,
     /// How many of those are being stored.
     in_flight: usize,
+    /// Whose allowance its REQs' results are charged to: None if REQs
+    /// aren't limited, or its address is exempt.
+    client: Option<Client>,
+    /// The User-Agent it connected with, if any, for the log.
+    agent: Option<Box<str>>,
 }
 
 /// The connection should be torn down.
@@ -640,9 +663,20 @@ enum Disconnect {
 }
 
 impl Connection {
-    async fn run(mut stream: ws::Reader, sink: ws::Writer, state: Arc<AppState>, peer: Peer) {
+    async fn run(
+        mut stream: ws::Reader,
+        sink: ws::Writer,
+        state: Arc<AppState>,
+        peer: Peer,
+        agent: Option<Box<str>>,
+    ) {
         let _connected = Connected::new();
         let id = state.next_conn.fetch_add(1, Ordering::Relaxed);
+        let client = state
+            .throttle
+            .as_ref()
+            .filter(|throttle| !throttle.exempts_peer(peer))
+            .map(|_| Client::of(peer, id));
         let (link, outbound) = Link::new(OUTBOUND, Some(sink.direct()));
         state.hub.connect(id, link);
         let start = tokio::time::Instant::now() + PING_INTERVAL;
@@ -669,6 +703,8 @@ impl Connection {
             close_code: 1000,
             answers,
             in_flight: 0,
+            client,
+            agent,
         };
 
         loop {
@@ -1137,6 +1173,20 @@ impl Connection {
         if !self.subs.contains_key(sub_id) && self.subs.len() >= config.max_subscriptions {
             return self.closed(sub_id, "error: too many subscriptions").await;
         }
+        // A client that's downloaded its allowance waits for it to refill.
+        let held = match self.allowance() {
+            Allowance::Go => Duration::ZERO,
+            Allowance::Wait(wait) => wait,
+            Allowance::Refuse(wait) => {
+                METRICS.reqs_rate_limited.inc();
+                self.end(sub_id).await;
+                let msg = format!(
+                    "rate-limited: downloading too fast; try again in {}s",
+                    wait.as_secs().max(1)
+                );
+                return self.closed(sub_id, &msg).await;
+            }
+        };
 
         // A REQ reusing an id replaces that subscription, stopping its
         // query. It goes live before its own query reads the store: every
@@ -1165,28 +1215,41 @@ impl Connection {
         // arrive meanwhile wait in the connection's queue, and those it
         // saw are dropped from there.
         let start = Instant::now();
-        let relay = config
-            .nip85
-            .then(|| self.state.keypair.x_only_public_key().0.to_byte_array());
-        let quick = query::quick(
-            &self.state.store,
-            relay.as_ref(),
-            &filters,
-            config.default_limit,
-            config.max_limit,
-            visible(viewer.clone()),
-            self.state.quick_budget,
-        );
-        match quick {
-            Ok(None) => {}
-            Ok(Some(results)) => {
-                METRICS.reqs.since(start);
-                return self.on_results(name, Ok(results)).await;
+        // One held is run apart, after its wait.
+        if held.is_zero() {
+            let relay = config
+                .nip85
+                .then(|| self.state.keypair.x_only_public_key().0.to_byte_array());
+            let quick = query::quick(
+                &self.state.store,
+                relay.as_ref(),
+                &filters,
+                config.default_limit,
+                config.max_limit,
+                visible(viewer.clone()),
+                self.state.quick_budget,
+            );
+            match quick {
+                Ok(None) => {}
+                Ok(Some(results)) => {
+                    METRICS.reqs.since(start);
+                    return self.on_results(name, Ok(results)).await;
+                }
+                Err(err) => return self.on_results(name, Err(err)).await,
             }
-            Err(err) => return self.on_results(name, Err(err)).await,
         }
         let state = self.state.clone();
         queries.spawn(async move {
+            // Closing it, or replacing it, lets it go.
+            if !held.is_zero() {
+                let holding = Instant::now();
+                let waited = cancel.run_until_cancelled(tokio::time::sleep(held)).await;
+                METRICS.reqs_held.since(holding);
+                if waited.is_none() {
+                    return Done::Req(name, Err(Cancelled.into()));
+                }
+            }
+            let start = Instant::now();
             let (store, search) = (state.store.clone(), state.search.clone());
             let stop = cancel.clone();
             let keys = state.clone();
@@ -1239,8 +1302,16 @@ impl Connection {
         };
         sub.floor = results.next_seq;
         let pending = sub.pending.take().unwrap_or_default();
-        let sink = &mut self.sink;
         let quoted = quoted(&name);
+        // `["EVENT",<sub id>,<event>]`, framed: the live events after them
+        // are free.
+        let sent = results
+            .events
+            .iter()
+            .map(|json| json.len() + quoted.len() + EVENT_OVERHEAD)
+            .sum();
+        self.charge(sent);
+        let sink = &mut self.sink;
         for json in &results.events {
             sink.event(&quoted, json);
         }
@@ -1288,6 +1359,48 @@ impl Connection {
             }
         }
         Ok(filters)
+    }
+
+    /// The connection's allowance, unless it has none, and whether it's
+    /// authenticated as a pubkey that's exempt from it.
+    fn throttle(&self) -> Option<(&Throttle, Client)> {
+        let throttle = self.state.throttle.as_deref()?;
+        let client = self.client?;
+        (!throttle.exempts_authed(&self.authed)).then_some((throttle, client))
+    }
+
+    /// What its next REQ is to do about its client's allowance: logged, a
+    /// minute apart at most, if it's held back.
+    fn allowance(&self) -> Allowance {
+        let Some((throttle, client)) = self.throttle() else {
+            return Allowance::Go;
+        };
+        let now = Instant::now();
+        let verdict = throttle.verdict(client, now);
+        let wait = match verdict {
+            Allowance::Go => return verdict,
+            Allowance::Wait(wait) | Allowance::Refuse(wait) => wait,
+        };
+        if throttle.say(client, now) {
+            let who = match self.peer {
+                Peer::Ip(ip) => ip.to_string(),
+                Peer::Tor => "a client over Tor".into(),
+            };
+            let agent = self.agent.as_deref().unwrap_or("none");
+            tracing::info!(
+                "holding back {who} (User-Agent: {agent:?}): {:.1} MB past its allowance, so its REQs wait {:.0}s",
+                throttle.owed(client, now) as f64 / 1e6,
+                wait.as_secs_f64(),
+            );
+        }
+        verdict
+    }
+
+    /// Charge `bytes` of REQ results to its client's allowance.
+    fn charge(&self, bytes: usize) {
+        if let Some((throttle, client)) = self.throttle() {
+            throttle.charge(client, bytes, Instant::now());
+        }
     }
 
     /// Whether the connection may run some filters.
@@ -1800,6 +1913,12 @@ async fn write_within<T, E>(write: impl Future<Output = Result<T, E>>) -> Result
 
 #[cfg(test)]
 mod e2e;
+
+/// A configuration for tests, with REQs unlimited.
+#[cfg(test)]
+pub(crate) fn tests_config() -> Config {
+    e2e::config()
+}
 
 #[cfg(test)]
 mod tests {

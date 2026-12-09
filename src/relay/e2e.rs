@@ -23,7 +23,7 @@ const WAIT: Duration = Duration::from_secs(5);
 /// How long to wait to be sure a message won't come.
 const QUIET: Duration = Duration::from_millis(200);
 
-fn config() -> Config {
+pub(super) fn config() -> Config {
     Config {
         bind: "127.0.0.1:0".into(),
         metrics_bind: None,
@@ -50,6 +50,10 @@ fn config() -> Config {
         max_limit: 1000,
         max_filter_values: store::tests::MAX_VALUES,
         max_future_seconds: 900,
+        req_bytes_per_second: 0,
+        req_burst_bytes: 0,
+        req_max_wait_seconds: 60,
+        req_exempt: vec![],
         indexed_tags: vec!["title".into()],
         history: true,
         history_excluded_kinds: vec![],
@@ -190,6 +194,17 @@ impl Client {
         let (ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}"))
             .await
             .unwrap();
+        Client { ws }
+    }
+
+    /// As a client at `ip`, said in `X-Real-IP`, as a reverse proxy would.
+    async fn connect_from(addr: SocketAddr, ip: &str) -> Client {
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+        let mut request = format!("ws://{addr}").into_client_request().unwrap();
+        request
+            .headers_mut()
+            .insert("x-real-ip", ip.parse().unwrap());
+        let (ws, _) = tokio_tungstenite::connect_async(request).await.unwrap();
         Client { ws }
     }
 
@@ -996,4 +1011,100 @@ async fn refuses_syncs_too_big_or_turned_off() {
         err,
         json!(["NEG-ERR", "s", "blocked: negentropy is disabled"])
     );
+}
+
+/// A relay whose clients, told apart by `X-Real-IP`, may download `rate`
+/// bytes a second of REQ results after `burst` at once, waiting `max_wait`
+/// seconds at most, but for `exempt`; with three notes stored.
+async fn throttled(rate: u64, burst: u64, max_wait: u64, exempt: &[&str]) -> Relay {
+    let relay = Relay::start_with(Config {
+        real_ip_header: Some("x-real-ip".into()),
+        req_bytes_per_second: rate,
+        req_burst_bytes: burst,
+        req_max_wait_seconds: max_wait,
+        req_exempt: exempt
+            .iter()
+            .map(|ip| crate::config::Exempt::Net {
+                net: ip.parse().unwrap(),
+                prefix: 32,
+            })
+            .collect(),
+        ..config()
+    })
+    .await;
+    let mut client = Client::connect_from(relay.addr, "198.51.100.1").await;
+    for i in 0..3 {
+        let (accepted, msg) = client.publish(&note(1, &format!("note {i}"))).await;
+        assert!(accepted, "{msg}");
+    }
+    relay
+}
+
+/// What [`throttled`] stores.
+fn notes() -> Value {
+    json!({"kinds": [1]})
+}
+
+#[tokio::test]
+async fn holds_reqs_once_a_client_has_downloaded_its_allowance() {
+    // Three notes are about a kilobyte: a second's worth.
+    let relay = throttled(1000, 0, 60, &[]).await;
+    let mut a = Client::connect_from(relay.addr, "192.0.2.1").await;
+    assert_eq!(a.req("1", &[notes()]).await.len(), 3);
+    let start = std::time::Instant::now();
+    assert_eq!(a.req("2", &[notes()]).await.len(), 3);
+    let held = start.elapsed();
+    assert!(held >= Duration::from_millis(700), "held {held:?}");
+
+    // The same client on another connection waits too.
+    let mut again = Client::connect_from(relay.addr, "192.0.2.1").await;
+    let start = std::time::Instant::now();
+    assert_eq!(again.req("3", &[notes()]).await.len(), 3);
+    assert!(start.elapsed() >= Duration::from_millis(700));
+
+    // Others don't.
+    let mut b = Client::connect_from(relay.addr, "192.0.2.2").await;
+    let start = std::time::Instant::now();
+    assert_eq!(b.req("1", &[notes()]).await.len(), 3);
+    assert!(start.elapsed() < Duration::from_millis(500));
+}
+
+#[tokio::test]
+async fn a_held_req_can_be_closed() {
+    // Ten seconds' worth, after the first.
+    let relay = throttled(100, 0, 60, &[]).await;
+    let mut a = Client::connect_from(relay.addr, "192.0.2.1").await;
+    assert_eq!(a.req("1", &[notes()]).await.len(), 3);
+    a.send(json!(["REQ", "2", notes()])).await;
+    a.send(json!(["CLOSE", "2"])).await;
+    // The connection answers meanwhile.
+    let (accepted, msg) = a
+        .publish(&signed(2, event::now().into(), 7, vec![], "+"))
+        .await;
+    assert!(accepted, "{msg}");
+    a.quiet().await;
+}
+
+#[tokio::test]
+async fn refuses_reqs_that_would_wait_too_long() {
+    let relay = throttled(1000, 0, 0, &[]).await;
+    let mut a = Client::connect_from(relay.addr, "192.0.2.1").await;
+    assert_eq!(a.req("1", &[notes()]).await.len(), 3);
+    a.send(json!(["REQ", "2", notes()])).await;
+    let closed = a.next().await;
+    assert_eq!(closed[0], "CLOSED", "{closed}");
+    assert_eq!(closed[1], "2", "{closed}");
+    let msg = closed[2].as_str().unwrap();
+    assert!(msg.starts_with("rate-limited: "), "{msg}");
+}
+
+#[tokio::test]
+async fn exempt_clients_have_no_allowance() {
+    let relay = throttled(100, 0, 60, &["192.0.2.1"]).await;
+    let mut a = Client::connect_from(relay.addr, "192.0.2.1").await;
+    for sub in ["1", "2", "3"] {
+        let start = std::time::Instant::now();
+        assert_eq!(a.req(sub, &[notes()]).await.len(), 3);
+        assert!(start.elapsed() < Duration::from_millis(500));
+    }
 }

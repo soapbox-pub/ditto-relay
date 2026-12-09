@@ -107,6 +107,25 @@ url = "wss://relay.example.com/"
 # Events with created_at further than this many seconds ahead are rejected.
 #max_future_seconds = 900
 
+# What each client may download in REQ results. A client may take
+# req_burst_bytes at once, and its allowance refills at req_bytes_per_second;
+# once it's spent, the client's next REQ waits until there's room again, then
+# is answered in full. So an app never notices, and a client downloading the
+# whole store gets all of it, slowly. A client is an IPv4 address, an IPv6 /64,
+# or a connection over Tor. 0 turns the allowance off.
+#req_bytes_per_second = 262144
+#req_burst_bytes = 67108864
+
+# The longest a REQ waits for its client's allowance. One that would wait
+# longer is closed straight away, "rate-limited: try again in Ns", since most
+# clients give up on a REQ that has had no EOSE for a while.
+#req_max_wait_seconds = 60
+
+# Clients with no allowance: addresses ("127.0.0.1"), ranges ("10.0.0.0/8"),
+# and pubkeys in hex, once a connection has authenticated as one (NIP-42).
+# Behind a reverse proxy, set real_ip_header, or every client is the proxy.
+#req_exempt = []
+
 ###############################################################################
 # Access (NIP-42)
 ###############################################################################

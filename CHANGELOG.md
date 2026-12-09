@@ -6,6 +6,21 @@ it is tagged.
 
 ## [Unreleased]
 
+- Each client has an allowance for what it downloads in REQ results: 64 MiB
+  at once, refilling at 256 KiB a second (`req_burst_bytes`,
+  `req_bytes_per_second`). Once a client has spent it, its next REQ waits
+  until there's room again, then is answered in full; one that would wait
+  more than a minute (`req_max_wait_seconds`) is closed with
+  `rate-limited: try again in Ns`. An app opening never notices, and a
+  client paging through the whole store still gets all of it, over weeks
+  rather than at whatever its link allows: a few such clients and firehose
+  readers were most of the relay's upload. A client is an IPv4 address, an
+  IPv6 /64, or a connection over Tor; `req_exempt` lets addresses, ranges
+  and authenticated pubkeys off. Live events aren't counted. Who's held
+  back is logged once a minute with their User-Agent, and
+  `held_reqs_total`, `held_req_seconds_total` and
+  `reqs_rate_limited_total` count it.
+
 - No command run beside the relay holds a read open for long any more. A
   filter's matches, for `delete`, `delete --dry-run` and `export
   --filter`, and for the relay planning a queued filter deletion, are
