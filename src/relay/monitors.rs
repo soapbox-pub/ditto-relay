@@ -210,9 +210,13 @@ impl Hub {
     pub async fn publish(&self, events: Vec<Live>) {
         let events = Arc::new(events);
         for shard in self.shards.iter() {
-            METRICS.live_queue.inc();
-            if shard.events.send(events.clone()).await.is_err() {
-                METRICS.live_queue.dec();
+            // Counted once there's room, and sent at once: a publish
+            // dropped while it waits, as its connection closes, counted
+            // a batch that never came, and the gauge drifted up by one
+            // each time.
+            if let Ok(room) = shard.events.reserve().await {
+                METRICS.live_queue.inc();
+                room.send(events.clone());
             }
         }
     }
