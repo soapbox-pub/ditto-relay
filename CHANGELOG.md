@@ -21,6 +21,12 @@ it is tagged.
   `held_reqs_total`, `held_req_seconds_total` and
   `reqs_rate_limited_total` count it.
 
+- The onion service uploads its descriptor for every time period that needs
+  it, where it could skip one for up to two hours, and no longer says it's
+  unreachable while it has nothing to upload. A directory relay that's slow
+  to take the descriptor is sent it by one task at a time. Both come from
+  Soapbox's fork of Arti.
+
 - No command run beside the relay holds a read open for long any more. A
   filter's matches, for `delete`, `delete --dry-run` and `export
   --filter`, and for the relay planning a queued filter deletion, are
