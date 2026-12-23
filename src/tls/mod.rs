@@ -118,7 +118,7 @@ impl Tls {
     /// nears expiry, until `cancel` fires.
     pub fn start(self, cancel: CancellationToken) -> JoinHandle<()> {
         // The ACME client's own TLS takes its cryptography from the process.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         tokio::spawn(self.acme.run(cancel))
     }
 }
@@ -130,10 +130,10 @@ pub fn stored(config: &config::Tls) -> anyhow::Result<Option<Certificate>> {
 }
 
 fn server_config(state: Arc<State>) -> Arc<rustls::ServerConfig> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
-        .expect("ring supports the default protocol versions")
+        .expect("aws-lc-rs supports the default protocol versions")
         .with_no_client_auth()
         .with_cert_resolver(state);
     // HTTP/1.1 alone, which WebSockets are upgraded from.

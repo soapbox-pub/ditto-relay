@@ -143,7 +143,7 @@ impl Certificate {
             validity.not_before.timestamp(),
             validity.not_after.timestamp(),
         );
-        let signer = rustls::crypto::ring::sign::any_supported_type(&key)
+        let signer = rustls::crypto::aws_lc_rs::sign::any_supported_type(&key)
             .context("its private key isn't a supported type")?;
         let key = CertifiedKey::new(chain, signer);
         key.keys_match()

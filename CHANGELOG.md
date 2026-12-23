@@ -28,6 +28,12 @@ it is tagged.
   are freed, where each left some memory behind for as long as the relay ran.
   All come from Soapbox's fork of Arti.
 
+- Tor is Arti 2.9.0, which no longer trusts the directory authority
+  `bastet`, removed from Tor over a possible compromise, and trusts its
+  replacement, `sekhmet`.
+- TLS, `[tls]`'s and Tor's, is by aws-lc-rs rather than ring, and offers
+  post-quantum key exchange (X25519MLKEM768) first.
+
 - No command run beside the relay holds a read open for long any more. A
   filter's matches, for `delete`, `delete --dry-run` and `export
   --filter`, and for the relay planning a queued filter deletion, are

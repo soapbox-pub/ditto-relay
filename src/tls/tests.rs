@@ -19,7 +19,7 @@ use super::store::Store;
 use super::*;
 
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
 }
 
 /// A CA, and a certificate for `localhost` from it: the chain and key as a
@@ -361,7 +361,7 @@ fn remembers_whether_http01_worked() {
 #[tokio::test]
 #[ignore = "needs a Pebble ACME server"]
 async fn pebble() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let root = std::env::var("PEBBLE_ROOT").expect("PEBBLE_ROOT: Pebble's CA certificate");
     let directory =
         std::env::var("PEBBLE_DIRECTORY").unwrap_or_else(|_| "https://localhost:14000/dir".into());

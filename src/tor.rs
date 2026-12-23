@@ -224,7 +224,7 @@ impl Tor {
         app: Router,
         shutdown: CancellationToken,
     ) -> anyhow::Result<Self> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         // What Arti recorded about the service's introduction points is only
         // half of them: the keys they were made with were in memory, and
         // went with the last run. Left in place, the service would start out
@@ -400,7 +400,7 @@ impl axum::serve::Listener for OnionListener {
             // this service apart from any other.
             let wanted = matches!(
                 request.request(),
-                IncomingStreamRequest::Begin(begin) if begin.port() == self.port
+                IncomingStreamRequest::Begin(begin) if begin.port().get() == self.port
             );
             if !wanted {
                 let _ = request.reject(End::new_with_reason(EndReason::DONE)).await;

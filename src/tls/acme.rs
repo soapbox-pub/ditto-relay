@@ -271,7 +271,7 @@ pub fn alpn_challenge_certificate(domain: &str, digest: &[u8]) -> anyhow::Result
     let key = KeyPair::generate()?;
     let certificate = params.self_signed(&key)?;
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()));
-    let signer = rustls::crypto::ring::sign::any_supported_type(&key)?;
+    let signer = rustls::crypto::aws_lc_rs::sign::any_supported_type(&key)?;
     Ok(CertifiedKey::new(vec![certificate.der().clone()], signer))
 }
 
