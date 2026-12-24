@@ -4,7 +4,7 @@ Release notes, one section per version. `ngit release publish` takes the
 section matching the tag it publishes, so every release needs one here before
 it is tagged.
 
-## [Unreleased]
+## [2.5.3]
 
 - One client can no longer slow the relay down for everyone, or run it out
   of memory:
@@ -70,13 +70,30 @@ it is tagged.
   stop, saying why, if any read of theirs stays open for a minute. There's
   no way to let one run longer.
 
-## [2.5.2]
-
 - NIP-11 lists NIP-85 among the supported NIPs while the relay serves
   trusted assertions, as it does unless `nip85` is off, and NIP-17 and
   NIP-59 while `auth_kinds` includes 1059, so that gift wraps are served
   only to those they're for, once they've authenticated, as both ask of
   relays.
+
+- The relay unmaps the records file's pages at most once a minute, after
+  a checkpoint, rather than after every one. Once a second, unmapping them
+  took most of a quiet relay's CPU, walking the map of the whole file: 43%
+  of it on a production relay with a 276 GB records file.
+- An EVENT message's JSON of 1 KiB or more isn't copied into the frame
+  buffer, but written from where it's kept, with the rest, in one write of
+  many pieces: answering queries takes 11% less CPU, with no buffer the
+  size of a query's events taken and given back each time.
+- Events' base64 content is read and written with SIMD: storing events
+  takes 4% less CPU, as a quarter of Dreamith's are gift wraps, and
+  answering queries 4% less. Bytes to escape in JSON strings are looked
+  for sixteen at a time, with SSE2.
+- The writer hands the records thread its records 64 KiB at a time, so it
+  wakes once for what it'll commit together: half as many context switches
+  in all, and 2% more events stored a second.
+
+## [2.5.2]
+
 - The landing page is redone: the relay's name, large and centered over
   rippling purple silk drawn with WebGL, its address to copy, and live
   numbers: events stored, connections open, the average time to answer a
@@ -153,13 +170,11 @@ it is tagged.
   durable, so the database's files grew by about as much as was written
   in 10 seconds: after storing a flood of events they're 40% smaller, and
   the relay holds 20% less memory.
-- After a checkpoint, at most once a minute, the relay unmaps the pages
-  of the records file it has mapped in. They stay in the page cache, and
-  are read from there again as they're needed; LMDB maps in every page a
-  write copies, so storing events alone left all of them counted in the
-  relay's memory: 740 MB after storing 200,000 events, 410 MB now. Once
-  a second, after every checkpoint, unmapping them took most of a quiet
-  relay's CPU, walking the map of the whole file.
+- After each checkpoint the relay unmaps the database's pages it has
+  mapped in. They stay in the page cache, and are read from there again
+  as they're needed; LMDB maps in every page a write copies, so storing
+  events alone left all of them counted in the relay's memory: 740 MB
+  after storing 200,000 events, 410 MB now.
 - Only text that looks like prose has its language and sentiment guessed:
   three words of letters or more, making up at least half of it. In hex,
   base64, JSON and identifiers, whatlang found languages, Welsh most of
@@ -182,15 +197,9 @@ it is tagged.
   memory rather than 27.
 - WebSocket connections are the relay's own, rather than tungstenite's,
   through axum: frames are read into one buffer and unmasked in place,
-  and what's sent is framed straight into one buffer, then written at
-  once. Queries take 9-16% less CPU, and sending to live subscriptions 4%
-  less. An EVENT message's JSON of 1 KiB or more isn't copied into it, but
-  written from where it's kept, with the rest, in one write of many
-  pieces: answering queries takes another 11% less CPU, with no buffer the
-  size of a query's events taken and given back each time.
-- Events' base64 content is read and written with SIMD: storing events
-  takes 4% less CPU, as a quarter of Dreamith's are gift wraps, and
-  answering queries 4% less.
+  and what's sent is framed straight into one buffer, an EVENT message's
+  JSON copied once, then written at once. Queries take 9-16% less CPU,
+  and sending to live subscriptions 4% less.
 - The relay allocates memory with mimalloc rather than the C library's
   allocator: the release binaries' musl's is slow with many threads.
   Storing a flood of events goes about 6% faster on 5% less CPU, and
@@ -251,9 +260,6 @@ it is tagged.
   query never finds the one without the other. A record of a batch that
   then fails may be left past the last event stored, as a crash may
   leave one; it's written over, or dropped on opening.
-  The writer hands it the records 64 KiB at a time, so it wakes once for
-  what it'll commit together: half as many context switches in all, and
-  2% more events stored a second.
 - The search index's writer keeping up has 64 MiB of memory rather than
   16, so it writes bigger segments, which cost less to merge: storing
   events takes 4% less CPU, and the relay's memory use is no higher.
