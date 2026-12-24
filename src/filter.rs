@@ -11,6 +11,10 @@ use crate::store::{IndexedTags, MAX_INDEXED_TAG};
 /// The most terms a search may have.
 pub const MAX_SEARCH_TERMS: usize = 32;
 
+/// The most extensions a search may set conditions with. Each is checked
+/// against every event a subscription might get, live as well as stored.
+pub const MAX_SEARCH_CONDITIONS: usize = 32;
+
 #[derive(Debug, Clone, Default)]
 pub struct Filter {
     pub ids: Option<Vec<[u8; 32]>>,
@@ -364,6 +368,11 @@ fn parse_search(value: &Value, profiles: bool) -> Result<(Option<Search>, usize)
     excluded.dedup();
     conditions.sort_unstable();
     conditions.dedup();
+    if conditions.len() > MAX_SEARCH_CONDITIONS {
+        return Err(format!(
+            "invalid: search has more than {MAX_SEARCH_CONDITIONS} extensions"
+        ));
+    }
     let mut terms = search::tokens(&words.join(" "));
     terms.sort_unstable();
     terms.dedup();
@@ -533,6 +542,22 @@ mod tests {
         assert!(!matches(json!({"search": "bitcoin", "kinds": [0]}), &event));
         let plain = json!({"search": "bitcoin autocomplete:false", "kinds": [0]});
         assert!(matches(plain, &event));
+    }
+
+    #[test]
+    fn refuses_searches_of_too_many_extensions() {
+        let tags = |n: usize| {
+            let text: Vec<String> = (0..n).map(|i| format!("-tag:t{i}")).collect();
+            parse(&json!({"search": text.join(" ")}))
+        };
+        assert!(tags(MAX_SEARCH_CONDITIONS).is_ok());
+        assert!(
+            tags(MAX_SEARCH_CONDITIONS + 1)
+                .unwrap_err()
+                .contains("extensions")
+        );
+        // The same one many times is one.
+        assert!(parse(&json!({"search": "media:true ".repeat(1000)})).is_ok());
     }
 
     #[test]

@@ -686,6 +686,52 @@ async fn counts() {
     assert_eq!(msg[2]["count"], 3);
 }
 
+impl Client {
+    /// Send `msgs` in one write, so the relay reads them all before it
+    /// answers any.
+    async fn send_together(&mut self, msgs: impl IntoIterator<Item = Value>) {
+        for msg in msgs {
+            self.ws.feed(Message::text(msg.to_string())).await.unwrap();
+        }
+        self.ws.flush().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn refuses_more_counts_at_once_than_subscriptions() {
+    // Every count made on the blocking pool.
+    let config = Config {
+        max_subscriptions: 2,
+        ..config()
+    };
+    let relay = Relay::start_tweaked(config, None, |state| state.quick_budget = 0).await;
+    let mut client = relay.connect().await;
+    client.publish(&note(1, "n")).await;
+    let n = 50;
+    client
+        .send_together((0..n).map(|i| json!(["COUNT", format!("c{i}"), {"kinds": [1]}])))
+        .await;
+    let (mut counted, mut refused) = (0, 0);
+    for _ in 0..n {
+        let msg = client.next().await;
+        match msg[0].as_str().unwrap() {
+            "COUNT" => counted += 1,
+            "CLOSED" => {
+                assert_eq!(msg[2], "rate-limited: too many COUNTs at once");
+                refused += 1;
+            }
+            _ => panic!("unexpected message {msg}"),
+        }
+    }
+    assert!(
+        counted >= 2 && refused > 0,
+        "{counted} counted, {refused} refused"
+    );
+    // Those made make room for more.
+    client.send(json!(["COUNT", "after", {"kinds": [1]}])).await;
+    assert_eq!(client.next().await[0], "COUNT");
+}
+
 #[tokio::test]
 async fn answers_queries_while_its_events_are_stored() {
     // A write policy that takes its time, as a busy writer does.
@@ -1011,6 +1057,55 @@ async fn refuses_syncs_too_big_or_turned_off() {
         err,
         json!(["NEG-ERR", "s", "blocked: negentropy is disabled"])
     );
+}
+
+#[tokio::test]
+async fn holds_no_more_events_in_open_syncs_than_one_may_cover() {
+    // Every sync's events found on the blocking pool.
+    let config = Config {
+        negentropy_max_events: 3,
+        ..config()
+    };
+    let relay = Relay::start_tweaked(config, None, |state| state.quick_budget = 0).await;
+    let mut client = relay.connect().await;
+    let notes: Vec<Event> = (1..=2).map(|seed| note(seed, "n")).collect();
+    for ev in &notes {
+        client.publish(ev).await;
+    }
+    let msg = hex::encode([0x61]);
+    // Several at once are each answered, one after another.
+    client
+        .send_together(
+            (0..3).map(|i| json!(["NEG-OPEN", format!("one{i}"), {"ids": [notes[0].id]}, msg])),
+        )
+        .await;
+    for _ in 0..3 {
+        assert_eq!(client.next().await[0], "NEG-MSG");
+    }
+    for i in 0..3 {
+        client.send(json!(["NEG-CLOSE", format!("one{i}")])).await;
+    }
+    client
+        .send(json!(["NEG-OPEN", "a", {"kinds": [1]}, msg]))
+        .await;
+    assert_eq!(client.next().await[0], "NEG-MSG");
+    // Two more would make four held.
+    client
+        .send(json!(["NEG-OPEN", "b", {"kinds": [1]}, msg]))
+        .await;
+    assert_eq!(
+        client.next().await,
+        json!([
+            "NEG-ERR",
+            "b",
+            "blocked: too many events in open syncs; close some first"
+        ])
+    );
+    client.send(json!(["NEG-CLOSE", "a"])).await;
+    client
+        .send(json!(["NEG-OPEN", "b", {"kinds": [1]}, msg]))
+        .await;
+    assert_eq!(client.next().await[0], "NEG-MSG");
 }
 
 /// A relay whose clients, told apart by `X-Real-IP`, may download `rate`

@@ -61,6 +61,8 @@ pub struct Config {
     /// How many seconds a trend label is kept.
     pub trends_expiration: u32,
     pub max_message_size: usize,
+    /// The most subscriptions a connection may have open, syncs it may have
+    /// open, and COUNTs it may have waiting to be made, each.
     pub max_subscriptions: usize,
     pub max_filters: usize,
     pub max_subid_length: usize,
@@ -105,7 +107,8 @@ pub struct Config {
     pub nsfw_hashtags: Vec<String>,
     /// Whether NIP-77 negentropy syncing is on.
     pub negentropy: bool,
-    /// The most events one sync may cover.
+    /// The most events one sync may cover, and a connection's open syncs
+    /// together.
     pub negentropy_max_events: usize,
     /// Whom the web of trust is rooted at. None turns it off.
     pub wot_seeds: Vec<[u8; 32]>,

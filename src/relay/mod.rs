@@ -347,12 +347,18 @@ async fn stats(State(state): State<Arc<AppState>>) -> Response {
 
 /// The client's IP: from the configured header if it's set and makes sense,
 /// else the peer's. Proxies append to `X-Forwarded-For`, so the last address
-/// in a list is the one the nearest proxy saw.
+/// in a list is the one the nearest proxy saw. Some, as HAProxy's `option
+/// forwardfor`, add a line of their own rather than appending to the
+/// client's, so it's the last line's: the first may be the client's own.
 fn client_ip(config: &Config, headers: &HeaderMap, peer: SocketAddr) -> IpAddr {
     let Some(name) = &config.real_ip_header else {
         return peer.ip();
     };
-    let header = headers.get(name.as_str()).and_then(|v| v.to_str().ok());
+    let header = headers
+        .get_all(name.as_str())
+        .iter()
+        .next_back()
+        .and_then(|v| v.to_str().ok());
     let ip = header.and_then(|v| v.rsplit(',').next()?.trim().parse().ok());
     if ip.is_none() {
         tracing::warn!("couldn't parse an IP from {name}: {header:?}");
@@ -626,6 +632,14 @@ struct Connection {
     subs: HashMap<String, Subscription>,
     /// By their own ids, apart from subscriptions'.
     syncs: HashMap<String, NegSync>,
+    /// How many of its COUNTs are waiting for, or being made on, the
+    /// blocking pool: no more than `max_subscriptions`, so one connection
+    /// can't fill the queue every other's queries wait in.
+    counting: usize,
+    /// Held by the sync whose events are being found on the blocking pool,
+    /// so a connection finds one sync's events at a time: each may be up
+    /// to `negentropy_max_events` of them.
+    syncing: Arc<Semaphore>,
     /// Stops every query of the connection's once it's gone, or the relay
     /// is shutting down.
     cancel: CancellationToken,
@@ -695,6 +709,8 @@ impl Connection {
             id,
             subs: HashMap::new(),
             syncs: HashMap::new(),
+            counting: 0,
+            syncing: Arc::new(Semaphore::new(1)),
             sink,
             peer,
             challenge: None,
@@ -753,7 +769,10 @@ impl Connection {
                 _ = conn.sink.wanted() => write_within(conn.sink.flush()).await,
                 Some(done) = queries.join_next(), if !queries.is_empty() => match done {
                     Ok(Done::Req(name, results)) => conn.on_results(name, results).await,
-                    Ok(Done::Count(id, count)) => conn.on_count_done(&id, count).await,
+                    Ok(Done::Count(id, count)) => {
+                        conn.counting -= 1;
+                        conn.on_count_done(&id, count).await
+                    }
                     Ok(Done::Sync(name, reconciled)) => conn.on_reconciled(name, reconciled).await,
                     // Cancelled tasks aren't aborted, and the others catch
                     // their panics.
@@ -1475,6 +1494,12 @@ impl Connection {
             }
             Err(err) => return self.on_count_done(id, Err(err)).await,
         }
+        if self.counting >= self.state.config.max_subscriptions {
+            return self
+                .closed(id, "rate-limited: too many COUNTs at once")
+                .await;
+        }
+        self.counting += 1;
         let (state, id, viewer) = (self.state.clone(), id.to_string(), self.viewer());
         let cancel = self.cancel.clone();
         queries.spawn(async move {
@@ -1612,11 +1637,17 @@ impl Connection {
             }
             Err(err) => return self.on_reconciled(name, Err(err)).await,
         }
-        let state = self.state.clone();
+        let (state, turn) = (self.state.clone(), self.syncing.clone());
         queries.spawn(async move {
+            // Its turn: the connection's other syncs wait theirs.
+            let Some(Ok(turn)) = cancel.run_until_cancelled(turn.acquire_owned()).await else {
+                return Done::Sync(name, Err(Cancelled.into()));
+            };
             let store = state.store.clone();
             let stop = cancel.clone();
             let reconciled = run_query(&state, &cancel, move || {
+                // Held until it's done, though it's cancelled first.
+                let _turn = turn;
                 let txn = store.read()?;
                 let found = query::every_id(&store, &txn, &filter, max, visible(viewer), &stop)?;
                 drop(txn);
@@ -1697,6 +1728,19 @@ impl Connection {
         let err = match reconciled {
             Ok(Reconciled { storage, msg }) => {
                 sync.storage = Some(storage);
+                // What its open syncs hold, together, is no more than one
+                // may cover.
+                let held: usize = self
+                    .syncs
+                    .values()
+                    .filter_map(|sync| sync.storage.as_ref())
+                    .map(|storage| storage.len())
+                    .sum();
+                if held > self.state.config.negentropy_max_events {
+                    self.syncs.remove(&*name);
+                    let msg = "blocked: too many events in open syncs; close some first";
+                    return self.neg_err(&name, msg).await;
+                }
                 return self
                     .send(&("NEG-MSG", &*name, record::encode_hex(&msg)))
                     .await;
@@ -1935,5 +1979,26 @@ mod tests {
         assert!(addressed_to(&to("ws://relay.onion"), &urls));
         assert!(!addressed_to(&to("wss://other.example.com"), &urls));
         assert!(!addressed_to(&signed(1, 100, VANISH, vec![], ""), &urls));
+    }
+
+    #[test]
+    fn takes_the_client_ip_the_nearest_proxy_saw() {
+        let config = Config {
+            real_ip_header: Some("x-forwarded-for".into()),
+            ..e2e::config()
+        };
+        let peer: SocketAddr = "10.0.0.1:443".parse().unwrap();
+        let ip = |lines: &[&str]| {
+            let mut headers = HeaderMap::new();
+            for line in lines {
+                headers.append("x-forwarded-for", line.parse().unwrap());
+            }
+            client_ip(&config, &headers, peer).to_string()
+        };
+        assert_eq!(ip(&[]), "10.0.0.1");
+        assert_eq!(ip(&["1.1.1.1, 2.2.2.2"]), "2.2.2.2");
+        // A client's own line, then the proxy's.
+        assert_eq!(ip(&["127.0.0.1", "3.3.3.3"]), "3.3.3.3");
+        assert_eq!(ip(&["127.0.0.1", "nonsense"]), "10.0.0.1");
     }
 }

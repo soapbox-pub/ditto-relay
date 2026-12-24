@@ -6,6 +6,24 @@ it is tagged.
 
 ## [Unreleased]
 
+- One client can no longer slow the relay down for everyone, or run it out
+  of memory:
+  - A connection may have at most `max_subscriptions` COUNTs waiting to be
+    made, as it may REQs. More are closed with `rate-limited:`. A flood of
+    COUNTs on one connection held up every other client's searches and
+    larger queries for as long as it went on.
+  - A search may set at most 32 extensions, as it may have 32 terms. A REQ
+    of a few hundred thousand held over 10 MB, and each was checked against
+    every new event, slowing live events for the connections that shared its
+    thread.
+  - A connection's syncs find their events one at a time, and its open
+    syncs may hold no more than `negentropy_max_events` between them. One
+    connection could take a gigabyte with 20 syncs of a million events.
+- With `real_ip_header` sent more than once, the last line counts, not the
+  first. A proxy that adds a line of its own, as HAProxy's `option
+  forwardfor` does, left the client's line first, so a client could claim
+  any address, an exempt one included.
+
 - A contact that's an npub, or an email address at one, as Nmail's are, no
   longer stretches the landing page past a phone's screen. The npub is shown
   shortened, with the whole of it in the link, and any other long contact

@@ -28,6 +28,7 @@ url = "wss://relay.example.com/"
 
 # The header a reverse proxy puts the client's IP in, such as "x-real-ip",
 # "x-forwarded-for", or "cf-connecting-ip". Unset, the peer's address is used.
+# Sent more than once, its last line counts, and in that the last address.
 #real_ip_header = "x-real-ip"
 
 # What to log, as tracing EnvFilter directives. Tor's own routine is kept out
@@ -95,6 +96,10 @@ url = "wss://relay.example.com/"
 ###############################################################################
 
 #max_message_size = 4000000
+
+# The most subscriptions one connection may have open, and likewise syncs
+# (NIP-77) open and COUNTs (NIP-45) waiting to be made. A COUNT past it is
+# closed with "rate-limited:".
 #max_subscriptions = 20
 #max_filters = 100
 #max_subid_length = 100
@@ -179,7 +184,9 @@ url = "wss://relay.example.com/"
 # Whether clients and other relays may sync with negentropy.
 #negentropy = true
 
-# The most events one sync may cover. A filter matching more is refused.
+# The most events one sync may cover. A filter matching more is refused, and
+# so is a sync that would leave a connection's open syncs holding more between
+# them. A connection's syncs find their events one at a time.
 #negentropy_max_events = 1000000
 
 ###############################################################################
