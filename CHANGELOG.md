@@ -6,6 +6,10 @@ it is tagged.
 
 ## [Unreleased]
 
+- A contact that's an npub, or an email address at one, as Nmail's are, no
+  longer stretches the landing page past a phone's screen. The npub is shown
+  shortened, with the whole of it in the link, and any other long contact
+  wraps.
 - Each client has an allowance for what it downloads in REQ results: 64 MiB
   at once, refilling at 256 KiB a second (`req_burst_bytes`,
   `req_bytes_per_second`). Once a client has spent it, its next REQ waits

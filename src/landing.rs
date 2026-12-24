@@ -63,16 +63,36 @@ fn is_email(text: &str) -> bool {
     }
 }
 
-/// The operator's contact, linked when it's an email address or a web page.
+/// An npub with its middle cut out, or `None` if `text` isn't shaped like one.
+fn short_npub(text: &str) -> Option<String> {
+    let data = text.strip_prefix("npub1")?;
+    let ok = data.len() == 58 && data.bytes().all(|b| BECH32_CHARSET.contains(&b));
+    ok.then(|| format!("{}…{}", &text[..12], &text[text.len() - 6..]))
+}
+
+/// The operator's contact, linked when it's an email address, a web page or
+/// an npub. An npub, alone or as an address's user (as Nmail has them), is
+/// shown shortened, with the whole contact in the link and its tooltip.
 fn contact_html(contact: &str) -> String {
-    if let Some(addr) = contact.strip_prefix("mailto:") {
-        if is_email(addr) {
-            return format!(r#"<a href="mailto:{0}">{0}</a>"#, esc(addr));
-        }
-    } else if let Some(url) = safe_url(contact, HTTP) {
+    let addr = contact.strip_prefix("mailto:").unwrap_or(contact);
+    if is_email(addr) {
+        let full = esc(addr);
+        let short = addr
+            .split_once('@')
+            .and_then(|(user, host)| Some(format!("{}@{}", short_npub(user)?, esc(host))));
+        return match short {
+            Some(short) => format!(r#"<a href="mailto:{full}" title="{full}">{short}</a>"#),
+            None => format!(r#"<a href="mailto:{full}">{full}</a>"#),
+        };
+    }
+    if let Some(url) = safe_url(contact, HTTP) {
         return format!(r#"<a href="{url}" target="_blank" rel="noopener">{url}</a>"#);
-    } else if is_email(contact) {
-        return format!(r#"<a href="mailto:{0}">{0}</a>"#, esc(contact));
+    }
+    let npub = contact.strip_prefix("nostr:").unwrap_or(contact);
+    if let Some(short) = short_npub(npub) {
+        return format!(
+            r#"<a href="https://ditto.pub/{npub}" title="{npub}" target="_blank" rel="noopener">{short}</a>"#
+        );
     }
     esc(contact)
 }
@@ -83,9 +103,10 @@ fn contact_html(contact: &str) -> String {
 /// the silk's, at the top of the page, so the two run together.
 pub const THEME_COLOR: &str = "#3f1a6a";
 
+const BECH32_CHARSET: &[u8] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+
 /// A 32-byte key in hex as NIP-19 has it shown, with `hrp` (`npub`).
 fn bech32(hrp: &str, hex_key: &str) -> Option<String> {
-    const CHARSET: &[u8] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
     let data = hex::decode(hex_key).ok().filter(|d| d.len() == 32)?;
     // Regrouped from 8 bits to 5.
     let mut words = Vec::with_capacity(52);
@@ -123,7 +144,11 @@ fn bech32(hrp: &str, hex_key: &str) -> Option<String> {
     let checksum = polymod(&values) ^ 1;
     words.extend((0..6).map(|i| ((checksum >> (5 * (5 - i))) & 31) as u8));
     let mut out = format!("{hrp}1");
-    out.extend(words.iter().map(|&w| char::from(CHARSET[usize::from(w)])));
+    out.extend(
+        words
+            .iter()
+            .map(|&w| char::from(BECH32_CHARSET[usize::from(w)])),
+    );
     Some(out)
 }
 
@@ -303,7 +328,7 @@ h1{margin:0;max-width:12ch;font-size:clamp(3rem,10vw,7.5rem);font-weight:800;lin
 .op-text{display:grid;line-height:1.2}
 .op-label{font-size:.72rem;color:var(--text-3)}
 .op-name{font-size:.95rem;font-weight:600;max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-footer{padding:24px 0 28px;text-align:center;font-size:.78rem;color:rgba(255,255,255,.55)}
+footer{padding:24px 0 28px;text-align:center;overflow-wrap:anywhere;font-size:.78rem;color:rgba(255,255,255,.55)}
 footer a{color:inherit;text-decoration:none}
 footer a:hover{color:#fff}
 .sep{margin:0 8px}
@@ -752,5 +777,20 @@ mod tests {
             "javascript:alert(1)//@x.com"
         );
         assert_eq!(contact_html("npub1 <b>"), "npub1 &lt;b&gt;");
+    }
+
+    #[test]
+    fn shortens_npubs_in_contacts() {
+        let npub = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6";
+        let mail = format!("{npub}@x.example");
+        let link =
+            format!(r#"<a href="mailto:{mail}" title="{mail}">npub180cvv07…yjh6w6@x.example</a>"#);
+        assert_eq!(contact_html(&mail), link);
+        assert_eq!(contact_html(&format!("mailto:{mail}")), link);
+        let profile = format!(
+            r#"<a href="https://ditto.pub/{npub}" title="{npub}" target="_blank" rel="noopener">npub180cvv07…yjh6w6</a>"#
+        );
+        assert_eq!(contact_html(npub), profile);
+        assert_eq!(contact_html(&format!("nostr:{npub}")), profile);
     }
 }
