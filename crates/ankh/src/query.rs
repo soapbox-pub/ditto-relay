@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::filter::{Clause, Field, Filter, List, Meta, Op, Reading, Scalar, Values};
+use crate::filter::{Clause, Field, Filter, List, Meta, Op, Reading, Scalar, Values, refused};
 use crate::json::{self, Object, Value};
 use crate::key::{Algorithm, NOBODY};
 use crate::kind::{ENCRYPTION_KEY, Kind, Lookup, Path, Shape, Signer};
@@ -98,6 +98,15 @@ fn invalid(why: impl Into<String>) -> Error {
     Error::invalid(why)
 }
 
+/// The members of a query (08 §1).
+const HAS: [&str; 8] = ["where", "sort", "limit", "versions", "distinct", "fields", "accept", "include"];
+
+/// Why a member that a query, or an include, doesn't have is refused: `unsupported` if a later version may define
+/// it, and `invalid` if this one has it elsewhere, a count's own too, or no version could (08 §1).
+fn no_member(name: &str, why: String) -> Error {
+    if json::is_name(name) && !HAS.contains(&name) && !["split", "by"].contains(&name) { Error::new("unsupported", why) } else { invalid(why) }
+}
+
 impl Query {
     /// Reads one for a page.
     pub fn parse(value: &Value, limits: &Limits) -> Result<Self, Error> {
@@ -108,9 +117,8 @@ impl Query {
     /// Reads one for a subscription, whose `limit` may be 0 (08 §10).
     pub fn parse_live(value: &Value, limits: &Limits) -> Result<Self, Error> {
         let query = value.as_object().ok_or_else(|| invalid("a query is an object"))?;
-        const HAS: [&str; 8] = ["where", "sort", "limit", "versions", "distinct", "fields", "accept", "include"];
         if let Some(name) = query.keys().find(|k| !HAS.contains(&k.as_str())) {
-            return Err(invalid(format!("a query has no {name}")));
+            return Err(no_member(name, format!("a query has no {name}")));
         }
         let mut reading = Reading { limits, alone: false, conditions: 0, subqueries: Vec::new(), page: None };
         let filter = reading.filter(query.get("where").ok_or_else(|| invalid("a query has where"))?, true, None)?;
@@ -284,8 +292,8 @@ impl Sort {
 impl Include {
     fn parse(value: &Value, reading: &mut Reading) -> Result<Self, Error> {
         let include = value.as_object().ok_or_else(|| invalid("an include is an object"))?;
-        if include.keys().any(|k| !["where", "versions", "fields"].contains(&k.as_str())) {
-            return Err(invalid("an include has where, versions and fields"));
+        if let Some(name) = include.keys().find(|k| !["where", "versions", "fields"].contains(&k.as_str())) {
+            return Err(no_member(name, format!("an include has where, versions and fields, not {name}")));
         }
         let filter = include.get("where").and_then(Value::as_object).ok_or_else(|| invalid("an include has where"))?;
         let mut selects = filter.iter().filter_map(|(path, ops)| Some((path, ops.get("$in")?.as_object().filter(|o| !o.contains_key("$from"))?.get("$select")?)));
@@ -390,7 +398,7 @@ impl Fields {
             let member = names.next().unwrap_or_default();
             let in_body = path.len() > member.len();
             if !MEMBERS.contains(&member) || (in_body && (member != "body" || !names.all(json::is_name))) || (path == "id" && !send) {
-                return Err(invalid(format!("fields: {path} is no path, or is always sent")));
+                return Err(refused(path, format!("fields: {path} is no path, or is always sent")));
             }
             modes.push(send);
             path.split('.').fold(&mut paths, |at, name| at.0.entry(name.to_owned()).or_default());
@@ -520,5 +528,52 @@ impl Accept {
         self.cid
             && (record.author() == NOBODY || (self.did && self.root && (self.signing || kind.signer() == Signer::Root)))
             && (self.encryption || record.kind() != ENCRYPTION_KEY)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn says_which_names_a_later_version_may_have() {
+        let code = |query: &str| Query::parse(&Value::parse(query).unwrap(), &Limits::default()).map(|_| ()).map_err(|e| e.code);
+        for query in [
+            r#"{"where":{},"group":"author"}"#,
+            r#"{"where":{"license":"a"}}"#,
+            r#"{"where":{"license.name":"a"}}"#,
+            r#"{"where":{"license":{"$eq":"a"}}}"#,
+            r#"{"where":{"$nor":[]}}"#,
+            r#"{"where":{"body.n":{"$regex":"a"}}}"#,
+            r#"{"where":{"$or":[{"body.n":{"$not":{"$near":1}}}]}}"#,
+            r#"{"where":{"body.n":{"$elemMatch":{"$size":1}}}}"#,
+            r#"{"where":{"author":{"$in":{"$from":{},"$select":"slot","$limit":1}}}}"#,
+            r#"{"where":{"author":{"$in":{"$from":{"license":"a"},"$select":"author"}}}}"#,
+            r#"{"where":{"author":{"$in":{"$from":{},"$select":"license"}}}}"#,
+            r#"{"where":{},"sort":{"license":1}}"#,
+            r#"{"where":{},"fields":{"license":1}}"#,
+            r#"{"where":{},"include":[{"where":{"id":{"$in":{"$select":"body.quote"}}},"group":1}]}"#,
+        ] {
+            assert_eq!(code(query), Err("unsupported"), "{query}");
+        }
+        for query in [
+            r#"{"where":{},"Group":1}"#,
+            r#"{"where":{},"$where":1}"#,
+            r#"{"where":{},"split":4}"#,
+            r#"{"where":{"License":"a"}}"#,
+            r#"{"where":{"sig":"a"}}"#,
+            r#"{"where":{"author.a":"a"}}"#,
+            r#"{"where":{"$eq":1}}"#,
+            r#"{"where":{"body.n":{"$and":[]}}}"#,
+            r#"{"where":{"body.n":{"$Regex":1}}}"#,
+            r#"{"where":{"body.n":{"value":1}}}"#,
+            r#"{"where":{"author":{"$in":{"$from":{},"$select":"slot","limit":1}}}}"#,
+            r#"{"where":{},"sort":{"author":1}}"#,
+            r#"{"where":{},"sort":{"meta.bytes":1}}"#,
+            r#"{"where":{},"fields":{"author.a":1}}"#,
+            r#"{"where":{},"include":[{"where":{"id":{"$in":{"$select":"body.quote"}}},"limit":1}]}"#,
+        ] {
+            assert_eq!(code(query), Err("invalid"), "{query}");
+        }
     }
 }

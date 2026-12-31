@@ -3710,6 +3710,38 @@
       "error": "invalid"
     },
     {
+      "name": "an operator that no version has",
+      "query": {
+        "where": {
+          "kind": "bafkreih6b7uqxia4fio66euivxan4mstxqs43sakb5yz7ji4hvfqwx5h5q",
+          "body.topics": {
+            "$unheardOf": "x"
+          }
+        }
+      },
+      "error": "unsupported"
+    },
+    {
+      "name": "a member of a query that no version has",
+      "query": {
+        "where": {
+          "kind": "bafkreih6b7uqxia4fio66euivxan4mstxqs43sakb5yz7ji4hvfqwx5h5q"
+        },
+        "unheardOf": 1
+      },
+      "error": "unsupported"
+    },
+    {
+      "name": "a member of a record that no version has",
+      "query": {
+        "where": {
+          "kind": "bafkreih6b7uqxia4fio66euivxan4mstxqs43sakb5yz7ji4hvfqwx5h5q",
+          "unheardOf": 1
+        }
+      },
+      "error": "unsupported"
+    },
+    {
       "name": "cards by a member their kind doesn't name, so nothing could match",
       "query": {
         "where": {

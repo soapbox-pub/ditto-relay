@@ -132,7 +132,7 @@ impl Field {
         }
         match path.strip_prefix("body.") {
             Some(rest) if rest.split('.').all(json::is_name) => Ok(Field::Body(path.to_owned())),
-            _ => Err(Error::invalid(format!("{path} is no path"))),
+            _ => Err(refused(path, format!("{path} is no path"))),
         }
     }
 
@@ -239,6 +239,26 @@ fn is_later(name: &str) -> bool {
     name != "meta.deletes" && !MEMBERS.contains(&first) && name.split('.').all(json::is_name)
 }
 
+/// The operators of a query's filters, wherever they go (08 §2, §3, §8).
+const OPERATORS: [&str; 19] = [
+    "$eq", "$ne", "$in", "$nin", "$all", "$only", "$gt", "$gte", "$lt", "$lte", "$exists", "$and", "$or", "$not", "$elemMatch", "$autocomplete", "$text", "$from", "$select",
+];
+
+/// Why a name in a query is refused that can't be where it is (08 §1): `unsupported` if this version doesn't know
+/// it, as a later one may define it, and otherwise `invalid`.
+pub(crate) fn refused(name: &str, why: impl Into<String>) -> Error {
+    let later = match name.strip_prefix('$') {
+        Some(operator) => json::is_name(operator) && !OPERATORS.contains(&name),
+        None => is_later(name),
+    };
+    if later { Error::new("unsupported", why) } else { Error::invalid(why) }
+}
+
+/// The same, where only operators go: without a `$`, a name is `invalid`.
+fn refused_operator(name: &str, why: String) -> Error {
+    if name.starts_with('$') { refused(name, why) } else { Error::invalid(why) }
+}
+
 /// What reading a filter goes by, and finds.
 pub(crate) struct Reading<'a> {
     pub limits: &'a Limits,
@@ -270,7 +290,7 @@ impl Reading<'_> {
                     }
                     Clause::Text(Search::parse(value.as_str().ok_or_else(|| Error::invalid("$text takes a string"))?)?)
                 }
-                _ if name.starts_with('$') => return Err(Error::invalid(format!("there's no {name}"))),
+                _ if name.starts_with('$') => return Err(refused(name, format!("there's no {name} here"))),
                 path => {
                     let field = self.field(path, within)?;
                     let ops = match value {
@@ -350,7 +370,7 @@ impl Reading<'_> {
                     }
                     Op::Autocomplete(words)
                 }
-                _ => return Err(Error::invalid(format!("there's no operator {name} here"))),
+                _ => return Err(refused_operator(name, format!("there's no operator {name} here"))),
             });
         }
         if !range.is_empty() {
@@ -372,11 +392,14 @@ impl Reading<'_> {
         if self.alone || matches!(field, Field::Element { .. }) {
             return Err(Error::invalid("no subqueries here"));
         }
+        if let Some(name) = subquery.keys().find(|k| !["$from", "$select"].contains(&k.as_str())) {
+            return Err(refused_operator(name, format!("a subquery has $from and $select, not {name}")));
+        }
         let select = subquery.get("$select").and_then(Value::as_str).ok_or_else(|| Error::invalid("a subquery has $from and $select"))?;
         let select = Field::parse(select)?;
-        let Some(from) = subquery.get("$from").filter(|_| subquery.len() == 2) else {
+        let Some(from) = subquery.get("$from") else {
             // Without $from, it's what an include selects, of which there's one.
-            return if positive && subquery.len() == 1 && self.page.take_if(|page| page == field).is_some() { Ok(Values::Page) } else { Err(Error::invalid("a subquery has $from and $select")) };
+            return if positive && self.page.take_if(|page| page == field).is_some() { Ok(Values::Page) } else { Err(Error::invalid("a subquery has $from and $select")) };
         };
         let key = value.canonical();
         let filter = self.filter(from, false, None)?;
@@ -695,8 +718,8 @@ mod tests {
         ] {
             assert_eq!(parse(json).map_err(|e| e.code), Err("invalid"), "{json}");
         }
-        // A query has no room for them.
+        // A query is refused for them.
         let query = Value::parse(r#"{"where":{"license":"a"}}"#).unwrap();
-        assert_eq!(crate::query::Query::parse(&query, &Limits::default()).map_err(|e| e.code), Err("invalid"));
+        assert_eq!(crate::query::Query::parse(&query, &Limits::default()).map_err(|e| e.code), Err("unsupported"));
     }
 }
