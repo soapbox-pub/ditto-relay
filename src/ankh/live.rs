@@ -279,7 +279,7 @@ impl Live {
     }
 
     /// Whether a query's a match for a record that just arrived, and that's
-    /// news, for who is pushed it (13 §3.1). One whose subqueries find too
+    /// news, for who is pushed it (12 §3.1). One whose subqueries find too
     /// much matches nothing until they don't.
     pub fn pushes(&mut self, change: &Change, arrived: &Arrived) -> Result<bool> {
         if !self.concerns(change) {

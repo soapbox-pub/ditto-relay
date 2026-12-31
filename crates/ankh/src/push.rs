@@ -1,4 +1,4 @@
-//! Push notifications (13): what may be registered, and the requests that carry them.
+//! Push notifications (12): what may be registered, and the requests that carry them.
 
 use std::collections::BTreeMap;
 
@@ -16,16 +16,16 @@ use crate::json::{Object, Value};
 use crate::query::{Limits, Query};
 use crate::{Error, cid, uri};
 
-/// How long the body of every push is (13 §3.2).
+/// How long the body of every push is (12 §3.2).
 pub const BODY: usize = 2800;
-/// The longest message that fits one (13 §3.3).
+/// The longest message that fits one (12 §3.3).
 pub const MAX_MESSAGE: usize = BODY - 103;
 /// How long push services keep one, in seconds.
 pub const TTL: u32 = 3 * 24 * 60 * 60;
 
 const MAX_URL: usize = 2048;
 
-/// Where to push, and the keys to do it with (13 §2).
+/// Where to push, and the keys to do it with (12 §2).
 #[derive(Clone, PartialEq, Eq)]
 pub struct Target {
     pub url: String,
@@ -41,7 +41,7 @@ impl std::fmt::Debug for Target {
     }
 }
 
-/// A request to register (13 §1.1).
+/// A request to register (12 §1.1).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Registration {
     pub name: String,
@@ -107,13 +107,13 @@ impl Target {
         Ok(Target { url: url.to_owned(), public, auth, vapid: vapid.ok_or_else(|| invalid("target.vapid must be a P-256 scalar"))? })
     }
 
-    /// The host of its URL, with its port if it has one, which is all of it that others see (13 §1.2).
+    /// The host of its URL, with its port if it has one, which is all of it that others see (12 §1.2).
     pub fn host(&self) -> &str {
         let rest = self.url.strip_prefix("https://").unwrap_or_default();
         rest.split(['/', '?']).next().unwrap_or_default()
     }
 
-    /// The body of a push with this message (13 §3.2).
+    /// The body of a push with this message (12 §3.2).
     pub fn encrypt(&self, message: &[u8]) -> Vec<u8> {
         let mut salt = [0; 16];
         let mut secret = [0; 32];

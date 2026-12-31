@@ -1,5 +1,5 @@
 //! Getting what those whom the relay's users follow publish, from one of
-//! their homes (11 §4.1), so that a user's feed is all here.
+//! their homes (13 §4.1), so that a user's feed is all here.
 //!
 //! Each author is followed at one home, and each home once for all who are
 //! followed there: by a few streams, that name up to 1,000 authors each. A
@@ -118,7 +118,7 @@ impl Default for Settings {
     }
 }
 
-/// What the information document says of it (11 §4.1).
+/// What the information document says of it (13 §4.1).
 pub fn info(settings: &Settings) -> Value {
     let by = settings.by.iter().map(|by| {
         object([
@@ -334,7 +334,7 @@ fn named_in(homes: &Held) -> impl Iterator<Item = &str> {
 }
 
 /// Drop the copies whose authors aren't `followed`, and those that came more
-/// than `keep` days ago (11 §4.1), a batch at a time.
+/// than `keep` days ago (13 §4.1), a batch at a time.
 pub async fn drop_copies(
     store: &Arc<Store>,
     followed: Arc<HashSet<Who>>,
@@ -818,7 +818,7 @@ impl Follower {
         (home.told <= now).then(|| home.client.clone())
     }
 
-    /// Ask for the homes of those whose homes aren't known (11 §4.1): the
+    /// Ask for the homes of those whose homes aren't known (13 §4.1): the
     /// relays that follows of them name, and the other homes of whoever
     /// follows them.
     async fn search(self: &Arc<Self>, lost: Vec<Who>) {

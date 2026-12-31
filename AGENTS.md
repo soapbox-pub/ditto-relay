@@ -21,8 +21,9 @@ library is maintained here first, and ported to `ankh-rs` later, so:
 - Its formatting is its own: `rustfmt.toml` there keeps `cargo fmt` out of it.
 - Its `vendor/` is Falcon, unchanged from upstream: see `vendor/README.md`.
 - To follow a later draft, run `crates/ankh/scripts/update-vectors.sh`, copy
-  the specification's `ref/schemas` to `src/ankh/schemas`, and change `SPEC`
-  in `src/ankh/store.rs`, which makes the relay refuse older databases.
+  the specification's `ref/schemas` to `src/ankh/schemas`, and name the commit
+  in `docs/ankh.md`. Change `SPEC` in `src/ankh/store.rs` only if the form of a
+  record or the CID of a kind changed: it makes the relay refuse older databases.
 - Run `cargo test --workspace` after changing either.
 
 ## Releasing

@@ -1,4 +1,4 @@
-//! Files, for relays that store them (14): how they're named and read, and requests to keep them.
+//! Files, for relays that store them (11): how they're named and read, and requests to keep them.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -8,29 +8,29 @@ use crate::json::Value;
 use crate::pattern::Pattern;
 use crate::Error;
 
-/// The most files that one request to keep them names (14 §4).
+/// The most files that one request to keep them names (11 §4).
 pub const MAX_KEEP: usize = 1000;
-/// The least that the largest file a relay takes may be, and what it is if it doesn't say (14 §7).
+/// The least that the largest file a relay takes may be, and what it is if it doesn't say (11 §7).
 pub const MIN_LIMIT: u64 = 16 * 1024 * 1024;
 /// How many of a file's first bytes [`type_of`] looks at.
 pub const START: usize = 64;
 /// The type of what nothing better is known of.
 pub const UNKNOWN: &str = "application/octet-stream";
 
-/// Where a file may be, with a hash to put in, after the host (14 §4).
+/// Where a file may be, with a hash to put in, after the host (11 §4).
 static TEMPLATE: LazyLock<Pattern> = LazyLock::new(|| Pattern::parse(r"https://[a-z0-9.\-]+(:[0-9]+)?/[!$-z|~]*\{(cid|sha256)\}[!$-z|~]*").expect("it's one"));
 
 fn invalid(why: impl Into<String>) -> Error {
     Error::invalid(why)
 }
 
-/// Where the relay with a base URL (07 §1.2) has a file (14 §1).
+/// Where the relay with a base URL (07 §1.2) has a file (11 §1).
 pub fn url_at(base: &str, cid: &str) -> String {
     format!("{base}/files/{cid}")
 }
 
 /// Checks the CID that names a file, which is all that its URL has after `/files/`: `unsupported` if it's only
-/// well-formed (14 §1).
+/// well-formed (11 §1).
 pub fn check_cid(cid: &str) -> Result<(), Error> {
     match Cid::parse(cid) {
         None => Err(invalid("a file is named by its CID, with nothing after it")),
@@ -39,7 +39,7 @@ pub fn check_cid(cid: &str) -> Result<(), Error> {
     }
 }
 
-/// The type that a file is read as, by its first [`START`] bytes (14 §2.1). The first that fits is the one.
+/// The type that a file is read as, by its first [`START`] bytes (11 §2.1). The first that fits is the one.
 pub fn type_of(start: &[u8]) -> &'static str {
     let b = &start[..start.len().min(START)];
     let at = |i: usize, s: &[u8]| b.get(i..).is_some_and(|b| b.starts_with(s));
@@ -73,18 +73,18 @@ fn is_half(s: &str) -> bool {
     bytes.next().is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"!#$&^_.+-".contains(&b))
 }
 
-/// Whether this is a media type, or all of one top-level type, as `types` in a relay's information document lists them (14 §7).
+/// Whether this is a media type, or all of one top-level type, as `types` in a relay's information document lists them (11 §7).
 pub fn is_type_listed(s: &str) -> bool {
     s.split_once('/').is_some_and(|(top, sub)| is_half(top) && (sub == "*" || is_half(sub)))
 }
 
-/// The type that a `Content-Type` says, without its parameters: only for whether the file is taken (14 §7).
+/// The type that a `Content-Type` says, without its parameters: only for whether the file is taken (11 §7).
 pub fn said_type(header: Option<&str>) -> String {
     let said = header.and_then(|h| h.split(';').next()).unwrap_or_default().trim().to_ascii_lowercase();
     if said.len() <= 255 && is_type_listed(&said) && !said.ends_with("/*") { said } else { UNKNOWN.to_owned() }
 }
 
-/// Whether a relay with these `types` takes files of a type (14 §7).
+/// Whether a relay with these `types` takes files of a type (11 §7).
 pub fn takes(types: &[String], media_type: &str) -> bool {
     types.iter().any(|t| t == media_type || t.strip_suffix('*').is_some_and(|top| top.ends_with('/') && media_type.starts_with(top)))
 }
@@ -96,7 +96,7 @@ pub struct Asked {
     pub size: u64,
 }
 
-/// A request to keep files without sending them (14 §4).
+/// A request to keep files without sending them (11 §4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Keep {
     pub files: Vec<Asked>,

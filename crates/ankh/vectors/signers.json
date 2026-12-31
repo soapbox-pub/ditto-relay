@@ -1,5 +1,5 @@
 {
-  "description": "An identity's seed, as text (01 §10.1): example is the one there. The keys made from it (01 §10): the identity, and its first two encryption keys. And what signers derive from its derivation key, also made from the seed: the secrets derive gives clients, by the namespace the transport gives and the info the client does (12 §3.5), and the default Nostr key, its public key as Nostr writes it, 32 bytes in hex (12 §6.3).",
+  "description": "An identity's seed, as text (01 §10.1): example is the one there. The keys made from it (01 §10): the identity, and its first two encryption keys. And what signers derive from its derivation key, also made from the seed: the secrets derive gives clients, by the namespace the transport gives and the info the client does (14 §3.5), and the default Nostr key, its public key as Nostr writes it, 32 bytes in hex (14 §6.3).",
   "identities": [
     {
       "name": "heidi",

@@ -1,5 +1,5 @@
 //! What an identity's seed gives (01 §10), and what signers derive from its
-//! derivation key (13 §3.5, 13 §6.3).
+//! derivation key (14 §3.5, 14 §6.3).
 //!
 //! Signing keys don't come from it: [`SigningKey::generate`](crate::sign::SigningKey::generate)
 //! makes one for each device.

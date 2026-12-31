@@ -85,7 +85,7 @@ pub struct Sent {
     /// Who the request is authenticated as.
     pub viewer: Option<String>,
     /// Set if nobody sent it, but the relay got it from its author's home for
-    /// its own users (11 §4.1).
+    /// its own users (13 §4.1).
     pub copy: Option<Copied>,
 }
 
@@ -343,7 +343,7 @@ fn admit(view: &View, sent: &Sent) -> Result<Admitted> {
                 "none of this relay's rules takes this record",
             ));
         };
-        // Its author asked for nothing here (11 §4.1).
+        // Its author asked for nothing here (13 §4.1).
         if !open
             && sent.copy.is_none()
             && rule

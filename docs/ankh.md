@@ -15,7 +15,7 @@ find the other. The
 two are otherwise apart: no event becomes a record, or the other way round, and
 Nostr's web of trust, search and write policy plugin have no say in Ankh.
 
-The relay follows the specification at commit `b42e5ed`.
+The relay follows the specification at commit `ed606c5`.
 
 ## What it does
 
@@ -30,7 +30,6 @@ The relay follows the specification at commit `b42e5ed`.
 
 ## What it leaves out
 
-- **Resuming uploads.** One that breaks off starts over.
 - **The onion.** With [Tor](../README.md#tor) on, only Nostr is served there.
 - Rules that keep records for a time (`keep`), and challenges by a web page (`url`).
 

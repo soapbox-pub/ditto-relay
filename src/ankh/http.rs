@@ -1254,7 +1254,7 @@ impl Ankh {
         }
     }
 
-    /// `/push` (13 §1), and `/push/<id>`.
+    /// `/push` (12 §1), and `/push/<id>`.
     async fn registrations(&self, head: &Head, body: Body, id: Option<&str>) -> Answered<Answer> {
         let viewer = self.someone(head, Operation::Push).await?;
         head.no_search()?;

@@ -1,4 +1,4 @@
-//! `/files` (14): reading, uploading, keeping, listing and deleting them.
+//! `/files` (11): reading, uploading, keeping, listing and deleting them.
 
 use std::collections::HashSet;
 use std::io::SeekFrom;
@@ -28,7 +28,7 @@ fn other_body() -> Refused {
     refuse("auth-required", "the token is for another body").into()
 }
 
-/// The headers that every answer with a file has (14 §2).
+/// The headers that every answer with a file has (11 §2).
 fn file_headers(etag: &str, content_type: &str) -> Answered<HeaderMap> {
     let mut headers = HeaderMap::new();
     cors(&mut headers);
@@ -160,7 +160,7 @@ impl Ankh {
         }
     }
 
-    /// `GET /files/<cid>` (14 §2): the definition that a kind is the CID of
+    /// `GET /files/<cid>` (11 §2): the definition that a kind is the CID of
     /// (07 §4.1), or a file.
     pub(super) async fn read_file(&self, head: &Head, cid: &str) -> Answered<Response<Body>> {
         head.no_search()?;
@@ -241,7 +241,7 @@ impl Ankh {
         finish_body(head, builder(StatusCode::OK, headers), body, encoding)
     }
 
-    /// Who may upload (14 §7). Whoever may no longer can still list and
+    /// Who may upload (11 §7). Whoever may no longer can still list and
     /// delete what they did.
     async fn uploader(&self, files: &Files, head: &Head) -> Answered<Viewer> {
         let viewer = self.someone(head, Operation::FileUpload).await?;
@@ -252,7 +252,7 @@ impl Ankh {
         Ok(viewer)
     }
 
-    /// `PUT /files/<cid>` (14 §3).
+    /// `PUT /files/<cid>` (11 §3).
     async fn upload(
         &self,
         files: &Arc<Files>,
@@ -310,7 +310,7 @@ impl Ankh {
         })
     }
 
-    /// `POST /files` (14 §4).
+    /// `POST /files` (11 §4).
     async fn keep_files(&self, files: &Arc<Files>, head: &Head, body: Body) -> Answered<Answer> {
         head.no_search()?;
         let viewer = self.uploader(files, head).await?;
@@ -351,7 +351,7 @@ impl Ankh {
         Ok(no_store(Answer::new(StatusCode::OK, states.into(), "kept")))
     }
 
-    /// `GET /files` (14 §5).
+    /// `GET /files` (11 §5).
     async fn list_files(&self, files: &Files, head: &Head) -> Answered<Answer> {
         let viewer = self.someone(head, Operation::FileList).await?;
         let after = match head.search.as_deref() {
@@ -379,7 +379,7 @@ impl Ankh {
     }
 }
 
-/// What the information document says of files (14 §7).
+/// What the information document says of files (11 §7).
 pub(super) fn info(settings: &crate::ankh::files::Settings) -> Value {
     let mut out = object([("maxBytes", Value::Integer(settings.max_bytes as i64))]);
     if let Some(types) = &settings.types {

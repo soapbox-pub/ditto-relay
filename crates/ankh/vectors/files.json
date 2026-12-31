@@ -1,5 +1,5 @@
 {
-  "description": "Relays that store files (14). In files, where the relay with a base URL (07 §1.2) has a file (14 §1). In names, what a GET has after /files/: valid, or the error. In starts, the first bytes of files, in hexadecimal, with the media type each is read as (14 §2.1). In requests, bodies of POST /files, valid or refused as a whole with the error (14 §4). In types, whether a relay whose types in /info are these takes an upload of a media type (14 §7).",
+  "description": "Relays that store files (11). In files, where the relay with a base URL (07 §1.2) has a file (11 §1). In names, what a GET has after /files/: valid, or the error. In starts, the first bytes of files, in hexadecimal, with the media type each is read as (11 §2.1). In requests, bodies of POST /files, valid or refused as a whole with the error (11 §4). In types, whether a relay whose types in /info are these takes an upload of a media type (11 §7).",
   "files": [
     {
       "base": "https://files.example.com/ankh",

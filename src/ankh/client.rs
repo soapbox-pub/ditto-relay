@@ -1,4 +1,4 @@
-//! Asking other relays, for those who are followed there (11 §4.1): see
+//! Asking other relays, for those who are followed there (13 §4.1): see
 //! [`super::follows`].
 
 use std::sync::{Arc, Mutex};

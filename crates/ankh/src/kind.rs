@@ -21,7 +21,7 @@ pub const DELETION: &str = "bafkreifu42hxdoiuicxlqbmy4itqp66cr5sd3knryth5lumcsls
 pub const ERASURE: &str = "bafkreievuc6jv4aacfjdricpepp5qabuhik5lpafqjstnawrpjthxkm45m";
 /// The kind `auth` (09 §1).
 pub const AUTH: &str = "bafkreid65lhbsidm3w4nbjdim4s4khzsy7oekdy7tw7mrbt4nkfj426mgy";
-/// The kind `homes` (11 §1).
+/// The kind `homes` (13 §1).
 pub const HOMES: &str = "bafkreihyo5htzpnslkyg5mnwv2kskpatk75cihczer2k3dohb3r2hhzj3y";
 
 /// The protocol's own kinds (03 §9).

@@ -1,4 +1,4 @@
-//! Push notifications (13): the registrations the relay holds, which of them
+//! Push notifications (12): the registrations the relay holds, which of them
 //! a record that arrives is pushed to, and sending it.
 //!
 //! Registrations are kept in the store's `waiting`, by `p`, identity and id,
@@ -29,12 +29,12 @@ const MINUTE: i64 = 60 * 1000;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 
-/// How long a registration holds: the least it may (13 §1.1).
+/// How long a registration holds: the least it may (12 §1.1).
 const HOLDS: i64 = 30 * DAY;
 /// Older records arrive when someone moves to the relay, and are no news.
 const MAX_AGE: i64 = 3 * DAY;
 /// Pushes to one registration within `WINDOW`, after which it's held back:
-/// the least there may be (13 §3.1).
+/// the least there may be (12 §3.1).
 const BURST: usize = 30;
 const WINDOW: i64 = 10 * MINUTE;
 /// Pushes sent at once.
@@ -53,7 +53,7 @@ pub struct Delivered {
 pub type Deliver =
     Arc<dyn Fn(String, String, Vec<u8>) -> BoxFuture<'static, Delivered> + Send + Sync>;
 
-/// Something to send: a record, or without one, a catch-up (13 §3.1).
+/// Something to send: a record, or without one, a catch-up (12 §3.1).
 #[derive(Clone)]
 struct Job {
     queries: Vec<String>,
@@ -223,7 +223,7 @@ impl Pusher {
         }
     }
 
-    /// Whether a registration has ended, by its time or its key's (13 §1.4).
+    /// Whether a registration has ended, by its time or its key's (12 §1.4).
     fn has_ended(&self, identity: &str, entry: &Entry) -> bool {
         let now = self.store.now();
         let taken = |state: ankh::record::KeyState| state.takes(&time::timestamp(now)).is_ok();
@@ -269,7 +269,7 @@ impl Pusher {
         self.forget(over).await
     }
 
-    /// `POST /push` (13 §1.1).
+    /// `POST /push` (12 §1.1).
     pub async fn register(
         self: &Arc<Self>,
         body: Value,
@@ -345,7 +345,7 @@ impl Pusher {
         Ok(out.into())
     }
 
-    /// `GET /push` (13 §1.2), the latest first.
+    /// `GET /push` (12 §1.2), the latest first.
     pub async fn list(&self, identity: &str, key: &str) -> Result<Value> {
         self.end(identity).await?;
         let all = self.store.read(|view| view.sees_all(identity, key))?;
@@ -370,7 +370,7 @@ impl Pusher {
         Ok(answer::object([("registrations", Value::Array(listed.collect()))]).into())
     }
 
-    /// `DELETE /push/<id>` (13 §1.3): whether there was one.
+    /// `DELETE /push/<id>` (12 §1.3): whether there was one.
     pub async fn remove(&self, identity: &str, id: &str, key: &str) -> Result<bool> {
         let all = self.store.read(|view| view.sees_all(identity, key))?;
         let at = (identity.to_owned(), id.to_owned());
@@ -490,7 +490,7 @@ impl Pusher {
     }
 
     /// Whether to keep a registration, after what its push service answered
-    /// (13 §3.2).
+    /// (12 §3.2).
     fn sent(&self, at: &At, delivered: Delivered) -> bool {
         let now = self.store.now();
         let mut entries = self.lock();
@@ -579,7 +579,7 @@ impl Pusher {
 }
 
 impl Entry {
-    /// Queue something to send, or hold it back (13 §3.1). Whether there's
+    /// Queue something to send, or hold it back (12 §3.1). Whether there's
     /// something to send.
     fn offer(&mut self, names: Vec<String>, record: Option<Arc<Record>>, now: i64) -> bool {
         self.sent.retain(|t| *t > now - WINDOW);
@@ -610,7 +610,7 @@ impl Entry {
     }
 }
 
-/// What a push says (13 §3.3): the record, if it fits.
+/// What a push says (12 §3.3): the record, if it fits.
 fn message(url: &str, identity: &str, job: &Job) -> Vec<u8> {
     let mut out = answer::object([
         ("relay", url.into()),

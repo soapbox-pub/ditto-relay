@@ -1,4 +1,4 @@
-//! Homes that get what those whom their users follow publish (11 §4.1).
+//! Homes that get what those whom their users follow publish (13 §4.1).
 
 use ankh::kind::{DELETION, HOMES, Kind};
 use ankh::record::Record;

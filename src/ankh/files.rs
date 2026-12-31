@@ -1,4 +1,4 @@
-//! Files (14): their bytes, each in a file of its own named by its CID, who
+//! Files (11): their bytes, each in a file of its own named by its CID, who
 //! they're kept for, and getting them from elsewhere.
 //!
 //! Who keeps which is in the store's `files`, whose keys start with what
@@ -16,7 +16,7 @@
 //! | `x`, CID                  |                          |
 //!
 //! What someone deletes is in `b`, and `t` by time, for 30 days: they can
-//! have it kept again, and nobody else knows it's there (14 §6). `w` has all
+//! have it kept again, and nobody else knows it's there (11 §6). `w` has all
 //! that a file is there for, in either way, and `u` counts both. What's in
 //! `x` is taken from nobody.
 //!
@@ -105,7 +105,7 @@ pub struct Found {
     pub media_type: String,
 }
 
-/// A file that's kept for someone, as they're told of it (14 §3, §5).
+/// A file that's kept for someone, as they're told of it (11 §3, §5).
 fn told(cid: &str, found: &Found, at: i64) -> Value {
     object([
         ("cid", cid.into()),
@@ -167,7 +167,7 @@ impl View<'_, '_> {
         Ok(value.map_or(0, number))
     }
 
-    /// A page of what's kept for an identity, the latest first (14 §5).
+    /// A page of what's kept for an identity, the latest first (11 §5).
     pub fn file_list(
         &self,
         identity: &str,
@@ -379,7 +379,7 @@ impl Write<'_, '_> {
         ))
     }
 
-    /// Keep those of these files that the relay has (14 §4). `coming` is how
+    /// Keep those of these files that the relay has (11 §4). `coming` is how
     /// much is on its way for the identity, `fetching` which of these are,
     /// and `fetches` whether those it lacks will be.
     pub fn keep_files(
@@ -438,7 +438,7 @@ impl Write<'_, '_> {
     }
 
     /// Keep a file no longer for an identity, who can still have it back
-    /// (14 §6). False if it wasn't kept.
+    /// (11 §6). False if it wasn't kept.
     pub fn release_file(&mut self, identity: &str, cid: &str) -> Result<bool> {
         let who = whose(identity);
         let Some(id) = id_key(cid) else {
@@ -475,7 +475,7 @@ impl Write<'_, '_> {
         Ok(())
     }
 
-    /// Drop some of what an identity deleted, as an erasure asks (14 §6).
+    /// Drop some of what an identity deleted, as an erasure asks (11 §6).
     /// Whether there may be more.
     pub fn empty_files(&mut self, identity: &str) -> Result<bool> {
         let who = whose(identity);
@@ -777,7 +777,7 @@ impl Files {
         })
     }
 
-    // Getting files from elsewhere (14 §4).
+    // Getting files from elsewhere (11 §4).
 
     /// Whether a file is being got for an identity.
     pub fn is_fetching(&self, identity: &str, cid: &str) -> bool {

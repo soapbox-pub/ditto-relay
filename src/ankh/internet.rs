@@ -1,6 +1,6 @@
 //! Requests of the relay's own, to where someone else says: only over HTTPS,
-//! and only to addresses on the internet, never on its own network (13 §6,
-//! 14 §4, 11 §6).
+//! and only to addresses on the internet, never on its own network (12 §6,
+//! 11 §4, 13 §6).
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -73,7 +73,7 @@ pub struct Outside {
 }
 
 /// Whether an address is on the internet, and not on the relay's own network
-/// (13 §6).
+/// (12 §6).
 pub fn is_public(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         IpAddr::V4(ip) => {

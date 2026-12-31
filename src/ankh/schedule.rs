@@ -140,7 +140,7 @@ fn held_key(identity: &str, id: &str) -> Option<Vec<u8>> {
 
 impl View<'_, '_> {
     /// Whether a key sees all that's its identity's, or if it's limited,
-    /// only its own (07 §7, 13 §1).
+    /// only its own (07 §7, 12 §1).
     pub fn sees_all(&self, identity: &str, key: &str) -> Result<bool> {
         Ok(self
             .key_state(identity, key)?

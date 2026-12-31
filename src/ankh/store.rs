@@ -32,7 +32,7 @@
 //! What's deleted or undone (04 §5.2) moves to `bin`, which no query reads.
 //!
 //! `copies` names the records that the relay got from other relays for its
-//! users (11 §4.1), which it drops once they're old, or nobody follows their
+//! users (13 §4.1), which it drops once they're old, or nobody follows their
 //! author: see [`super::follows`].
 
 use std::collections::HashMap;
@@ -53,9 +53,10 @@ use super::rules::{self, Copied, Rules};
 use crate::checkpoint;
 use crate::lmdb::{self, Cursor, Db, DbFlags, Env, RwTxn, Txn};
 
-/// The commit of the specification that the database was made by. It says
-/// nothing of moving from one draft to the next, so a database of another
-/// is refused.
+/// The last commit of the specification that changed what's in the database,
+/// such as the form of a record or the CID of a kind. It says nothing of moving
+/// from one draft to the next, so a database of another is refused. Later ones
+/// that change neither leave this as it is: `docs/ankh.md` has the one followed.
 pub const SPEC: &str = "b42e5ed";
 
 /// Changed whenever the tables are.
@@ -1100,7 +1101,7 @@ impl<'a> View<'a, '_> {
         }
     }
 
-    /// Whether the relay has a record only as a copy (11 §4.1).
+    /// Whether the relay has a record only as a copy (13 §4.1).
     pub fn is_copy(&self, id: &IdKey) -> lmdb::Result<bool> {
         Ok(self.txn.get(self.t().copies, id)?.is_some())
     }
@@ -2197,7 +2198,7 @@ impl<'a, 'e> Write<'a, 'e> {
         Ok(())
     }
 
-    // Copies from other relays (11 §4.1).
+    // Copies from other relays (13 §4.1).
 
     /// Drop some copies, unless they were published here meanwhile. An
     /// address goes with all its versions, and only if they're all copies.
