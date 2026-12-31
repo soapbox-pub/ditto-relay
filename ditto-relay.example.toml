@@ -342,3 +342,31 @@ url = "wss://relay.example.com/"
 #authors = ["did:key:u…"]
 #work = 12
 #max_bytes = 4096
+
+# People's files: pictures, videos and whatever else their records name. Anyone
+# can read them. On unless enabled is false.
+#[ankh.files]
+#enabled = true
+
+# Where they're kept. Defaults to files/ in Ankh's dir.
+#dir = "/srv/ankh-files"
+
+# The largest file taken, in bytes: at least 16777216.
+#max_bytes = 104857600
+
+# The media types taken, by what an upload says it is. Without it, all are.
+# Encrypted files are application/octet-stream.
+#types = ["image/*", "video/*", "application/octet-stream"]
+
+# Who may upload. Without it, those in the authors of any of the rules above, or
+# anyone if none has them: on a relay that others can reach, set this.
+#authors = ["did:key:u…"]
+
+# The most bytes kept for each identity. Without it, there's no limit but the
+# disk's. Identities cost next to nothing to make, so this alone doesn't keep
+# the disk from filling up; the relay stops taking files with 1 GiB left.
+#quota = 1073741824
+
+# Get files from where people say they are, as when they move here from another
+# relay: only over HTTPS, and never from private addresses.
+#fetch = true

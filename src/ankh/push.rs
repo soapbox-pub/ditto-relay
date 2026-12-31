@@ -6,7 +6,6 @@
 //! memory: if the relay stops, the records are there to be queried.
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
-use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -16,11 +15,7 @@ use ankh::kind::SIGNING_KEY;
 use ankh::push::{MAX_MESSAGE, Registration, TTL, Target};
 use ankh::record::Record;
 use ankh::time;
-use bytes::Bytes;
 use futures_util::future::BoxFuture;
-use http_body_util::Full;
-use hyper::{Request, header};
-use hyper_util::rt::TokioIo;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
@@ -28,7 +23,7 @@ use super::answer;
 use super::keys::{self, id_key};
 use super::live::Live;
 use super::query::Bounds;
-use super::store::{Change, Fail, Result, Store, refuse};
+use super::store::{Change, Result, Store, refuse};
 
 const MINUTE: i64 = 60 * 1000;
 const HOUR: i64 = 60 * MINUTE;
@@ -42,8 +37,6 @@ const MAX_AGE: i64 = 3 * DAY;
 /// the least there may be (13 §3.1).
 const BURST: usize = 30;
 const WINDOW: i64 = 10 * MINUTE;
-/// How long a push service has to answer.
-const TIMEOUT: Duration = Duration::from_secs(15);
 /// Pushes sent at once.
 const AT_ONCE: usize = 64;
 
@@ -637,159 +630,4 @@ fn message(url: &str, identity: &str, job: &Job) -> Vec<u8> {
         out.insert("id".into(), record.id().into());
     }
     Value::Object(out).canonical().into_bytes()
-}
-
-/// Whether an address is on the internet, and not on the relay's own network
-/// (13 §6).
-pub fn is_public(ip: IpAddr) -> bool {
-    match ip.to_canonical() {
-        IpAddr::V4(ip) => {
-            let [a, b, c, _] = ip.octets();
-            !matches!(
-                (a, b, c),
-                (0 | 10 | 127 | 224.., ..)
-                    | (100, 64..128, _)
-                    | (169, 254, _)
-                    | (172, 16..32, _)
-                    | (192, 0, 0)
-                    | (192, 168, _)
-                    | (198, 18 | 19, _)
-            )
-        }
-        // Only what's assigned for the internet, but for what holds an IPv4
-        // address: Teredo and 6to4.
-        IpAddr::V6(ip) => {
-            let [a, b, ..] = ip.segments();
-            a & 0xe000 == 0x2000 && (a, b) != (0x2001, 0) && a != 0x2002
-        }
-    }
-}
-
-/// Sends pushes over HTTPS, to addresses on the internet alone.
-pub fn over_https() -> anyhow::Result<Deliver> {
-    use rustls_platform_verifier::BuilderVerifierExt;
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let config = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()?
-        .with_platform_verifier()?
-        .with_no_client_auth();
-    let tls = tokio_rustls::TlsConnector::from(Arc::new(config));
-    Ok(Arc::new(move |url, authorization, body| {
-        let tls = tls.clone();
-        Box::pin(async move {
-            let sent = tokio::time::timeout(TIMEOUT, post(tls, &url, &authorization, body)).await;
-            match sent {
-                Ok(Ok(delivered)) => delivered,
-                Ok(Err(Fail::Refused(_))) => Delivered {
-                    status: 400,
-                    retry_after: None,
-                },
-                Ok(Err(_)) | Err(_) => Delivered {
-                    status: 0,
-                    retry_after: None,
-                },
-            }
-        })
-    }))
-}
-
-/// Post a push. It's refused if its address isn't on the internet.
-async fn post(
-    tls: tokio_rustls::TlsConnector,
-    url: &str,
-    authorization: &str,
-    body: Vec<u8>,
-) -> Result<Delivered> {
-    let url = url::Url::parse(url).map_err(anyhow::Error::from)?;
-    let (Some(host), Some(port)) = (url.host_str(), url.port_or_known_default()) else {
-        return Err(refuse("invalid", "no host"));
-    };
-    // What's checked is what's connected to.
-    let named = host.trim_start_matches('[').trim_end_matches(']');
-    let found: Vec<SocketAddr> = tokio::net::lookup_host((named, port))
-        .await
-        .map_err(anyhow::Error::from)?
-        .collect();
-    if !found.iter().all(|a| is_public(a.ip())) {
-        return Err(refuse("invalid", "it isn't on the internet"));
-    }
-    let tcp = tokio::net::TcpStream::connect(&found[..])
-        .await
-        .map_err(anyhow::Error::from)?;
-    let name =
-        rustls::pki_types::ServerName::try_from(named.to_owned()).map_err(anyhow::Error::from)?;
-    let stream = tls.connect(name, tcp).await.map_err(anyhow::Error::from)?;
-    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
-        .await
-        .map_err(anyhow::Error::from)?;
-    let connection = tokio::spawn(connection);
-    let request = Request::post(&url[url::Position::BeforePath..url::Position::AfterQuery])
-        .header(
-            header::HOST,
-            &url[url::Position::BeforeHost..url::Position::AfterPort],
-        )
-        .header(header::AUTHORIZATION, authorization)
-        .header(header::CONTENT_ENCODING, "aes128gcm")
-        .header(header::CONTENT_TYPE, "application/octet-stream")
-        .header("ttl", TTL)
-        .header("urgency", "high")
-        .body(Full::new(Bytes::from(body)))
-        .map_err(anyhow::Error::from)?;
-    let answer = sender.send_request(request).await;
-    // Its body says nothing the relay acts on, and may be endless.
-    connection.abort();
-    let answer = answer.map_err(anyhow::Error::from)?;
-    let seconds = answer
-        .headers()
-        .get(header::RETRY_AFTER)
-        .and_then(|v| v.to_str().ok()?.trim().parse::<i64>().ok());
-    Ok(Delivered {
-        status: answer.status().as_u16(),
-        retry_after: seconds.map(|s| s.clamp(0, 86_400) * 1000),
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pushes_only_to_the_internet() {
-        for ip in [
-            "1.1.1.1",
-            "2606:4700::1111",
-            "172.32.0.1",
-            "100.128.0.1",
-            "::ffff:8.8.8.8",
-        ] {
-            assert!(is_public(ip.parse().unwrap()), "{ip}");
-        }
-        for ip in [
-            "0.0.0.0",
-            "10.1.2.3",
-            "127.0.0.1",
-            "100.64.0.1",
-            "169.254.169.254",
-            "172.16.0.1",
-            "172.31.255.255",
-            "192.168.1.1",
-            "192.0.0.1",
-            "198.18.0.1",
-            "224.0.0.1",
-            "255.255.255.255",
-            "::",
-            "::1",
-            "::ffff:127.0.0.1",
-            "::ffff:10.0.0.1",
-            "fe80::1",
-            "fc00::1",
-            "fd00::1",
-            "ff02::1",
-            "64:ff9b::a00:1",
-            "2002:a00:1::",
-            "2001::1",
-        ] {
-            assert!(!is_public(ip.parse().unwrap()), "{ip}");
-        }
-    }
 }

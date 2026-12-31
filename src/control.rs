@@ -31,6 +31,9 @@
 //! → {"id":"...","pubkey":"...",...}
 //! → ...
 //! ← {"imported":{"stored":2,"archived":0,"duplicate":1,"refused":{}}}
+//!
+//! → {"blockfile":{"cid":"bafkrei…","undo":false}}
+//! ← {"blocked":true}    or    {"error":"..."}
 //! ```
 
 use std::io::{BufRead, Write};
@@ -79,6 +82,8 @@ enum Request {
     Import { verify: bool },
     /// Compact the database as it runs: see [`crate::repack`].
     Repack { bodies: bool, threads: usize },
+    /// Block a file of the Ankh relay's: see [`crate::ankh::files::block`].
+    BlockFile { cid: String, undo: bool },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -94,6 +99,8 @@ enum Reply {
     Progress(String),
     /// The repack's done, and this is what it did.
     Repacked(Repacked),
+    /// The file's blocked, or no longer: whether that changed something.
+    Blocked(bool),
     Error(String),
 }
 
@@ -166,6 +173,7 @@ pub fn serve(
     path: &Path,
     store: Arc<Store>,
     writer: Writer,
+    ankh: Option<Arc<crate::ankh::store::Store>>,
     shutdown: CancellationToken,
 ) -> anyhow::Result<JoinHandle<()>> {
     let _ = std::fs::remove_file(path);
@@ -184,12 +192,17 @@ pub fn serve(
                     }
                 },
             };
-            tokio::spawn(answer(stream, store.clone(), writer.clone()));
+            tokio::spawn(answer(stream, store.clone(), writer.clone(), ankh.clone()));
         }
     }))
 }
 
-async fn answer(stream: UnixStream, store: Arc<Store>, writer: Writer) {
+async fn answer(
+    stream: UnixStream,
+    store: Arc<Store>,
+    writer: Writer,
+    ankh: Option<Arc<crate::ankh::store::Store>>,
+) {
     let (read, mut write) = stream.into_split();
     let mut line = String::new();
     let mut read = BufReader::new(read);
@@ -213,6 +226,7 @@ async fn answer(stream: UnixStream, store: Arc<Store>, writer: Writer) {
             Ok(Request::Repack { bodies, threads }) => {
                 repack(bodies, threads, store, &mut write).await
             }
+            Ok(Request::BlockFile { cid, undo }) => block_file(cid, undo, ankh, &mut write).await,
             Err(err) => Err(anyhow::anyhow!("not a request: {err}")),
         },
         Err(err) => Err(err),
@@ -339,6 +353,21 @@ async fn repack(
     }
     let repacked = repacking.await??;
     send(write, &Reply::Repacked(repacked)).await?;
+    Ok(())
+}
+
+async fn block_file(
+    cid: String,
+    undo: bool,
+    ankh: Option<Arc<crate::ankh::store::Store>>,
+    write: &mut (impl AsyncWriteExt + Unpin),
+) -> anyhow::Result<()> {
+    let ankh = ankh.context("this relay isn't an Ankh relay")?;
+    let changed = ankh
+        .write(move |w| crate::ankh::files::block(w, &cid, undo))
+        .await
+        .map_err(crate::ankh::store::Fail::into_error)?;
+    send(write, &Reply::Blocked(changed)).await?;
     Ok(())
 }
 
@@ -490,6 +519,25 @@ pub fn request_cancel(path: &Path, id: u64) -> anyhow::Result<bool> {
     }
 }
 
+/// Ask the relay answering at `path` to block a file of the Ankh relay's, or
+/// with `undo`, to take it again. Returns whether that changed something, or
+/// None if no relay is answering there.
+pub fn request_block_file(path: &Path, cid: &str, undo: bool) -> anyhow::Result<Option<bool>> {
+    let Some(mut stream) = connect(path)? else {
+        return Ok(None);
+    };
+    let cid = cid.to_owned();
+    let mut line =
+        serde_json::to_vec(&Request::BlockFile { cid, undo }).expect("a request serializes");
+    line.push(b'\n');
+    stream.write_all(&line)?;
+    match reply(stream)? {
+        Reply::Blocked(changed) => Ok(Some(changed)),
+        Reply::Error(err) => bail!("{err}"),
+        _ => bail!("the relay answered something else"),
+    }
+}
+
 /// Ask the relay answering at `path` to repack its database, or with
 /// `bodies`, its event records, handing `say` each line it says of how it's
 /// going. Returns what it did, or None if no relay is answering there.
@@ -550,7 +598,7 @@ mod tests {
         let writer = Writer::spawn(store.clone(), Some(indexer), |_| {});
         let path = socket_path(dir.path());
         let shutdown = CancellationToken::new();
-        let serving = serve(&path, store.clone(), writer.clone(), shutdown.clone()).unwrap();
+        let serving = serve(&path, store.clone(), writer.clone(), None, shutdown.clone()).unwrap();
 
         let author = signed(1, 0, 1, vec![], "").pubkey;
         let filter = format!(r#"{{"authors":["{author}"]}}"#);
@@ -626,7 +674,7 @@ mod tests {
         let writer = Writer::spawn(store.clone(), None, |_| {});
         let path = socket_path(dir.path());
         let shutdown = CancellationToken::new();
-        let serving = serve(&path, store.clone(), writer.clone(), shutdown.clone()).unwrap();
+        let serving = serve(&path, store.clone(), writer.clone(), None, shutdown.clone()).unwrap();
 
         let mut ids: Vec<[u8; 32]> = events[..3]
             .iter()
@@ -682,7 +730,7 @@ mod tests {
         let writer = Writer::spawn(store.clone(), None, |_| {});
         let path = socket_path(dir.path());
         let shutdown = CancellationToken::new();
-        let serving = serve(&path, store.clone(), writer.clone(), shutdown.clone()).unwrap();
+        let serving = serve(&path, store.clone(), writer.clone(), None, shutdown.clone()).unwrap();
 
         let events: String = (0..3)
             .map(|i| serde_json::to_string(&signed(1, 100 + i, 1, vec![], "x")).unwrap() + "\n")
@@ -722,7 +770,7 @@ mod tests {
         let writer = Writer::spawn(store.clone(), None, |_| {});
         let path = socket_path(dir.path());
         let shutdown = CancellationToken::new();
-        let serving = serve(&path, store.clone(), writer.clone(), shutdown.clone()).unwrap();
+        let serving = serve(&path, store.clone(), writer.clone(), None, shutdown.clone()).unwrap();
 
         let asked = path.clone();
         let (repacked, said) = tokio::task::spawn_blocking(move || {

@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::ankh::http::{Ankh, Settings};
-use crate::ankh::push::Deliver;
+use crate::ankh::internet::Outside;
 use crate::ankh::query::Bounds;
 use crate::ankh::store::Clock;
 use crate::auth::{self, Access, Authed, Refusal, Viewer};
@@ -192,14 +192,19 @@ impl AppState {
     }
 
     /// Open the Ankh relay that the config has at the same URL, if it has
-    /// one, which pushes with `deliver`.
-    pub fn with_ankh(mut self, clock: Clock, deliver: Deliver) -> anyhow::Result<Self> {
+    /// one, which reaches others by `outside`.
+    pub fn with_ankh(mut self, clock: Clock, outside: Outside) -> anyhow::Result<Self> {
         let Some(config) = &self.config.ankh else {
             return Ok(self);
         };
         let rules = config.rules.clone();
-        let store =
-            crate::ankh::store::Store::open(&config.dir, self.config.map_size, rules, clock)?;
+        let store = crate::ankh::store::Store::open(
+            &config.dir,
+            config.files_dir.clone(),
+            self.config.map_size,
+            rules,
+            clock,
+        )?;
         store.start()?;
         let url = self.config.public_url.trim_end_matches('/').to_owned();
         let settings = Settings {
@@ -226,14 +231,25 @@ impl AppState {
         let ankh = Ankh::new(
             store,
             settings,
+            config.files.clone(),
             queries,
             throttle,
-            deliver,
+            outside,
             self.shutdown.clone(),
         )?;
         ankh.start();
         self.ankh = Some(ankh);
         Ok(self)
+    }
+
+    /// The Ankh relay's store, if there's one.
+    pub fn ankh_store(&self) -> Option<Arc<crate::ankh::store::Store>> {
+        self.ankh.as_ref().map(|ankh| ankh.store.clone())
+    }
+
+    #[cfg(test)]
+    pub fn ankh_files(&self) -> Option<Arc<crate::ankh::files::Files>> {
+        self.ankh.as_ref().and_then(|ankh| ankh.files.clone())
     }
 
     /// Shut down: close every connection, each once it's done with the

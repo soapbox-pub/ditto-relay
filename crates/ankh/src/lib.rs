@@ -6,6 +6,7 @@ pub mod auth;
 pub mod cid;
 mod ciphertext;
 pub mod derive;
+pub mod files;
 pub mod filter;
 mod hashwx;
 pub mod json;

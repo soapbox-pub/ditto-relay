@@ -118,6 +118,7 @@ async fn main() -> anyhow::Result<()> {
         } => compact(&config, from, into, threads, bodies),
         Command::Repack { threads, bodies } => repack(&config, threads, bodies),
         Command::FreeOld => free_old(&config),
+        Command::BlockFile { cid, undo } => block_file(&config, &cid, undo),
     }
 }
 
@@ -220,6 +221,7 @@ fn check(config: &Config, json: bool) -> anyhow::Result<()> {
             "ankh": config.ankh.as_ref().map(|ankh| serde_json::json!({
                 "url": config.public_url.trim_end_matches('/'),
                 "database": ankh.dir,
+                "files": ankh.files.as_ref().map(|files| &files.dir),
             })),
         });
         println!("{}", serde_json::to_string_pretty(&report)?);
@@ -273,9 +275,13 @@ fn check(config: &Config, json: bool) -> anyhow::Result<()> {
     }
     match &config.ankh {
         Some(ankh) => println!(
-            "ankh: {}, with its records in {}",
+            "ankh: {}, with its records in {}, and {}",
             config.public_url.trim_end_matches('/'),
-            ankh.dir.display()
+            ankh.dir.display(),
+            match &ankh.files {
+                Some(files) => format!("files in {}", files.dir.display()),
+                None => "no files".into(),
+            }
         ),
         None => println!("ankh: off"),
     }
@@ -425,6 +431,54 @@ fn cancel(config: &Config, id: u64) -> anyhow::Result<()> {
         Purger::new(&store, None, false)?.cancel(&store, id)?;
     }
     println!("cancelled deletion {id}: what it hadn't removed yet is shown again");
+    Ok(())
+}
+
+/// `ditto-relay block-file`: see [`ankh::files::block`].
+fn block_file(config: &Config, cid: &str, undo: bool) -> anyhow::Result<()> {
+    let Some(ankh_config) = &config.ankh else {
+        bail!("this relay isn't an Ankh relay: [ankh] is off");
+    };
+    // Its URL does as well.
+    let cid = cid.rsplit('/').next().unwrap_or(cid);
+    let cid = cid.split('.').next().unwrap_or(cid);
+    if let Err(err) = ::ankh::files::check_cid(cid) {
+        bail!("{cid:?} isn't a file's CID: {}", err.message);
+    }
+    let socket = control::socket_path(&config.db_path);
+    let changed = match control::request_block_file(&socket, cid, undo)? {
+        Some(changed) => changed,
+        None => {
+            let Some(_lock) = control::Lock::try_acquire(&config.db_path)? else {
+                bail!(
+                    "the relay is using the database but isn't answering on {}: it may be starting or stopping, so try again",
+                    socket.display()
+                );
+            };
+            let store = ankh::store::Store::open(
+                &ankh_config.dir,
+                ankh_config.files_dir.clone(),
+                config.map_size,
+                ankh_config.rules.clone(),
+                ankh::store::system_clock(),
+            )?;
+            let named = cid.to_owned();
+            let changed = store
+                .write_now(move |w| ankh::files::block(w, &named, undo))
+                .map_err(ankh::store::Fail::into_error)?;
+            store.stop();
+            changed
+        }
+    };
+    println!(
+        "{}",
+        match (undo, changed) {
+            (false, true) => "blocked: the file is deleted, and won't be taken again",
+            (false, false) => "blocked: the relay didn't have the file, and won't take it",
+            (true, true) => "no longer blocked: whoever has the file can upload it again",
+            (true, false) => "the file wasn't blocked",
+        }
+    );
     Ok(())
 }
 
@@ -798,7 +852,7 @@ async fn serve(config: Config, store: Arc<Store>) -> anyhow::Result<()> {
         .map(|(tor_config, key)| tor::url(&key.address, tor_config.port));
     let mut state = AppState::new(config, keypair, store, search, onion_url);
     if state.config.ankh.is_some() {
-        state = state.with_ankh(ankh::store::system_clock(), ankh::push::over_https()?)?;
+        state = state.with_ankh(ankh::store::system_clock(), ankh::internet::over_https()?)?;
     }
     if let Some(ankh) = &state.config.ankh {
         tracing::info!(
@@ -812,6 +866,7 @@ async fn serve(config: Config, store: Arc<Store>) -> anyhow::Result<()> {
         &socket,
         state.store.clone(),
         state.writer.clone(),
+        state.ankh_store(),
         state.shutdown.clone(),
     )?;
     let tor = match onion {
@@ -1224,6 +1279,26 @@ the relay running or stopped, and stopped partway, run again.",
   sudo -u ditto-relay ditto-relay free-old"
     )]
     FreeOld,
+
+    /// Delete a file of the Ankh relay's, and never take it again
+    #[command(
+        name = "block-file",
+        long_about = "Delete a file that people keep on the Ankh relay, whoever \
+keeps it, and refuse it from then on. It works with the relay running or \
+stopped.
+
+Copies that caches and other relays have aren't affected. With --undo, the \
+file can be uploaded again, but isn't brought back.",
+        after_help = "Example:
+  sudo -u ditto-relay ditto-relay block-file bafkrei…"
+    )]
+    BlockFile {
+        /// The file's CID, or its URL
+        cid: String,
+        /// Let the file be uploaded again
+        #[arg(long)]
+        undo: bool,
+    },
 }
 
 #[derive(Subcommand)]

@@ -26,8 +26,13 @@ pub fn hash(bytes: &[u8]) -> [u8; 32] {
 
 /// The CID of these bytes.
 pub fn of_bytes(bytes: &[u8]) -> String {
+    of_hash(&hash(bytes))
+}
+
+/// The CID of the bytes whose SHA-256 this is.
+pub fn of_hash(hash: &[u8; 32]) -> String {
     let mut cid = vec![0x01, RAW as u8, SHA2_256 as u8, 32];
-    cid.extend(hash(bytes));
+    cid.extend(hash);
     format!("b{}", BASE32.encode(&cid))
 }
 

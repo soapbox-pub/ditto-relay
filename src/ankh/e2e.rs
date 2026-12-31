@@ -1,9 +1,12 @@
 //! Ankh and Nostr on one port, and what goes on without a request, which the
 //! protocol's own tests of a relay can't see.
 
+mod files;
+
+use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU16, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ankh::json::{Object, Value};
@@ -21,6 +24,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 
 use super::answer::object;
+use super::internet::{Get, Outside, Remote};
 use super::push::{Deliver, Delivered};
 use super::rules::Rules;
 use super::store::system_clock;
@@ -106,27 +110,48 @@ fn request(record: Value) -> String {
     .canonical()
 }
 
+type Others = Arc<Mutex<HashMap<String, (Vec<u8>, usize)>>>;
+
 struct Relay {
     addr: SocketAddr,
     state: AppState,
     pushed: mpsc::UnboundedReceiver<String>,
     /// What the push service answers.
     answers: Arc<AtomicU16>,
+    /// What others have, by its URL, and how often each was asked for.
+    others: Others,
+    /// How far ahead the relay's clock is.
+    ahead: Arc<AtomicI64>,
     _dirs: [tempfile::TempDir; 2],
 }
 
 impl Relay {
     async fn start() -> Relay {
+        Relay::start_with(|_| ()).await
+    }
+
+    async fn start_with(change: impl FnOnce(&mut config::Ankh)) -> Relay {
         let (dir, store) = crate::store::tests::open();
         let ankh = tempfile::tempdir().unwrap();
         let mut config = tests_config();
         config.public_url = format!("{URL}/");
-        config.ankh = Some(config::Ankh {
+        let mut ankh_config = config::Ankh {
             dir: ankh.path().join("ankh"),
+            files_dir: ankh.path().join("files"),
+            files: Some(super::files::Settings {
+                dir: ankh.path().join("files"),
+                max_bytes: 100 << 20,
+                types: None,
+                authors: None,
+                quota: None,
+                fetch: true,
+            }),
             rules: Rules::default(),
             max_subscriptions: 50,
             rules_table: vec![],
-        });
+        };
+        change(&mut ankh_config);
+        config.ankh = Some(ankh_config);
         let keypair = secp256k1::Keypair::from_secret_bytes([1; 32]).unwrap();
         let (send, pushed) = mpsc::unbounded_channel();
         let answers = Arc::new(AtomicU16::new(201));
@@ -142,8 +167,27 @@ impl Relay {
                 }
             })
         });
+        let others = Others::default();
+        let had = others.clone();
+        let get: Get = Arc::new(move |url, _| {
+            let found = had.lock().unwrap().get_mut(&url).map(|(bytes, asked)| {
+                *asked += 1;
+                bytes.clone()
+            });
+            Box::pin(async move {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                let bytes = found.ok_or_else(|| anyhow::anyhow!("not there"))?;
+                Ok(Remote {
+                    content_type: Some("image/png".into()),
+                    body: futures_util::stream::iter([Ok(bytes.into())]).boxed(),
+                })
+            })
+        });
+        let ahead = Arc::new(AtomicI64::new(0));
+        let (clock, by) = (system_clock(), ahead.clone());
+        let clock = Arc::new(move || clock() + by.load(Ordering::Relaxed));
         let state = AppState::new(config, keypair, Arc::new(store), None, None)
-            .with_ankh(system_clock(), deliver)
+            .with_ankh(clock, Outside { deliver, get })
             .unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -156,6 +200,8 @@ impl Relay {
             state,
             pushed,
             answers,
+            others,
+            ahead,
             _dirs: [dir, ankh],
         }
     }
@@ -168,6 +214,21 @@ impl Relay {
         token: Option<&str>,
         body: String,
     ) -> (u16, Value) {
+        let (status, _, body) = self.raw(method, target, token, &[], body.into()).await;
+        (
+            status,
+            Value::parse_query(std::str::from_utf8(&body).unwrap()).unwrap_or(Value::Null),
+        )
+    }
+
+    async fn raw(
+        &self,
+        method: &str,
+        target: &str,
+        token: Option<&str>,
+        headers: &[(&str, &str)],
+        body: Bytes,
+    ) -> (u16, hyper::HeaderMap, Bytes) {
         let tcp = TcpStream::connect(self.addr).await.unwrap();
         let (mut sender, connection) =
             hyper::client::conn::http2::handshake(TokioExecutor::new(), TokioIo::new(tcp))
@@ -180,16 +241,16 @@ impl Relay {
         if let Some(token) = token {
             request = request.header("authorization", token);
         }
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
         let answer = sender
-            .send_request(request.body(Full::new(Bytes::from(body))).unwrap())
+            .send_request(request.body(Full::new(body)).unwrap())
             .await
             .unwrap();
-        let status = answer.status().as_u16();
+        let (status, headers) = (answer.status().as_u16(), answer.headers().clone());
         let body = answer.into_body().collect().await.unwrap().to_bytes();
-        (
-            status,
-            Value::parse_query(std::str::from_utf8(&body).unwrap()).unwrap_or(Value::Null),
-        )
+        (status, headers, body)
     }
 
     async fn publish(&self, record: Value) {

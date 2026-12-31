@@ -24,11 +24,11 @@ The relay follows the specification at commit `a9a1117`.
 - Private records, served to their readers alone
 - Scheduled records, and push notifications to phones and browsers
 - Undoing what a stolen key did, deletion and erasure
+- [Files](#files): pictures, videos and whatever else records name
 
 ## What it leaves out
 
-- **Files.** `/files` only has the definitions of kinds. People who post pictures need
-  another relay, or a file host, for them.
+- **Resuming uploads.** One that breaks off starts over.
 - **Live channels.** `/live` answers `unsupported`.
 - **The onion.** With [Tor](../README.md#tor) on, only Nostr is served there.
 - Rules that keep records for a time (`keep`), and challenges by a web page (`url`).
@@ -60,8 +60,38 @@ authors = ["did:key:u…", "did:key:u…"]
 relay takes deletions, erasures, lists of homes and revoked keys from those whose keys
 it has, as the protocol asks.
 
-Downloads count toward the same allowance as Nostr's `REQ`s
+Downloads of records count toward the same allowance as Nostr's `REQ`s
 (`req_bytes_per_second`), and `real_ip_header` applies to both.
+
+## Files
+
+The relay keeps the files that people's records name, up to 100 MiB each, and gives them
+to anyone who has their CID. Who may upload is who the rules name in `authors`, or
+**anyone, if they name nobody**, so on a relay that others can reach, consider this:
+
+```toml
+[ankh.files]
+authors = ["did:key:u…"]            # only these upload
+quota = 1073741824                  # at most 1 GiB each
+types = ["image/*", "video/*"]      # nothing else
+max_bytes = 20971520                # 20 MiB
+```
+
+Identities cost next to nothing to make, so `quota` alone doesn't keep a disk from
+filling up. The relay stops taking files once 1 GiB is left on it, as its databases may
+be there too. `enabled = false` turns files off.
+
+- **Deleting** a file takes it from everyone but whoever deleted it, unless someone else
+  keeps it too. They can have it back for 30 days, during which it counts toward their
+  quota, and then its bytes are dropped. An erasure drops them at once.
+- **Fetching:** when people move to the relay, it can get their files from where they
+  were. It asks only over HTTPS, and never at a private address. `fetch = false` turns
+  that off.
+- **Blocking:** `ditto-relay block-file <cid>` deletes a file, whoever keeps it, and
+  refuses it from then on. `--undo` lets it be uploaded again.
+- Downloads of files don't count toward `req_bytes_per_second`, as one video would use
+  up what a client may have of records. They never change and can be cached for good, so
+  a CDN or a caching proxy in front takes most of them.
 
 ## Behind a reverse proxy
 
@@ -72,6 +102,8 @@ be the URL that clients use. The proxy has to:
 - not buffer answers of type `text/event-stream`, which the relay asks of nginx with
   `X-Accel-Buffering`;
 - take request lines and headers of 16 KB: in nginx, `large_client_header_buffers 4 32k`;
+- take request bodies as large as `max_bytes`, and pass them on as they come: in nginx,
+  `client_max_body_size 100m` and `proxy_request_buffering off`;
 - offer clients HTTP/2, as they send many requests at once.
 
 With `[tls]` on, the relay does all that itself.
@@ -79,19 +111,23 @@ With `[tls]` on, the relay does all that itself.
 ## Its database
 
 Records are kept in an LMDB environment of their own, `data_dir/ankh`, and Nostr's is
-untouched by turning Ankh on or off. Back it up as you do Nostr's, with the relay
-stopped.
+untouched by turning Ankh on or off. Files are beside it, in `data_dir/ankh/files` unless
+`dir` in `[ankh.files]` says, each named by its CID. Back both up together, with the relay
+stopped: the database says whose each file is, and files it doesn't know of are deleted
+when the relay starts, unless it knows of none at all.
 
 Drafts of Ankh have no way from one to the next. If a new version of the relay follows
 a later draft, it refuses to open a database of an older one, and says so: move the
 directory aside to start anew.
 
-`ditto-relay`'s commands, such as `delete` and `export`, are for Nostr's events only.
+But for `block-file`, `ditto-relay`'s commands, such as `delete` and `export`, are for
+Nostr's events only.
 
 ## Metrics
 
-`ditto_relay_ankh_records_total`, `ditto_relay_ankh_pages_total` and
-`ditto_relay_ankh_counts_total` say how many records were taken, and how many pages of
-queries and counts were answered, each with a `…_seconds_total` of how long they took.
+`ditto_relay_ankh_records_total`, `ditto_relay_ankh_pages_total`,
+`ditto_relay_ankh_counts_total` and `ditto_relay_ankh_files_total` say how many records
+were taken, how many pages of queries and counts were answered, and how many files were
+uploaded, each with a `…_seconds_total` of how long they took.
 `ditto_relay_ankh_streams` is how many live queries are open, and
 `ditto_relay_ankh_failed_total` how many requests failed on the relay's side.

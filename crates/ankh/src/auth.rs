@@ -103,7 +103,11 @@ impl Token {
     /// Whether the request's body is the one it's for, if it's for one request (09 §4). It's the body before
     /// any `Content-Encoding`, or empty if there's none.
     pub fn is_of_body(&self, body: &[u8]) -> bool {
-        let Some(request) = self.0.body().get("request") else { return true };
-        request.get("cid").and_then(Value::as_str) == (!body.is_empty()).then(|| cid::of_bytes(body)).as_deref()
+        self.is_of_cid((!body.is_empty()).then(|| cid::of_bytes(body)).as_deref())
+    }
+
+    /// As [`Token::is_of_body`], of a body with this CID, or an empty one.
+    pub fn is_of_cid(&self, body: Option<&str>) -> bool {
+        self.0.body().get("request").is_none_or(|r| r.get("cid").and_then(Value::as_str) == body)
     }
 }

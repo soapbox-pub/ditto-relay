@@ -19,6 +19,7 @@
 //! | `bin_index` | how it's found, id                      |                |
 //! | `rollbacks` | key                                     | how far it is  |
 //! | `erasures`  | identity                                | how far it is  |
+//! | `files`     | see [`super::files`]                    |                |
 //! | `waiting`   | see [`super::schedule`] and [`super::push`] |     |
 //!
 //! `terms` has each term three times, to be read by `published`, `updated`
@@ -108,6 +109,16 @@ pub fn refuse_with(code: &'static str, message: impl Into<String>, with: With) -
         message: message.into(),
         with,
     }))
+}
+
+impl Fail {
+    /// For whoever runs the relay, who isn't told of codes.
+    pub fn into_error(self) -> anyhow::Error {
+        match self {
+            Fail::Refused(refusal) => anyhow::anyhow!(refusal.message),
+            Fail::Failed(err) => err,
+        }
+    }
 }
 
 impl From<ankh::Error> for Fail {
@@ -333,6 +344,7 @@ pub struct Tables {
     pub rollbacks: Db,
     pub erasures: Db,
     pub waiting: Db,
+    pub files: Db,
 }
 
 /// The order that a term's entries are read in, which starts their keys,
@@ -428,6 +440,8 @@ pub struct Store {
     env: Arc<Env>,
     pub t: Tables,
     dir: PathBuf,
+    /// Where people's files are: see [`super::files`].
+    pub files: PathBuf,
     boot_id: Option<String>,
     pub kinds: Kinds,
     pub clock: Clock,
@@ -450,9 +464,11 @@ struct Checkpoints {
 }
 
 impl Store {
-    /// Open the store in `dir`, making it if need be.
+    /// Open the store in `dir`, making it if need be, of a relay whose files,
+    /// if it has any, are in `files`.
     pub fn open(
         dir: &Path,
+        files: PathBuf,
         map_size: usize,
         rules: Rules,
         clock: Clock,
@@ -487,6 +503,7 @@ impl Store {
             rollbacks: db("rollbacks")?,
             erasures: db("erasures")?,
             waiting: db("waiting")?,
+            files: db("files")?,
         };
         let version = format!("{SPEC} {LAYOUT}");
         let mut txn = env.write_txn()?;
@@ -509,6 +526,7 @@ impl Store {
             env: Arc::new(env),
             t,
             dir: dir.to_owned(),
+            files,
             boot_id,
             kinds: Kinds::new(),
             clock,
@@ -1236,7 +1254,7 @@ impl<'a, 'e> Write<'a, 'e> {
     /// The next record's `meta.seq`: the time in microseconds, or one more
     /// than the last given if the clock isn't past it, so never one given
     /// before, though the store was restored from a backup (02 §4.2).
-    fn next_seq(&mut self) -> u64 {
+    pub(super) fn next_seq(&mut self) -> u64 {
         self.last_seq = (self.now.max(0) as u64 * 1000).max(self.last_seq + 1);
         self.last_seq
     }
@@ -1698,6 +1716,7 @@ impl<'a, 'e> Write<'a, 'e> {
                 self.go(held, current, true);
             }
         }
+        done &= !self.empty_files(who)?;
         let binned = Bin::Involves.key(&prefix);
         let mut after_id = Vec::new();
         if done {
@@ -2065,11 +2084,11 @@ impl<'a, 'e> Write<'a, 'e> {
 
     // What time brings.
 
-    /// Drop what has expired, what's been hidden for long, and versions
-    /// replaced long ago, up to so many of each. Whether there may be more.
+    /// Drop what has expired, what's been hidden for long, versions replaced
+    /// long ago, and files deleted long ago, up to so many of each. Whether there may be more.
     pub fn purge(&mut self, most: usize) -> Result<bool> {
         let t = self.t();
-        let mut more = false;
+        let mut more = self.purge_files(most)?;
         let before = |keys: Vec<Vec<u8>>, skip: usize, ms: i64| -> Vec<Vec<u8>> {
             keys.into_iter()
                 .filter(|k| k[skip..skip + 7] <= time_key(ms)[..])

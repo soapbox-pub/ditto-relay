@@ -1,5 +1,7 @@
 //! Ankh over HTTP (07): what each endpoint answers.
 
+mod files;
+
 use std::collections::HashMap;
 use std::io::{Read, Write as _};
 use std::net::IpAddr;
@@ -9,7 +11,7 @@ use std::time::{Duration, Instant};
 use ankh::auth::{Request as Asked, Token, operation};
 use ankh::json::Value;
 use ankh::query::{DEFAULT_LIMIT, Query};
-use ankh::{cid, query_url, time};
+use ankh::{query_url, time};
 use axum::body::Body;
 use axum::http::{
     HeaderMap, HeaderName, HeaderValue, Method, Request, Response, StatusCode, header,
@@ -23,8 +25,10 @@ use tokio::sync::{Notify, Semaphore, broadcast, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use super::answer::{self, object};
+use super::files::Files;
+use super::internet::Outside;
 use super::live::{Live, Message};
-use super::push::{Deliver, Pusher};
+use super::push::Pusher;
 use super::query::Bounds;
 use super::rules::{self, MAX_RECORD_BYTES, Sent, What};
 use super::schedule::{self, Scheduled};
@@ -103,6 +107,9 @@ enum Operation {
     Count,
     Schedule,
     Push,
+    FileUpload,
+    FileList,
+    FileDelete,
 }
 
 pub struct Ankh {
@@ -113,7 +120,7 @@ pub struct Ankh {
     info: Value,
     schemas: Bytes,
     openapi: Bytes,
-    operations: [String; 5],
+    operations: [String; 8],
     tokens: Mutex<HashMap<String, Arc<Checked>>>,
     /// Streams open, by client.
     streams: Arc<Mutex<HashMap<String, usize>>>,
@@ -124,6 +131,8 @@ pub struct Ankh {
     /// What each client may download: Nostr's too.
     throttle: Option<Arc<Throttle>>,
     push: Arc<Pusher>,
+    /// People's files, if it stores any.
+    pub files: Option<Arc<Files>>,
     scheduled: Arc<Notify>,
     stop: CancellationToken,
 }
@@ -375,6 +384,10 @@ impl Head {
                 .any(|(name, q)| name == "text/event-stream" && *q > 0.0)
     }
 
+    fn reads(&self) -> bool {
+        self.method == Method::GET || self.method == Method::HEAD
+    }
+
     fn target(&self) -> String {
         match &self.search {
             Some(search) => format!("{}?{search}", self.path),
@@ -399,9 +412,10 @@ impl Ankh {
     pub fn new(
         store: Arc<Store>,
         settings: Settings,
+        files: Option<super::files::Settings>,
         queries: Arc<Semaphore>,
         throttle: Option<Arc<Throttle>>,
-        deliver: Deliver,
+        outside: Outside,
         stop: CancellationToken,
     ) -> anyhow::Result<Arc<Ankh>> {
         let url = url::Url::parse(&settings.url)?;
@@ -411,19 +425,25 @@ impl Ankh {
             settings.bounds.clone(),
             &settings.url,
             settings.contact.as_deref(),
-            deliver,
+            outside.deliver,
         )
         .map_err(|err| anyhow::anyhow!("reading registrations for pushes: {err:?}"))?;
+        let files = files
+            .map(|files| Files::open(files, store.clone(), outside.get, stop.clone()))
+            .transpose()?;
         Ok(Arc::new(Ankh {
-            info: info(&settings, &store.rules),
-            schemas: linked(SCHEMAS, None)?,
-            openapi: linked(OPENAPI, Some(&settings.url))?,
+            info: info(&settings, &store.rules, files.as_deref()),
+            schemas: linked(SCHEMAS, None, true)?,
+            openapi: linked(OPENAPI, Some(&settings.url), files.is_some())?,
             operations: [
                 "relay-publish",
                 "relay-query",
                 "relay-count",
                 "relay-schedule",
                 "relay-push",
+                "file-upload",
+                "file-list",
+                "file-delete",
             ]
             .map(operation),
             store,
@@ -435,6 +455,7 @@ impl Ankh {
             bodies: Semaphore::new(LARGE_BODIES),
             throttle,
             push,
+            files,
             scheduled: Arc::default(),
             stop,
         }))
@@ -449,6 +470,9 @@ impl Ankh {
             self.stop.clone(),
         ));
         tokio::spawn(self.push.clone().run(self.stop.clone()));
+        if let Some(files) = &self.files {
+            tokio::spawn(files.clone().sweep());
+        }
         let (store, stop) = (self.store.clone(), self.stop.clone());
         tokio::spawn(async move {
             while stop
@@ -495,7 +519,10 @@ impl Ankh {
         if head.method == Method::OPTIONS {
             return preflight();
         }
-        if let Err(refused) = self.wait_for_allowance(&head).await {
+        // Files are apart from what the store is asked for: one video would
+        // use up all that a client may have of its records.
+        let free = head.reads() && head.path.starts_with("/files/");
+        if !free && let Err(refused) = self.wait_for_allowance(&head).await {
             return self.refused(&head, refused).await;
         }
         let response = match self.route(&head, body).await {
@@ -506,7 +533,7 @@ impl Ankh {
             .headers()
             .get(header::CONTENT_LENGTH)
             .and_then(|n| n.to_str().ok()?.parse().ok());
-        if let (Some(sent), true) = (sent, head.method != Method::HEAD) {
+        if let (Some(sent), true) = (sent, !free && head.method != Method::HEAD) {
             self.charge(head.ip, sent);
         }
         response
@@ -549,11 +576,7 @@ impl Ankh {
 
     async fn route(self: &Arc<Self>, head: &Head, body: Body) -> Answered<Response<Body>> {
         let path = &head.path[..];
-        let files = path == "/files" || path.starts_with("/files/");
-        let reads = head.method == Method::GET || head.method == Method::HEAD;
-        if files && !(reads && path != "/files") {
-            return Err(refuse("unsupported", "this relay stores no files").into());
-        }
+        let file = path.strip_prefix("/files/");
         if path == "/live" {
             return Err(refuse("unsupported", "this relay has no live channels").into());
         }
@@ -563,7 +586,8 @@ impl Ankh {
                 &[Method::GET, Method::HEAD, Method::POST]
             }
             "/info" | "/ankh.schema.json" | "/openapi.json" => &[Method::GET, Method::HEAD],
-            _ if files => &[Method::GET, Method::HEAD],
+            "/files" => &[Method::GET, Method::HEAD, Method::POST],
+            _ if file.is_some() => &[Method::GET, Method::HEAD, Method::PUT, Method::DELETE],
             _ if path.starts_with("/scheduled/") => &[Method::GET, Method::HEAD, Method::DELETE],
             _ if path.starts_with("/push/") => &[Method::DELETE],
             _ => return Err(Refused::http(StatusCode::NOT_FOUND, "no such endpoint")),
@@ -597,7 +621,13 @@ impl Ankh {
             "/query" if head.wants_stream() => return self.subscribe(head, body).await,
             "/query" => self.query(head, body).await?,
             "/count" => self.count(head, body).await?,
-            _ if files => return self.definition(head, &path["/files/".len()..]).await,
+            "/files" => self.file_request(head, body, None).await?,
+            _ if let Some(name) = file => {
+                if head.reads() {
+                    return self.read_file(head, name).await;
+                }
+                self.file_request(head, body, file).await?
+            }
             _ if path.starts_with("/scheduled") => {
                 self.schedule(head, body, path.strip_prefix("/scheduled/"))
                     .await?
@@ -635,6 +665,7 @@ impl Ankh {
         if ["/scheduled", "/push"]
             .iter()
             .any(|p| head.path.starts_with(p))
+            || head.path == "/files"
         {
             answer = answer.with(header::CACHE_CONTROL, "no-store");
         } else if head.path == "/query" {
@@ -675,7 +706,7 @@ impl Ankh {
                 HeaderValue::from_str(&self.link(schema)).map_err(anyhow::Error::from)?,
             );
         }
-        let reads = head.method == Method::GET || head.method == Method::HEAD;
+        let reads = head.reads();
         let status = answer.status;
         let encoding = Encoding::accepted(&head.headers);
         // Off the runtime's threads, if there's much of it.
@@ -739,109 +770,6 @@ impl Ankh {
         let (body, encoding) = tokio::task::spawn_blocking(move || encode(body.into(), encoding))
             .await
             .map_err(anyhow::Error::from)?;
-        finish_body(head, out, body, encoding)
-    }
-
-    /// `/files/<kind>.json` (07 §4.1): the definition that the kind is the
-    /// CID of.
-    async fn definition(&self, head: &Head, name: &str) -> Answered<Response<Body>> {
-        head.no_search()?;
-        let (id, extension) = name
-            .split_once('.')
-            .map_or((name, None), |(id, e)| (id, Some(e)));
-        if extension.is_some_and(|e| {
-            !(1..=8).contains(&e.len())
-                || !e
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        }) {
-            return Err(refuse(
-                "invalid",
-                "a file is named by its CID, or with an extension after it",
-            )
-            .into());
-        }
-        let parsed =
-            cid::Cid::parse(id).ok_or_else(|| refuse("invalid", "a file is named by its CID"))?;
-        if !parsed.is_supported() {
-            return Err(refuse(
-                "unsupported",
-                "this relay doesn't support CIDs of this type",
-            )
-            .into());
-        }
-        let Some(kind) = self.store.kind(id) else {
-            return Err(Refused::from(refuse(
-                "not-found",
-                "this relay has no definition with this CID",
-            ))
-            .with(header::CACHE_CONTROL, "no-cache"));
-        };
-        let body = kind.canonical().as_bytes().to_vec();
-        let etag = format!("\"{id}\"");
-        let mut out = Response::builder();
-        let headers = out.headers_mut().expect("nothing was wrong yet");
-        cors(headers);
-        for (name, value) in [
-            (header::CONTENT_TYPE, "application/json"),
-            (header::ETAG, &etag),
-            (header::ACCEPT_RANGES, "bytes"),
-            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-            (header::CONTENT_SECURITY_POLICY, "sandbox"),
-            (
-                HeaderName::from_static("cross-origin-resource-policy"),
-                "cross-origin",
-            ),
-            (header::VARY, "Accept-Encoding"),
-        ] {
-            headers.insert(
-                name,
-                HeaderValue::from_str(value).map_err(anyhow::Error::from)?,
-            );
-        }
-        if matches_etag(head, &etag) {
-            return Ok(out
-                .status(StatusCode::NOT_MODIFIED)
-                .body(Body::empty())
-                .map_err(anyhow::Error::from)?);
-        }
-        let range = head.text(header::RANGE).filter(|_| {
-            head.method == Method::GET && head.text(header::IF_RANGE).is_none_or(|r| r == etag)
-        });
-        let size = body.len();
-        if let Some(range) = range.and_then(|r| range_of(r, size)) {
-            if range.is_empty() {
-                let refused = Refused::http(
-                    StatusCode::RANGE_NOT_SATISFIABLE,
-                    "the file has no such range",
-                );
-                return Err(refused.with(header::CONTENT_RANGE, format!("bytes */{size}")));
-            }
-            let said = format!("bytes {}-{}/{size}", range.start, range.end - 1);
-            headers.insert(
-                header::CONTENT_RANGE,
-                HeaderValue::from_str(&said).map_err(anyhow::Error::from)?,
-            );
-            return finish_body(
-                head,
-                out.status(StatusCode::PARTIAL_CONTENT),
-                body[range].to_vec(),
-                None,
-            );
-        }
-        headers.insert(
-            header::LINK,
-            HeaderValue::from_str(&self.link("definition")).map_err(anyhow::Error::from)?,
-        );
-        let (body, encoding) = encode(body, Encoding::accepted(&head.headers));
-        if encoding.is_some() {
-            // These bytes aren't the file's, so a range can't go on from them.
-            headers.insert(
-                header::ETAG,
-                HeaderValue::from_str(&format!("W/{etag}")).map_err(anyhow::Error::from)?,
-            );
-        }
         finish_body(head, out, body, encoding)
     }
 
@@ -911,7 +839,8 @@ impl Ankh {
         let has_body = head.headers.contains_key(header::TRANSFER_ENCODING)
             || head.text(header::CONTENT_LENGTH).is_some_and(|n| n != "0");
         // What has a body is held to it once that's read.
-        if (head.method != Method::POST || !has_body) && !token.is_of_body(b"") {
+        let sends = head.method == Method::PUT || (head.method == Method::POST && has_body);
+        if !sends && !token.is_of_body(b"") {
             return Err(refuse("auth-required", "the token is for another body"));
         }
         let record = token.record();
@@ -1624,7 +1553,7 @@ fn range_of(range: &str, size: usize) -> Option<std::ops::Range<usize>> {
 }
 
 /// `/info` (10 §1).
-fn info(settings: &Settings, rules: &rules::Rules) -> Value {
+fn info(settings: &Settings, rules: &rules::Rules, files: Option<&Files>) -> Value {
     let work = |bits: i64| Value::from(object([("hashwx", Value::Integer(bits))]));
     let limits = object([
         ("maxLimit", Value::Integer(settings.bounds.max_limit as i64)),
@@ -1652,6 +1581,9 @@ fn info(settings: &Settings, rules: &rules::Rules) -> Value {
             object([("work", work(rules.auth_work))]).into(),
         );
     }
+    if let Some(files) = files {
+        out.insert("files".into(), files::info(&files.settings));
+    }
     let publish = rules.publish.iter().map(|rule| {
         let mut out = object([("where", rule.given.clone())]);
         if rule.work > 0 {
@@ -1671,7 +1603,7 @@ fn info(settings: &Settings, rules: &rules::Rules) -> Value {
 
 /// A document of the specification, its links to the specification made
 /// links to the site's pages, and served at `url` if it says where.
-fn linked(document: &str, url: Option<&str>) -> anyhow::Result<Bytes> {
+fn linked(document: &str, url: Option<&str>, files: bool) -> anyhow::Result<Bytes> {
     fn link(value: &mut serde_json::Value) {
         match value {
             serde_json::Value::Object(members) => {
@@ -1691,14 +1623,16 @@ fn linked(document: &str, url: Option<&str>) -> anyhow::Result<Bytes> {
     let mut document: serde_json::Value = serde_json::from_str(document)?;
     link(&mut document);
     if let Some(url) = url {
-        // But those for files, which this relay stores none of, and for live
-        // channels.
+        // But for live channels, and files if it stores none.
         if let Some(paths) = document.get_mut("paths").and_then(|p| p.as_object_mut()) {
-            paths.shift_remove("/files");
             paths.shift_remove("/live");
-            if let Some(file) = paths
-                .get_mut("/files/{cid}")
-                .and_then(|f| f.as_object_mut())
+            if !files {
+                paths.shift_remove("/files");
+            }
+            if !files
+                && let Some(file) = paths
+                    .get_mut("/files/{cid}")
+                    .and_then(|f| f.as_object_mut())
             {
                 file.shift_remove("put");
                 file.shift_remove("delete");

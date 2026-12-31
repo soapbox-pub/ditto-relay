@@ -295,6 +295,9 @@ pub struct Ankh {
     pub rules: Rules,
     /// The live queries a client may have open.
     pub max_subscriptions: usize,
+    /// Where people's files are, and what it takes of them, if it does.
+    pub files_dir: PathBuf,
+    pub files: Option<crate::ankh::files::Settings>,
     /// The `[[ankh.rules]]` as written, or the one there is without them,
     /// to show.
     pub rules_table: Vec<toml::Table>,
@@ -380,6 +383,32 @@ struct AnkhFile {
     auth_work: Option<u8>,
     max_subscriptions: Option<usize>,
     rules: Option<Vec<AnkhRuleFile>>,
+    files: Option<AnkhFilesFile>,
+}
+
+/// The `[ankh.files]` table as written.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnkhFilesFile {
+    enabled: Option<bool>,
+    dir: Option<PathBuf>,
+    max_bytes: Option<u64>,
+    types: Option<Vec<String>>,
+    authors: Option<Vec<String>>,
+    quota: Option<u64>,
+    fetch: Option<bool>,
+}
+
+/// The largest file an Ankh relay takes unless told otherwise: 100 MiB.
+const ANKH_FILE_BYTES: u64 = 100 << 20;
+
+/// These, if each is an identity of Ankh's.
+fn identities(authors: Vec<String>) -> anyhow::Result<std::collections::HashSet<String>> {
+    let is_one = |a: &str| ankh::key::Identity::parse(a).is_some_and(|i| i.is_supported());
+    if let Some(bad) = authors.iter().find(|a| !is_one(a)) {
+        bail!("authors: {bad:?} is not a DID");
+    }
+    Ok(authors.into_iter().collect())
 }
 
 /// One of `[[ankh.rules]]` as written.
@@ -407,14 +436,8 @@ impl AnkhRuleFile {
         table.insert("work".into(), rule.work.into());
         table.insert("max_bytes".into(), i64::try_from(rule.max_bytes)?.into());
         if let Some(authors) = self.authors {
-            if let Some(bad) = authors
-                .iter()
-                .find(|a| !ankh::key::Identity::parse(a).is_some_and(|i| i.is_supported()))
-            {
-                bail!("authors: {bad:?} is not a DID");
-            }
             table.insert("authors".into(), authors.clone().into());
-            rule.authors = Some(authors.into_iter().collect());
+            rule.authors = Some(identities(authors)?);
         }
         Ok((rule, table))
     }
@@ -613,12 +636,47 @@ impl Config {
                     .with_context(|| format!("the [[ankh.rules]] numbered {}", i + 1))
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
-        let (publish, rules_table) = rules.into_iter().unzip();
-        let ankh = Ankh {
-            dir: match ankh.dir {
-                Some(dir) => resolve(dir),
-                None => data_dir.join("ankh"),
+        let (publish, rules_table): (Vec<Rule>, _) = rules.into_iter().unzip();
+        let ankh_dir = ankh.dir.map_or_else(|| data_dir.join("ankh"), resolve);
+        let files = ankh.files.unwrap_or_default();
+        let files_dir = files.dir.map_or_else(|| ankh_dir.join("files"), resolve);
+        let settings = crate::ankh::files::Settings {
+            dir: files_dir.clone(),
+            max_bytes: files.max_bytes.unwrap_or(ANKH_FILE_BYTES),
+            types: files.types,
+            // Unless it's said, those whose records are taken by name.
+            authors: match files.authors {
+                Some(authors) => Some(identities(authors).context("[ankh.files]")?),
+                None => publish
+                    .iter()
+                    .filter_map(|rule| rule.authors.clone())
+                    .reduce(|mut all, more| {
+                        all.extend(more);
+                        all
+                    }),
             },
+            quota: files.quota,
+            fetch: files.fetch.unwrap_or(true),
+        };
+        anyhow::ensure!(
+            (ankh::files::MIN_LIMIT..=1 << 50).contains(&settings.max_bytes),
+            "ankh.files.max_bytes must be at least {}, which the protocol promises clients",
+            ankh::files::MIN_LIMIT
+        );
+        anyhow::ensure!(
+            settings.quota.is_none_or(|quota| quota <= 1 << 50),
+            "ankh.files.quota is too large"
+        );
+        for media_type in settings.types.iter().flatten() {
+            anyhow::ensure!(
+                ankh::files::is_type_listed(media_type),
+                "ankh.files.types: {media_type:?} is not a media type, such as \"image/png\" or \"image/*\""
+            );
+        }
+        let ankh = Ankh {
+            dir: ankh_dir,
+            files_dir,
+            files: files.enabled.unwrap_or(true).then_some(settings),
             rules: Rules {
                 publish,
                 auth_work: ankh.auth_work.unwrap_or(0).into(),
@@ -917,6 +975,25 @@ impl Config {
             ankh.insert("max_subscriptions".into(), int(a.max_subscriptions as u64));
             let rules = a.rules_table.iter().cloned().map(Value::Table).collect();
             ankh.insert("rules".into(), Value::Array(rules));
+            let mut files = toml::Table::new();
+            files.insert("enabled".into(), Value::Boolean(a.files.is_some()));
+            files.insert("dir".into(), path(&a.files_dir));
+            if let Some(f) = &a.files {
+                files.insert("max_bytes".into(), int(f.max_bytes));
+                if let Some(types) = &f.types {
+                    files.insert("types".into(), types.clone().into());
+                }
+                if let Some(authors) = &f.authors {
+                    let mut authors: Vec<String> = authors.iter().cloned().collect();
+                    authors.sort();
+                    files.insert("authors".into(), authors.into());
+                }
+                if let Some(quota) = f.quota {
+                    files.insert("quota".into(), int(quota));
+                }
+                files.insert("fetch".into(), Value::Boolean(f.fetch));
+            }
+            ankh.insert("files".into(), Value::Table(files));
         }
         file.insert("ankh".into(), Value::Table(ankh));
         toml::to_string(&file).expect("a table serializes")
@@ -1080,6 +1157,9 @@ mod tests {
             "nope = 1",
             "[[ankh.rules]]\nwhere = { \"$no\" = 1 }",
             "[[ankh.rules]]\nauthors = [\"someone\"]",
+            "[ankh.files]\nmax_bytes = 1000",
+            "[ankh.files]\ntypes = [\"image\"]",
+            "[ankh.files]\nauthors = [\"someone\"]",
         ] {
             let text = format!("url = \"ws://x\"\n[ankh]\n{bad}");
             assert!(config(&text).is_err(), "{bad}");
@@ -1093,17 +1173,27 @@ mod tests {
         );
         assert_eq!(ankh.rules.publish.len(), 1);
         assert_eq!(ankh.rules.publish[0].work, i64::from(ANKH_WORK));
+        let files = ankh.files.unwrap();
+        assert_eq!(files.dir, ankh.dir.join("files"));
+        assert_eq!((files.max_bytes, files.fetch), (100 << 20, true));
+        assert!(files.authors.is_none() && files.types.is_none() && files.quota.is_none());
+        let c = config("url = \"ws://x\"\n[ankh]\nenabled = true\nfiles.enabled = false").unwrap();
+        assert!(c.ankh.unwrap().files.is_none());
 
         let c = config(
             "url = \"ws://x\"\n[ankh]\nenabled = true\nwork = 0\n\
              [[ankh.rules]]\nwhere = { \"body.text\" = { \"$exists\" = true } }\nwork = 12\n\
-             [[ankh.rules]]\nauthors = [\"did:null:null\"]",
+             [[ankh.rules]]\nauthors = [\"did:null:null\"]\n\
+             [ankh.files]\ntypes = [\"image/*\"]\nquota = 5",
         )
         .unwrap();
         let shown = c.to_toml();
         let rules = &c.ankh.as_ref().unwrap().rules.publish;
         assert_eq!((rules[0].work, rules[1].work), (12, 0));
         assert!(rules[1].authors.is_some());
+        // Whose records are taken by name are who may upload.
+        let files = c.ankh.as_ref().unwrap().files.as_ref().unwrap();
+        assert_eq!(files.authors, rules[1].authors);
         // What's shown can be put in a file.
         let again = config(&shown).unwrap();
         assert_eq!(again.to_toml(), shown);

@@ -156,6 +156,8 @@ pub struct Metrics {
     pub ankh_publishes: Timer,
     pub ankh_queries: Timer,
     pub ankh_counts: Timer,
+    /// Files uploaded to the Ankh relay, and how long they took to come.
+    pub ankh_files: Timer,
     /// Ankh's live queries open.
     pub ankh_streams: Gauge,
     /// Ankh requests that failed on the relay's side.
@@ -201,6 +203,7 @@ pub static METRICS: Metrics = Metrics {
     ankh_publishes: Timer::new(),
     ankh_queries: Timer::new(),
     ankh_counts: Timer::new(),
+    ankh_files: Timer::new(),
     ankh_streams: Gauge::new(),
     ankh_failed: Counter::new(),
 };
@@ -714,6 +717,11 @@ pub fn render(store: &Store, search: Option<&SearchIndex>) -> anyhow::Result<Str
     out.timer("ankh_record", "Ankh records taken", &m.ankh_publishes);
     out.timer("ankh_page", "Pages of Ankh queries", &m.ankh_queries);
     out.timer("ankh_count", "Ankh counts", &m.ankh_counts);
+    out.timer(
+        "ankh_file",
+        "Files uploaded to the Ankh relay",
+        &m.ankh_files,
+    );
     out.one(
         "ankh_streams",
         "gauge",

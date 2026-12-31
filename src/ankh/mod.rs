@@ -3,7 +3,9 @@
 pub mod answer;
 #[cfg(test)]
 mod e2e;
+pub mod files;
 pub mod http;
+pub mod internet;
 pub mod keys;
 pub mod live;
 pub mod push;

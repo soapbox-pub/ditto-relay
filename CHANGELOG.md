@@ -10,6 +10,10 @@ it is tagged.
   `enabled = true` under `[ankh]`. It's off by default and experimental:
   Ankh is a draft, and its database can't be moved from one draft to the
   next. With it on, the relay speaks HTTP/2 as well as HTTP/1.1.
+- An Ankh relay stores people's files too, unless `enabled = false` under
+  `[ankh.files]`, which also says how large they may be, of which types, how
+  much each person may keep, and who may upload. `ditto-relay block-file`
+  removes one for good.
 - The landing page and the NIP-11 document, which are at one URL, are sent
   with `Vary: Accept`, so that a cache in front of the relay doesn't mix
   them up.

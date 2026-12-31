@@ -64,7 +64,14 @@ fn texts_of(r: &mut Random, n: usize) -> String {
 
 fn make(r: &mut Random, records: usize) -> Made {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open(dir.path(), 1 << 34, Rules::default(), system_clock()).unwrap();
+    let store = Store::open(
+        dir.path(),
+        dir.path().join("files"),
+        1 << 34,
+        Rules::default(),
+        system_clock(),
+    )
+    .unwrap();
     let definitions = KINDS.map(|k| Value::parse_query(k).unwrap());
     let kinds: Vec<String> = definitions
         .iter()

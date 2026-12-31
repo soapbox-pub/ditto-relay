@@ -21,6 +21,7 @@ The vectors are of the commit in [`vectors/COMMIT`](vectors/COMMIT).
 | `kinds.json`, `keys.json`, `auth.json`, `push.json` | All of them, but for the steps that take a service that keeps keys |
 | `records.json` | All but the facets |
 | `queries.json` | Which queries and requests are refused. What they find takes a store |
+| `files.json` | All of them |
 | `encryption.json`, the others | Later |
 
 | Module | |
@@ -40,6 +41,7 @@ The vectors are of the commit in [`vectors/COMMIT`](vectors/COMMIT).
 | `filter`, `query`, `text` | Filters, queries and searches: reading, checking and matching them |
 | `auth` | Who a request is from |
 | `push` | Registering for push notifications, and sending them |
+| `files` | Naming files, telling their types, and requests to keep them |
 
 ## Falcon
 

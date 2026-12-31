@@ -74,6 +74,7 @@ impl Tested {
         let clock = now.clone();
         let store = Store::open(
             dir.path(),
+            dir.path().join("files"),
             1 << 28,
             rules,
             Arc::new(move || clock.load(Ordering::Relaxed)),
