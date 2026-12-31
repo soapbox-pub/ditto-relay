@@ -2,6 +2,7 @@
 //!
 //! References such as `05 §2` are to chapters of its specification.
 
+pub mod ankh_key;
 pub mod auth;
 pub mod cid;
 mod ciphertext;

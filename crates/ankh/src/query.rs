@@ -230,7 +230,7 @@ fn paths_asked<'a>(filter: &'a Filter, out: &mut Vec<(&'a str, &'static str)>) {
                 Op::Not(ops) | Op::ElementIs(ops) => of_ops(path, ops, out),
                 Op::Element(filter) if filter.0.is_empty() => out.push((path, "")),
                 Op::Element(filter) => paths_asked(filter, out),
-                Op::Prefix(_) => out.push((path, "prefix")),
+                Op::Autocomplete(_) => out.push((path, "autocomplete")),
                 _ => out.push((path, "exact")),
             }
         }

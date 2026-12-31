@@ -24,9 +24,6 @@ pub const AUTH: &str = "bafkreid65lhbsidm3w4nbjdim4s4khzsy7oekdy7tw7mrbt4nkfj426
 /// The kind `homes` (11 §1).
 pub const HOMES: &str = "bafkreihyo5htzpnslkyg5mnwv2kskpatk75cihczer2k3dohb3r2hhzj3y";
 
-/// The kind `live-hello` (15 §4.1).
-pub const LIVE_HELLO: &str = "bafkreiekrjg6rkpqkvys2t3pk3qtjnshrrvx23pxyi4wovlo5nvys7agom";
-
 /// The protocol's own kinds (03 §9).
 pub fn protocol() -> &'static [Arc<Kind>] {
     static KINDS: LazyLock<Vec<Arc<Kind>>> = LazyLock::new(|| {
@@ -38,11 +35,11 @@ pub fn protocol() -> &'static [Arc<Kind>] {
 
 /// The most paths that a definition indexes (03 §7.6).
 const MAX_INDEXED_PATHS: usize = 32;
-/// The most values that a record indexes `exact` or `prefix` (03 §7.6).
+/// The most values that a record indexes `exact` or `autocomplete` (03 §7.6).
 const MAX_INDEXED_VALUES: usize = 256;
 
 /// The index modes this version has (03 §7).
-pub const INDEX_MODES: [&str; 4] = ["exact", "text", "prefix", "sort"];
+pub const INDEX_MODES: [&str; 4] = ["exact", "text", "autocomplete", "sort"];
 
 /// Finds a kind by its id.
 pub type Lookup<'a> = &'a dyn Fn(&str) -> Option<Arc<Kind>>;
@@ -751,7 +748,7 @@ impl Kind {
         for mode in &t.index {
             let right = match mode.as_str() {
                 "exact" => is_union || t.element().is_scalar(),
-                "text" | "prefix" => is_string,
+                "text" | "autocomplete" => is_string,
                 "sort" => place.single && sorts.is_some(),
                 _ => true,
             };
@@ -957,9 +954,9 @@ impl Kind {
         if !self.from().is_empty() && record.slot() != Some(&self.slot_of(record)) {
             return no("have a slot made from what they hold, and this isn't it");
         }
-        let count = |modes: &[String]| modes.iter().any(|m| m == "exact" || m == "prefix");
+        let count = |modes: &[String]| modes.iter().any(|m| m == "exact" || m == "autocomplete");
         if self.indexes.iter().filter(|(_, modes)| count(modes)).map(|(path, _)| self.values(record, path).len()).sum::<usize>() > MAX_INDEXED_VALUES {
-            return no("have at most 256 values indexed exact or prefix");
+            return no("have at most 256 values indexed exact or autocomplete");
         }
         self.check_deletes(record, lookup)
     }

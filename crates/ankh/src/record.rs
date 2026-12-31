@@ -10,7 +10,7 @@ use crate::json::{self, MAX_INTEGER, Object, Value};
 use crate::key::{self, Identity, Key, NOBODY};
 use crate::kind::{Kind, Lookup, SIGNING_KEY, Signer};
 use crate::sign::{self, RECORD};
-use crate::uri::{self, Address, RecordUri};
+use crate::uri::{self, RecordUri};
 use crate::{Error, time};
 
 /// The members of a record. Those the id doesn't cover are `id`, `work` and `sig`.
@@ -19,7 +19,7 @@ const REQUIRED: [&str; 7] = ["id", "author", "key", "kind", "published", "body",
 
 /// How many levels a body may have, itself among them (02 §3).
 const MAX_BODY_DEPTH: usize = 8;
-const MAX_SOURCE: usize = 2048;
+const MAX_URI: usize = 2048;
 const MAX_PROOFS: usize = 8;
 const MAX_PROOF: usize = 1024;
 /// How many nonces are of one hash function (02 §7.1).
@@ -103,13 +103,12 @@ impl Record {
         if nobody && (self.0.contains_key("client") || self.0.contains_key("source")) {
             return no("a record by nobody has no client or source");
         }
-        if self.0.contains_key("client") && Address::parse(string("client")?).is_none() {
-            return no("client must be an address");
-        }
-        if self.0.contains_key("source") {
-            let source = string("source")?;
-            if source.chars().count() > MAX_SOURCE || !uri::is_url(source) {
-                return no("source must be a URI in its one form, of at most 2,048 characters");
+        for name in ["client", "source"] {
+            if self.0.contains_key(name) {
+                let given = string(name)?;
+                if given.chars().count() > MAX_URI || !uri::is_url(given) {
+                    return Err(Error::invalid(format!("{name} must be a URI in its one form, of at most 2,048 characters")));
+                }
             }
         }
         if let Some(work) = self.0.get("work") {

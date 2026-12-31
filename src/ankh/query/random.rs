@@ -36,12 +36,12 @@ const WORDS: [&str; 9] = [
 
 const KINDS: [&str; 2] = [
     r#"{"name":"random-post","body":{"type":"object","fields":{
-        "text":{"type":"string","max":500,"index":["text","prefix"]},
+        "text":{"type":"string","max":500,"index":["text","autocomplete"]},
         "tags":{"type":"array","max":8,"of":{"type":"string","max":20},"index":["exact"]},
         "stars":{"type":"integer","index":["exact","sort"]},
         "plain":{"type":"string","max":20}}}}"#,
     r#"{"name":"random-page","slot":{"type":"string","max":20},"body":{"type":"object","fields":{
-        "title":{"type":"string","max":100,"index":["exact","prefix","text"]},
+        "title":{"type":"string","max":100,"index":["exact","autocomplete","text"]},
         "tags":{"type":"array","max":8,"of":{"type":"string","max":20},"index":["exact"]},
         "stars":{"type":"integer","index":["exact","sort"]}}}}"#,
 ];
@@ -199,7 +199,7 @@ impl Made {
             9 => (
                 *r.of(&["body.title", "body.text"]),
                 ops(vec![(
-                    "$prefix",
+                    "$autocomplete",
                     (*r.of(&["ri", "del", "stone b", "a"])).into(),
                 )]),
             ),
@@ -454,9 +454,9 @@ fn speed() {
             format!(r#"{{"where":{{"kind":"{post}"}},"sort":{{"body.stars":-1}},"limit":20}}"#),
         ),
         (
-            "by a prefix",
+            "by how a word starts",
             format!(
-                r#"{{"where":{{"kind":"{page}","body.title":{{"$prefix":"pap"}}}},"limit":20}}"#
+                r#"{{"where":{{"kind":"{page}","body.title":{{"$autocomplete":"pap"}}}},"limit":20}}"#
             ),
         ),
         (

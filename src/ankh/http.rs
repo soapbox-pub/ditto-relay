@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use ankh::auth::{Request as Asked, Token, operation};
 use ankh::json::Value;
 use ankh::query::{DEFAULT_LIMIT, Query};
+use ankh::uri::INFO_PATH;
 use ankh::{query_url, time};
 use axum::body::Body;
 use axum::http::{
@@ -24,6 +25,7 @@ use ring::digest;
 use tokio::sync::{Notify, Semaphore, broadcast, mpsc};
 use tokio_util::sync::CancellationToken;
 
+use super::Place;
 use super::answer::{self, object};
 use super::files::Files;
 use super::internet::Outside;
@@ -74,8 +76,8 @@ const OPENAPI: &str = include_str!("schemas/openapi.json");
 /// What the relay says of itself, and how much it takes.
 #[derive(Debug, Clone)]
 pub struct Settings {
-    /// The base URL (07 §1.1), which tokens name.
-    pub url: String,
+    /// Its URL, which tokens name, and where its endpoints are.
+    pub place: Place,
     pub name: String,
     pub description: String,
     pub icon: Option<String>,
@@ -116,7 +118,7 @@ enum Operation {
 pub struct Ankh {
     pub store: Arc<Store>,
     settings: Settings,
-    /// The path of the base URL, which links start with.
+    /// The base URL, which its endpoints are after.
     base: String,
     info: Value,
     schemas: Bytes,
@@ -427,12 +429,10 @@ impl Ankh {
         outside: Outside,
         stop: CancellationToken,
     ) -> anyhow::Result<Arc<Ankh>> {
-        let url = url::Url::parse(&settings.url)?;
-        let base = url.path().trim_end_matches('/').to_owned();
         let push = Pusher::open(
             store.clone(),
             settings.bounds.clone(),
-            &settings.url,
+            &settings.place.url,
             settings.contact.as_deref(),
             outside.deliver,
         )
@@ -443,7 +443,7 @@ impl Ankh {
         Ok(Arc::new(Ankh {
             info: info(&settings, &store.rules, files.as_deref()),
             schemas: linked(SCHEMAS, None, true)?,
-            openapi: linked(OPENAPI, Some(&settings.url), files.is_some())?,
+            openapi: linked(OPENAPI, Some(&settings.place), files.is_some())?,
             operations: [
                 "relay-publish",
                 "relay-query",
@@ -455,9 +455,9 @@ impl Ankh {
                 "file-delete",
             ]
             .map(operation),
+            base: settings.place.base(),
             store,
             settings,
-            base,
             tokens: Mutex::default(),
             streams: Arc::default(),
             queries,
@@ -512,9 +512,9 @@ impl Ankh {
     pub async fn handle(self: Arc<Self>, ip: IpAddr, request: Request<Body>) -> Response<Body> {
         let (parts, body) = request.into_parts();
         let path = parts.uri.path();
-        // A proxy may pass on the base URL's own path.
+        // A proxy may pass on where the endpoints are, or leave it out.
         let path = path
-            .strip_prefix(&self.base[..])
+            .strip_prefix(&self.settings.place.path[..])
             .filter(|p| p.starts_with('/'))
             .unwrap_or(path)
             .to_owned();
@@ -586,15 +586,12 @@ impl Ankh {
     async fn route(self: &Arc<Self>, head: &Head, body: Body) -> Answered<Response<Body>> {
         let path = &head.path[..];
         let file = path.strip_prefix("/files/");
-        if path == "/live" {
-            return Err(refuse("unsupported", "this relay has no live channels").into());
-        }
         let takes: &[Method] = match path {
             "/records" => &[Method::POST],
             "/query" | "/count" | "/scheduled" | "/push" => {
                 &[Method::GET, Method::HEAD, Method::POST]
             }
-            "/info" | "/ankh.schema.json" | "/openapi.json" => &[Method::GET, Method::HEAD],
+            INFO_PATH | "/ankh.schema.json" | "/openapi.json" => &[Method::GET, Method::HEAD],
             "/files" => &[Method::GET, Method::HEAD, Method::POST],
             _ if file.is_some() => &[Method::GET, Method::HEAD, Method::PUT, Method::DELETE],
             _ if path.starts_with("/scheduled/") => &[Method::GET, Method::HEAD, Method::DELETE],
@@ -614,7 +611,7 @@ impl Ankh {
             .with(header::ALLOW, takes));
         }
         let answer = match path {
-            "/info" => Answer::new(StatusCode::OK, self.info.clone(), "info")
+            INFO_PATH => Answer::new(StatusCode::OK, self.info.clone(), "info")
                 .with(header::CACHE_CONTROL, "public, max-age=300"),
             "/ankh.schema.json" => {
                 return self
@@ -750,7 +747,7 @@ impl Ankh {
     }
 
     fn link(&self, schema: &str) -> String {
-        let base = &self.base;
+        let base = &self.settings.place.path;
         let service = if schema == "info" {
             format!(", <{base}/openapi.json>; rel=\"service-desc\"")
         } else {
@@ -794,7 +791,8 @@ impl Ankh {
             .to_str()
             .map_err(|_| refuse("auth-required", "Authorization isn't text"))?
             .to_owned();
-        let target = head.target();
+        // As the client sent it, whatever a proxy did.
+        let target = format!("{}{}", self.settings.place.path, head.target());
         let asked = Asked {
             method: head.method.as_str(),
             target: &target,
@@ -811,7 +809,9 @@ impl Ankh {
         let now = self.store.now();
         let token = match known {
             Some(known) => {
-                known.token.check_again(&self.settings.url, asked, now)?;
+                known
+                    .token
+                    .check_again(&self.settings.place.url, asked, now)?;
                 known.token.clone()
             }
             None => {
@@ -821,7 +821,7 @@ impl Ankh {
                     Ok(view.key_state(record.author(), record.key().unwrap_or_default())?)
                 })?;
                 token
-                    .check(&self.settings.url, asked, state.as_ref(), now)
+                    .check(&self.settings.place.url, asked, state.as_ref(), now)
                     .map_err(|e| match e.code {
                         "key-missing" => refuse_with(
                             e.code,
@@ -1072,11 +1072,7 @@ impl Ankh {
             .into();
             answer = answer.with(
                 header::LOCATION,
-                format!(
-                    "{}{}",
-                    self.settings.url,
-                    query_url::target("/query", &query, None)
-                ),
+                format!("{}{}", self.base, query_url::target("/query", &query, None)),
             );
         }
         Ok(answer)
@@ -1189,10 +1185,7 @@ impl Ankh {
                     "published",
                 ));
                 Ok(if status == 201 {
-                    answer.with(
-                        header::LOCATION,
-                        format!("{}/scheduled/{id}", self.settings.url),
-                    )
+                    answer.with(header::LOCATION, format!("{}/scheduled/{id}", self.base))
                 } else {
                     answer
                 })
@@ -1579,7 +1572,7 @@ fn range_of(range: &str, size: usize) -> Option<std::ops::Range<usize>> {
     Some(if start >= size { 0..0 } else { start..end })
 }
 
-/// `/info` (10 §1).
+/// The information document (10 §1).
 fn info(settings: &Settings, rules: &rules::Rules, files: Option<&Files>) -> Value {
     let work = |bits: i64| Value::from(object([("hashwx", Value::Integer(bits))]));
     let limits = object([
@@ -1590,10 +1583,13 @@ fn info(settings: &Settings, rules: &rules::Rules, files: Option<&Files>) -> Val
         ),
     ]);
     let mut out = object([
+        ("path", settings.place.path.clone().into()),
         ("name", settings.name.clone().into()),
         ("limits", limits.into()),
-        ("nostr", object([]).into()),
     ]);
+    if settings.place.is_on_nostr() {
+        out.insert("nostr".into(), object([]).into());
+    }
     if !settings.description.is_empty() {
         out.insert("description".into(), settings.description.clone().into());
     }
@@ -1629,8 +1625,8 @@ fn info(settings: &Settings, rules: &rules::Rules, files: Option<&Files>) -> Val
 }
 
 /// A document of the specification, its links to the specification made
-/// links to the site's pages, and served at `url` if it says where.
-fn linked(document: &str, url: Option<&str>, files: bool) -> anyhow::Result<Bytes> {
+/// links to the site's pages, and with where the relay is if it says so.
+fn linked(document: &str, place: Option<&Place>, files: bool) -> anyhow::Result<Bytes> {
     fn link(value: &mut serde_json::Value) {
         match value {
             serde_json::Value::Object(members) => {
@@ -1649,10 +1645,13 @@ fn linked(document: &str, url: Option<&str>, files: bool) -> anyhow::Result<Byte
     }
     let mut document: serde_json::Value = serde_json::from_str(document)?;
     link(&mut document);
-    if let Some(url) = url {
-        // But for live channels, and files if it stores none.
+    if let Some(place) = place {
+        // But for files, if it stores none.
         if let Some(paths) = document.get_mut("paths").and_then(|p| p.as_object_mut()) {
-            paths.shift_remove("/live");
+            // Wherever the rest is, this is at its origin.
+            if let Some(info) = paths.get_mut(INFO_PATH) {
+                info["servers"] = serde_json::json!([{ "url": place.origin() }]);
+            }
             if !files {
                 paths.shift_remove("/files");
             }
@@ -1665,7 +1664,7 @@ fn linked(document: &str, url: Option<&str>, files: bool) -> anyhow::Result<Byte
                 file.shift_remove("delete");
             }
         }
-        document["servers"] = serde_json::json!([{ "url": url }]);
+        document["servers"] = serde_json::json!([{ "url": place.base() }]);
     }
     Ok(serde_json::to_vec(&document)?.into())
 }

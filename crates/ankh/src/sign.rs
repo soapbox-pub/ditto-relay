@@ -88,7 +88,7 @@ impl SigningKey {
     }
 
     /// The private key, as Falcon's specification encodes it, which is how to keep it
-    /// or move it to other software (05 §5).
+    /// or move it to other software (05 §5.1). See [`AnkhKey`](crate::ankh_key::AnkhKey) for one as text.
     pub fn to_bytes(&self) -> &[u8] {
         &self.secret
     }
@@ -140,6 +140,11 @@ impl EncryptionKey {
     /// The key made from d ‖ z (FIPS 203).
     pub fn from_seed(seed: &[u8; 64]) -> Self {
         EncryptionKey(ml_kem::DecapsulationKey1024::from_seed((*seed).into()))
+    }
+
+    /// What it was made from, d ‖ z, which is how to keep it or move it (05 §5.1).
+    pub fn to_seed(&self) -> Zeroizing<[u8; 64]> {
+        Zeroizing::new(self.0.to_seed().expect("it was made from one").into())
     }
 
     /// The public key, as a string.

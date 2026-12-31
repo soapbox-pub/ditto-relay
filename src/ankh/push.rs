@@ -93,7 +93,7 @@ type Entries = HashMap<At, Entry>;
 pub struct Pusher {
     store: Arc<Store>,
     bounds: Bounds,
-    /// The relay's base URL, and how to reach who runs it, or that.
+    /// The relay's URL, and how to reach who runs it, or that.
     url: String,
     contact: String,
     max_registrations: usize,

@@ -225,6 +225,10 @@ fn check(config: &Config, json: bool) -> anyhow::Result<()> {
         Some(tor) => Some((tor, OnionKey::read(&tor.key_file)?)),
         None => None,
     };
+    let place = match &config.ankh {
+        Some(_) => Some(ankh::Place::parse(&config.public_url)?),
+        None => None,
+    };
 
     if json {
         let report = serde_json::json!({
@@ -251,7 +255,7 @@ fn check(config: &Config, json: bool) -> anyhow::Result<()> {
                 "key_file": tor.key_file,
             })),
             "ankh": config.ankh.as_ref().map(|ankh| serde_json::json!({
-                "url": config.public_url.trim_end_matches('/'),
+                "url": place.as_ref().map(ankh::Place::base),
                 "database": ankh.dir,
                 "files": ankh.files.as_ref().map(|files| &files.dir),
             })),
@@ -308,7 +312,7 @@ fn check(config: &Config, json: bool) -> anyhow::Result<()> {
     match &config.ankh {
         Some(ankh) => println!(
             "ankh: {}, with its records in {}, and {}",
-            config.public_url.trim_end_matches('/'),
+            place.map_or_else(String::new, |place| place.base()),
             ankh.dir.display(),
             match &ankh.files {
                 Some(files) => format!("files in {}", files.dir.display()),
@@ -889,7 +893,7 @@ async fn serve(config: Config, store: Arc<Store>) -> anyhow::Result<()> {
     if let Some(ankh) = &state.config.ankh {
         tracing::info!(
             "an Ankh relay too, at {}, with its records in {}: this is experimental",
-            state.config.public_url.trim_end_matches('/'),
+            ankh::Place::parse(&state.config.public_url)?.base(),
             ankh.dir.display()
         );
     }

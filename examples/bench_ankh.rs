@@ -435,7 +435,7 @@ impl Maker {
             "people by name",
             "/query",
             tens(
-                &|i| json!({"where": {"kind": profile, "body.name": {"$prefix": &WORDS[i][..2]}}, "limit": 10}),
+                &|i| json!({"where": {"kind": profile, "body.name": {"$autocomplete": &WORDS[i][..2]}}, "limit": 10}),
             ),
         );
         add(

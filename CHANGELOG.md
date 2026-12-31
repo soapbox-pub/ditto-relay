@@ -13,7 +13,7 @@ it is tagged.
 - Metrics have histograms of how long REQs, COUNTs, syncs, and Ankh's pages
   and counts take: `req_latency_seconds` and so on. Every histogram has
   buckets for 0.1 and 0.4 ms.
-- The relay can be an [Ankh](docs/ankh.md) relay too, at the same URL, with
+- The relay can be an [Ankh](docs/ankh.md) relay too, at the same host, with
   `enabled = true` under `[ankh]`. It's off by default and experimental:
   Ankh is a draft, and its database can't be moved from one draft to the
   next. With it on, the relay speaks HTTP/2 as well as HTTP/1.1.

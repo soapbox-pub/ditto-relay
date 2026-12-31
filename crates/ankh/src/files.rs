@@ -17,91 +17,53 @@ pub const START: usize = 64;
 /// The type of what nothing better is known of.
 pub const UNKNOWN: &str = "application/octet-stream";
 
-/// What extensions stand for (14 §2.1). For a type with several, the first is the one to use.
-const EXTENSIONS: [(&str, &str); 24] = [
-    ("avif", "image/avif"),
-    ("gif", "image/gif"),
-    ("jpg", "image/jpeg"),
-    ("jpeg", "image/jpeg"),
-    ("jxl", "image/jxl"),
-    ("png", "image/png"),
-    ("webp", "image/webp"),
-    ("mov", "video/quicktime"),
-    ("mp4", "video/mp4"),
-    ("webm", "video/webm"),
-    ("flac", "audio/flac"),
-    ("m4a", "audio/mp4"),
-    ("mp3", "audio/mpeg"),
-    ("ogg", "audio/ogg"),
-    ("opus", "audio/ogg"),
-    ("wav", "audio/wav"),
-    ("apk", "application/vnd.android.package-archive"),
-    ("bin", UNKNOWN),
-    ("flatpak", "application/vnd.flatpak"),
-    ("json", "application/json"),
-    ("pdf", "application/pdf"),
-    ("txt", "text/plain"),
-    ("vtt", "text/vtt"),
-    ("zip", "application/zip"),
-];
-
-/// Where a file may be, with a hash to put in: as a site's `mirrors`.
-static MIRROR: LazyLock<Pattern> = LazyLock::new(|| Pattern::parse(r"https://[a-z0-9.\-]+(:[0-9]+)?/[!$-z|~]*\{(cid|sha256)\}[!$-z|~]*").expect("it's one"));
+/// Where a file may be, with a hash to put in, after the host (14 §4).
+static TEMPLATE: LazyLock<Pattern> = LazyLock::new(|| Pattern::parse(r"https://[a-z0-9.\-]+(:[0-9]+)?/[!$-z|~]*\{(cid|sha256)\}[!$-z|~]*").expect("it's one"));
 
 fn invalid(why: impl Into<String>) -> Error {
     Error::invalid(why)
 }
 
-/// Where the relay at a base URL has a file (14 §1), with the extension of its type if that's given and has one.
-pub fn url_at(base: &str, cid: &str, media_type: Option<&str>) -> String {
-    let extension = EXTENSIONS.iter().find(|(_, t)| Some(*t) == media_type).map_or(String::new(), |(x, _)| format!(".{x}"));
-    format!("{base}/files/{cid}{extension}")
+/// Where the relay with a base URL (07 §1.2) has a file (14 §1).
+pub fn url_at(base: &str, cid: &str) -> String {
+    format!("{base}/files/{cid}")
 }
 
-/// Checks the CID that names a file: `unsupported` if it's only well-formed (14 §1).
+/// Checks the CID that names a file, which is all that its URL has after `/files/`: `unsupported` if it's only
+/// well-formed (14 §1).
 pub fn check_cid(cid: &str) -> Result<(), Error> {
     match Cid::parse(cid) {
-        None => Err(invalid("a file is named by its CID")),
+        None => Err(invalid("a file is named by its CID, with nothing after it")),
         Some(c) if !c.is_supported() => Err(Error::new("unsupported", "a file is named by a CID of raw and sha2-256")),
         Some(_) => Ok(()),
     }
 }
 
-/// Reads what a `GET` has after `/files/`: a CID, and maybe an extension, with the type that stands for if it's listed (14 §2.1).
-pub fn read_name(name: &str) -> Result<(&str, Option<&'static str>), Error> {
-    let (cid, extension) = name.split_once('.').map_or((name, None), |(cid, x)| (cid, Some(x)));
-    if extension.is_some_and(|x| !(1..=8).contains(&x.len()) || !x.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())) {
-        return Err(invalid("a file's URL ends with its CID, or with an extension after it, of 1 to 8 of a-z and 0-9"));
-    }
-    check_cid(cid)?;
-    Ok((cid, EXTENSIONS.iter().find(|(x, _)| Some(*x) == extension).map(|(_, t)| *t)))
-}
-
-/// The type that a file is read as without an extension, by its first [`START`] bytes (14 §2).
+/// The type that a file is read as, by its first [`START`] bytes (14 §2.1). The first that fits is the one.
 pub fn type_of(start: &[u8]) -> &'static str {
     let b = &start[..start.len().min(START)];
     let at = |i: usize, s: &[u8]| b.get(i..).is_some_and(|b| b.starts_with(s));
-    let brand = b.get(8..12).filter(|_| at(4, b"ftyp"));
-    let is_webm = || (4..b.len()).any(|i| at(i, b"\x42\x82") && at(i + 3, b"webm"));
-    let vtt = b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(b).strip_prefix(b"WEBVTT").and_then(|b| b.first());
-    match brand {
-        Some(b"avif" | b"avis") => "image/avif",
-        Some(b"qt  ") => "video/quicktime",
-        Some([b'i', b's', b'o', b'm' | b'2'..=b'9'] | b"mp41" | b"mp42" | b"avc1" | b"dash" | b"M4V ") => "video/mp4",
-        Some(b"M4A ") => "audio/mp4",
-        _ if at(0, b"GIF87a") || at(0, b"GIF89a") => "image/gif",
+    let after = |i: usize, s: &[u8]| (i..b.len()).any(|i| at(i, s));
+    let brand = |s: &[u8]| at(4, b"ftyp") && at(8, s);
+    let any = |these: &[&[u8]]| these.iter().any(|s| at(0, s));
+    match () {
+        _ if brand(b"avif") || brand(b"avis") => "image/avif",
+        _ if any(&[b"GIF87a", b"GIF89a"]) => "image/gif",
         _ if at(0, b"\xff\xd8\xff") => "image/jpeg",
         _ if at(0, b"\0\0\0\x0cJXL \r\n\x87\n") => "image/jxl",
         _ if at(0, b"\x89PNG\r\n\x1a\n") => "image/png",
         _ if at(0, b"RIFF") && at(8, b"WEBP") => "image/webp",
-        _ if at(0, b"\x1a\x45\xdf\xa3") && is_webm() => "video/webm",
+        _ if [&b"iso"[..], b"mp4", b"avc1", b"dash", b"M4V "].into_iter().any(brand) => "video/mp4",
+        _ if brand(b"qt  ") => "video/quicktime",
+        _ if at(0, b"\x1a\x45\xdf\xa3") && (4..b.len()).any(|i| at(i, b"\x42\x82") && at(i + 3, b"webm")) => "video/webm",
         _ if at(0, b"fLaC") => "audio/flac",
-        _ if at(0, b"ID3") => "audio/mpeg",
-        _ if at(0, b"OggS") && (at(28, b"OpusHead") || at(28, b"\x01vorbis")) => "audio/ogg",
+        _ if brand(b"M4A ") || brand(b"M4B ") => "audio/mp4",
+        _ if any(&[b"ID3", b"\xff\xfb", b"\xff\xfa", b"\xff\xf3", b"\xff\xf2", b"\xff\xe3", b"\xff\xe2"]) => "audio/mpeg",
+        _ if at(0, b"OggS") && (after(4, b"OpusHead") || after(4, b"\x01vorbis")) => "audio/ogg",
         _ if at(0, b"RIFF") && at(8, b"WAVE") => "audio/wav",
         _ if at(0, b"%PDF-") => "application/pdf",
-        _ if matches!(vtt, Some(b' ' | b'\t' | b'\r' | b'\n')) => "text/vtt",
         _ if at(0, b"PK\x03\x04") => "application/zip",
+        _ if any(&[b"WEBVTT", b"\xef\xbb\xbfWEBVTT"]) => "text/vtt",
         _ => UNKNOWN,
     }
 }
@@ -111,7 +73,7 @@ fn is_half(s: &str) -> bool {
     bytes.next().is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"!#$&^_.+-".contains(&b))
 }
 
-/// Whether this is a media type, or all of one top-level type, as `types` in `/info` lists them (14 §7).
+/// Whether this is a media type, or all of one top-level type, as `types` in a relay's information document lists them (14 §7).
 pub fn is_type_listed(s: &str) -> bool {
     s.split_once('/').is_some_and(|(top, sub)| is_half(top) && (sub == "*" || is_half(sub)))
 }
@@ -138,7 +100,7 @@ pub struct Asked {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Keep {
     pub files: Vec<Asked>,
-    /// Where the relay may get those it lacks: see [`mirror_url`].
+    /// Where the relay may get those it lacks: see [`source_url`].
     pub from: Vec<String>,
 }
 
@@ -165,7 +127,7 @@ impl Keep {
         let mut from = Vec::new();
         if let Some(given) = request.get("from") {
             for url in given.as_array().filter(|f| (1..=8).contains(&f.len())).ok_or_else(|| invalid("from is an array of 1 to 8 URLs"))? {
-                let url = url.as_str().filter(|u| u.len() <= 2048 && MIRROR.matches(u)).ok_or_else(|| invalid("from: each is an https URL with one {sha256} or {cid}"))?;
+                let url = url.as_str().filter(|u| u.len() <= 2048 && TEMPLATE.matches(u)).ok_or_else(|| invalid("from: each is an https URL with one {sha256} or {cid}"))?;
                 if from.iter().any(|u| u == url) {
                     return Err(invalid("from: each is there once"));
                 }
@@ -177,9 +139,9 @@ impl Keep {
 }
 
 /// Where one of [`Keep::from`] has the file with this CID.
-pub fn mirror_url(mirror: &str, cid: &str) -> Option<String> {
+pub fn source_url(template: &str, cid: &str) -> Option<String> {
     let parsed = Cid::parse(cid).filter(Cid::is_supported)?;
-    Some(mirror.replace("{sha256}", &data_encoding::HEXLOWER.encode(parsed.digest())).replace("{cid}", cid))
+    Some(template.replace("{sha256}", &data_encoding::HEXLOWER.encode(parsed.digest())).replace("{cid}", cid))
 }
 
 #[cfg(test)]
@@ -192,12 +154,16 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         let cases = |name: &str| v[name].as_array().filter(|c| !c.is_empty()).unwrap().clone();
         for c in cases("files") {
-            assert_eq!(url_at(c["base"].as_str().unwrap(), c["cid"].as_str().unwrap(), c["type"].as_str()), c["url"].as_str().unwrap());
+            assert_eq!(url_at(c["base"].as_str().unwrap(), c["cid"].as_str().unwrap()), c["url"].as_str().unwrap());
         }
         for c in cases("names") {
-            let got = read_name(c["text"].as_str().unwrap()).map_err(|e| e.code);
-            let want = if c["valid"] == true { Ok((c["cid"].as_str().unwrap(), c["type"].as_str())) } else { Err(c["error"].as_str().unwrap()) };
-            assert_eq!(got, want, "{}", c["name"]);
+            let got = check_cid(c["text"].as_str().unwrap()).map_err(|e| e.code);
+            assert_eq!(got.is_ok(), c["valid"] == true, "{}", c["name"]);
+            assert_eq!(got.err(), c["error"].as_str(), "{}", c["name"]);
+        }
+        for c in cases("starts") {
+            let start = data_encoding::HEXLOWER.decode(c["bytes"].as_str().unwrap().as_bytes()).unwrap();
+            assert_eq!(type_of(&start), c["type"].as_str().unwrap(), "{c}");
         }
         for c in cases("requests") {
             let got = Value::parse(&c["request"].to_string()).and_then(|r| Keep::parse(&r)).map_err(|e| e.code);
@@ -211,24 +177,16 @@ mod tests {
     }
 
     #[test]
-    fn tells_types_by_their_bytes() {
-        for (start, media_type) in [
-            (&b"\0\0\0\x20ftypavif"[..], "image/avif"),
-            (b"\0\0\0\x20ftypiso5\0\0", "video/mp4"),
-            (b"\0\0\0\x20ftypisox\0\0", UNKNOWN),
-            (b"\0\0\0\x20ftypM4A ", "audio/mp4"),
-            (b"RIFF\x01\x02\x03\x04WEBP", "image/webp"),
-            (b"RIFF\x01\x02\x03\x04WAVE", "audio/wav"),
-            (b"\x1a\x45\xdf\xa3\x9f\x42\x82\x84webm", "video/webm"),
-            (b"\x1a\x45\xdf\xa3\x9f\x42\x82\x88matroska", UNKNOWN),
-            (b"OggS000000000000000000000000OpusHead", "audio/ogg"),
-            (b"\xef\xbb\xbfWEBVTT\n", "text/vtt"),
-            (b"WEBVTTX", UNKNOWN),
-            (b"<html>", UNKNOWN),
-            (b"", UNKNOWN),
-        ] {
-            assert_eq!(type_of(start), media_type, "{start:?}");
-        }
+    fn tells_types_by_the_first_bytes_alone() {
+        let ogg = |before: usize| [&b"OggS"[..], &vec![b'0'; before], b"OpusHead"].concat();
+        assert_eq!(type_of(&ogg(START - 12)), "audio/ogg");
+        assert_eq!(type_of(&ogg(START - 11)), UNKNOWN);
+        assert_eq!(type_of(b"OggS\x01vorbi"), UNKNOWN);
+        assert_eq!(type_of(b"\0\0\0\x20ftypis"), UNKNOWN);
+    }
+
+    #[test]
+    fn reads_the_type_that_is_said() {
         assert_eq!(said_type(Some("Image/PNG; a=b")), "image/png");
         for said in [None, Some(""), Some("image/*"), Some("a b/c"), Some("png")] {
             assert_eq!(said_type(said), UNKNOWN, "{said:?}");
@@ -236,10 +194,10 @@ mod tests {
     }
 
     #[test]
-    fn puts_the_hash_in_a_mirror() {
+    fn puts_the_hash_in_a_url() {
         let cid = cid::of_bytes(b"");
         let digest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-        assert_eq!(mirror_url("https://a.example/{sha256}.x", &cid).unwrap(), format!("https://a.example/{digest}.x"));
-        assert_eq!(mirror_url("https://a.example/files/{cid}", &cid).unwrap(), format!("https://a.example/files/{cid}"));
+        assert_eq!(source_url("https://a.example/{sha256}.x", &cid).unwrap(), format!("https://a.example/{digest}.x"));
+        assert_eq!(source_url("https://a.example/files/{cid}", &cid).unwrap(), format!("https://a.example/files/{cid}"));
     }
 }

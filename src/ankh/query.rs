@@ -141,7 +141,7 @@ enum Asks {
     Any(Vec<Scalar>),
     Range(Vec<(Bound, Scalar)>),
     Exists,
-    Prefix(Vec<String>),
+    Autocomplete(Vec<String>),
 }
 
 /// The conditions every match meets: the filter's own, and those of its
@@ -180,9 +180,9 @@ fn conditions(filter: &Filter, found: &[HashSet<Scalar>], out: &mut Vec<Cond>) -
                             all = false;
                             Asks::Exists
                         }
-                        Op::Prefix(words) => {
+                        Op::Autocomplete(words) => {
                             all = false;
-                            Asks::Prefix(words.clone())
+                            Asks::Autocomplete(words.clone())
                         }
                         _ => {
                             all = false;
@@ -257,7 +257,7 @@ impl Cond {
                     .all(|(bound, v)| of(v).is_some_and(|v| within(*bound, own, v)))
             })),
             Asks::Exists => Some(own.is_some()),
-            Asks::Prefix(_) => None,
+            Asks::Autocomplete(_) => None,
         }
     }
 }
@@ -982,16 +982,16 @@ impl<'t> View<'t, '_> {
         for cond in conds {
             // The last word may only have been started. That they're in a
             // row is for the filter to check.
-            if let (Field::Body(path), Asks::Prefix(words)) = (&cond.field, &cond.asks)
+            if let (Field::Body(path), Asks::Autocomplete(words)) = (&cond.field, &cond.asks)
                 && let Some(last) = words.last()
             {
                 let kinds = match kinds {
                     Some(kinds) => kinds
                         .iter()
-                        .filter(|k| k.is_indexed(path, "prefix"))
+                        .filter(|k| k.is_indexed(path, "autocomplete"))
                         .cloned()
                         .collect(),
-                    None => self.kinds_with(path, "prefix", MAX_RUNS)?,
+                    None => self.kinds_with(path, "autocomplete", MAX_RUNS)?,
                 };
                 let whole = words[..words.len() - 1]
                     .iter()
@@ -1000,7 +1000,7 @@ impl<'t> View<'t, '_> {
                     least(
                         &mut set,
                         t.sorted,
-                        sorted_spans(q, &kinds, path, "prefix", &word, Vec::new(), None),
+                        sorted_spans(q, &kinds, path, "autocomplete", &word, Vec::new(), None),
                         Order::Published,
                         None,
                     )?;

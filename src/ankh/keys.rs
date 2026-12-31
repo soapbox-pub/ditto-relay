@@ -238,7 +238,7 @@ impl Terms {
                             .filter_map(|v| v.as_str())
                             .flat_map(text::words),
                     ),
-                    "prefix" => {
+                    "autocomplete" => {
                         let field = sorted_field(id, path, mode);
                         let words: std::collections::BTreeSet<_> = values
                             .iter()

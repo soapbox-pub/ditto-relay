@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use ankh::files::{Asked, START, mirror_url, said_type, takes, type_of};
+use ankh::files::{Asked, START, said_type, source_url, takes, type_of};
 use ankh::json::Value;
 use ankh::{cid, time};
 use bytes::Bytes;
@@ -856,7 +856,7 @@ impl Files {
         else {
             return;
         };
-        for url in from.iter().filter_map(|m| mirror_url(m, cid)) {
+        for url in from.iter().filter_map(|m| source_url(m, cid)) {
             let got = tokio::time::timeout(LONGEST, self.fetch_from(cid, size, url)).await;
             match got.unwrap_or(Ok(false)) {
                 Ok(true) => return,

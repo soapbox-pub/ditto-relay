@@ -181,7 +181,7 @@ pub enum Op {
     /// An element that meets operators.
     ElementIs(Vec<Op>),
     /// Words.
-    Prefix(Vec<String>),
+    Autocomplete(Vec<String>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -324,12 +324,12 @@ impl Reading<'_> {
                         Op::Element(self.filter(value, false, Some(field.indexed().unwrap_or("")))?)
                     }
                 }
-                "$prefix" if !self.alone => {
+                "$autocomplete" if !self.alone => {
                     let words = text::words(value.as_str().unwrap_or_default());
                     if words.is_empty() {
-                        return Err(Error::invalid("$prefix takes a word or more"));
+                        return Err(Error::invalid("$autocomplete takes a word or more"));
                     }
-                    Op::Prefix(words)
+                    Op::Autocomplete(words)
                 }
                 _ => return Err(Error::invalid(format!("there's no operator {name} here"))),
             });
@@ -580,7 +580,7 @@ fn decide_ops<'a>(ops: &[Op], field: &Field, values: &[Cow<'a, Value>], d: &Deci
     all(ops.iter().map(|op| {
         let known = match op {
             Op::Not(_) => true,
-            Op::Prefix(_) => d.knows(field, "prefix"),
+            Op::Autocomplete(_) => d.knows(field, "autocomplete"),
             // Something at or under the path has to be indexed.
             Op::Element(_) | Op::ElementIs(_) => {
                 let under = |path: &str| d.subject.kind.indexes().keys().any(|p| p == path || p.strip_prefix(path).is_some_and(|rest| rest.starts_with('.')));
@@ -601,7 +601,7 @@ fn decide_ops<'a>(ops: &[Op], field: &Field, values: &[Cow<'a, Value>], d: &Deci
             Op::Only(list) => leaves().next().is_some() && leaves().all(|l| list.has(l)),
             Op::Range(bounds) => leaves().any(|l| bounds.iter().all(|(bound, v)| meets(*bound, l, v))),
             Op::Exists(exists) => leaves().next().is_some() == *exists,
-            Op::Prefix(want) => leaves().filter_map(Value::as_str).any(|l| text::starts(&text::words(l), want)),
+            Op::Autocomplete(want) => leaves().filter_map(Value::as_str).any(|l| text::starts(&text::words(l), want)),
             Op::Not(ops) => return decide_ops(ops, field, values, d).map(|b| !b),
             Op::Element(filter) => return any(elements().map(|e| if e.as_object().is_some() { filter.decide(d, Some(e)) } else { Some(false) })),
             Op::ElementIs(ops) => return any(elements().map(|e| decide_ops(ops, field, &[Cow::Borrowed(e)], d))),

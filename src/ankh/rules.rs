@@ -22,7 +22,7 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// One of the relay's rules: a record goes by the first that it matches.
 #[derive(Debug, Clone)]
 pub struct Rule {
-    /// As it was given, for `/info`.
+    /// As it was given, for the information document.
     pub given: Value,
     pub filter: Filter,
     /// The least bits of work by `hashwx`.

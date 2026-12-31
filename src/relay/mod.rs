@@ -20,6 +20,7 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use crate::ankh::Place;
 use crate::ankh::http::{Ankh, Settings};
 use crate::ankh::internet::Outside;
 use crate::ankh::query::Bounds;
@@ -95,7 +96,7 @@ pub struct AppState {
     stats: Arc<stats::Stats>,
     /// What each client may download in REQ results, if that's limited.
     throttle: Option<Arc<Throttle>>,
-    /// The Ankh relay at the same URL, if there's one.
+    /// The Ankh relay at the same host, if there's one.
     ankh: Option<Arc<Ankh>>,
 }
 
@@ -192,7 +193,7 @@ impl AppState {
         }
     }
 
-    /// Open the Ankh relay that the config has at the same URL, if it has
+    /// Open the Ankh relay that the config has at the same host, if it has
     /// one, which reaches others by `outside`.
     pub fn with_ankh(mut self, clock: Clock, outside: Outside) -> anyhow::Result<Self> {
         let Some(config) = &self.config.ankh else {
@@ -207,12 +208,16 @@ impl AppState {
             clock,
         )?;
         store.start()?;
-        let url = self.config.public_url.trim_end_matches('/').to_owned();
+        let place = Place::parse(&self.config.public_url)?;
         let settings = Settings {
             name: self.config.name.clone(),
             description: self.config.description.clone(),
             icon: match &self.config.icon {
-                Image::Builtin => Some(landing::asset_url(&self.config.public_url, "/icon.png")),
+                // Beside a website, what's there is the website's.
+                Image::Builtin => place
+                    .path
+                    .is_empty()
+                    .then(|| landing::asset_url(&place.url, "/icon.png")),
                 Image::Url(url) => Some(url.clone()),
                 Image::None => None,
             },
@@ -226,7 +231,7 @@ impl AppState {
             }),
             max_subscriptions: config.max_subscriptions,
             bounds: Bounds::default(),
-            url,
+            place,
         };
         let (queries, throttle) = (self.queries.clone(), self.throttle.clone());
         let ankh = Ankh::new(
@@ -507,8 +512,10 @@ fn nip11(config: &Config, keypair: &Keypair, public_url: &str) -> Value {
             "max_filter_values": config.max_filter_values,
         },
     });
-    // Says that there's an Ankh relay at the same URL (Ankh's 07 §5.2).
-    if config.ankh.is_some() {
+    // Says that there's an Ankh relay at the same host (Ankh's 07 §5.2),
+    // which isn't so of the onion.
+    let is_there = |place: Place| place.is_on_nostr() && public_url == config.public_url;
+    if config.ankh.is_some() && Place::parse(public_url).is_ok_and(is_there) {
         info["ankh"] = json!({});
     }
     if let Some(pubkey) = &config.pubkey {

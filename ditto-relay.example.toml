@@ -313,8 +313,9 @@ url = "wss://relay.example.com/"
 # Ankh (experimental)
 ###############################################################################
 
-# Be an Ankh relay too, at public_url, beside Nostr: see docs/ankh.md. Ankh is
-# a draft, and its database can't be moved from one draft to the next.
+# Be an Ankh relay too, at public_url's host, beside Nostr: see docs/ankh.md. If
+# public_url has a path, that's where its endpoints are. Ankh is a draft, and its
+# database can't be moved from one draft to the next.
 #[ankh]
 #enabled = false
 

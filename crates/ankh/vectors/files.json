@@ -1,260 +1,37 @@
 {
-  "description": "Relays that store files (14). In files, where the relay at a base URL has a file, with the extension of its type, if one is given that has any (14 §2.1). In names, what a GET has after /files/: valid, with the CID, and the media type if the extension says it, or the error. In requests, bodies of POST /files, valid or refused as a whole with the error (14 §4). In types, whether a relay whose types in /info are these takes an upload of a media type (14 §7).",
+  "description": "Relays that store files (14). In files, where the relay with a base URL (07 §1.2) has a file (14 §1). In names, what a GET has after /files/: valid, or the error. In starts, the first bytes of files, in hexadecimal, with the media type each is read as (14 §2.1). In requests, bodies of POST /files, valid or refused as a whole with the error (14 §4). In types, whether a relay whose types in /info are these takes an upload of a media type (14 §7).",
   "files": [
     {
-      "base": "https://files.example.com/v1",
+      "base": "https://files.example.com/ankh",
       "cid": "bafkreie2r3x7duf4nonxvtyxbmiwrvwqp4mt3r3q2taymsyd4sgxoxundi",
-      "url": "https://files.example.com/v1/files/bafkreie2r3x7duf4nonxvtyxbmiwrvwqp4mt3r3q2taymsyd4sgxoxundi"
+      "url": "https://files.example.com/ankh/files/bafkreie2r3x7duf4nonxvtyxbmiwrvwqp4mt3r3q2taymsyd4sgxoxundi"
     },
     {
-      "base": "https://files.example.com/v1",
+      "base": "https://files.example.com/ankh",
       "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "url": "https://files.example.com/v1/files/bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm"
+      "url": "https://files.example.com/ankh/files/bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm"
     },
     {
-      "base": "https://files.example.com/v1",
+      "base": "https://files.example.com/ankh",
       "cid": "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",
-      "url": "https://files.example.com/v1/files/bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"
-    },
-    {
-      "base": "https://files.example.com/v1",
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "image/webp",
-      "url": "https://files.example.com/v1/files/bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.webp"
-    },
-    {
-      "base": "https://files.example.com/v1",
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "image/jpeg",
-      "url": "https://files.example.com/v1/files/bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.jpg"
-    },
-    {
-      "base": "https://files.example.com/v1",
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "text/html",
-      "url": "https://files.example.com/v1/files/bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm"
+      "url": "https://files.example.com/ankh/files/bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"
     }
   ],
   "names": [
     {
-      "name": "no extension",
+      "name": "a CID",
       "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm"
+      "valid": true
     },
     {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.avif",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "image/avif"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.gif",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "image/gif"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.jpg",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "image/jpeg"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.jpeg",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "image/jpeg"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.jxl",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "image/jxl"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.png",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "image/png"
-    },
-    {
-      "name": "an extension that's listed",
+      "name": "an extension after it",
       "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.webp",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "image/webp"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.mov",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "video/quicktime"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.mp4",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "video/mp4"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.webm",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "video/webm"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.flac",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "audio/flac"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.m4a",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "audio/mp4"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.mp3",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "audio/mpeg"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.ogg",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "audio/ogg"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.opus",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "audio/ogg"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.wav",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "audio/wav"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.apk",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "application/vnd.android.package-archive"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.bin",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "application/octet-stream"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.flatpak",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "application/vnd.flatpak"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.json",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "application/json"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.pdf",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "application/pdf"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.txt",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "text/plain"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.vtt",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "text/vtt"
-    },
-    {
-      "name": "an extension that's listed",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.zip",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm",
-      "type": "application/zip"
-    },
-    {
-      "name": "an extension that isn't listed, which says nothing",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.html",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm"
-    },
-    {
-      "name": "an extension that isn't listed, which says nothing",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.svg",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm"
-    },
-    {
-      "name": "an extension that isn't listed, which says nothing",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.later123",
-      "valid": true,
-      "cid": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm"
-    },
-    {
-      "name": "an extension in capitals",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.WEBP",
       "valid": false,
       "error": "invalid"
     },
     {
-      "name": "a dot with nothing after it",
+      "name": "a dot after it",
       "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.",
-      "valid": false,
-      "error": "invalid"
-    },
-    {
-      "name": "an extension of nine characters",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.extension",
-      "valid": false,
-      "error": "invalid"
-    },
-    {
-      "name": "two extensions",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.tar.zip",
-      "valid": false,
-      "error": "invalid"
-    },
-    {
-      "name": "an extension that's percent-encoded",
-      "text": "bafkreieswl5fqaujlayx4qel3bhm7jypl3rvweqzshn4emwetulggu3qrm.%77ebp",
       "valid": false,
       "error": "invalid"
     },
@@ -265,16 +42,198 @@
       "error": "invalid"
     },
     {
-      "name": "an extension alone",
-      "text": ".webp",
+      "name": "nothing",
+      "text": "",
       "valid": false,
       "error": "invalid"
     },
     {
       "name": "a CID of a type that isn't supported",
-      "text": "bafkrmiaha4dqobyha4dqobyha4dqobyha4dqobyha4dqobyha4dqobyha4.webp",
+      "text": "bafkrmiaha4dqobyha4dqobyha4dqobyha4dqobyha4dqobyha4dqobyha4",
       "valid": false,
       "error": "unsupported"
+    }
+  ],
+  "starts": [
+    {
+      "bytes": "000000206674797061766966",
+      "type": "image/avif"
+    },
+    {
+      "bytes": "000000206674797061766973",
+      "type": "image/avif"
+    },
+    {
+      "bytes": "474946383761",
+      "type": "image/gif"
+    },
+    {
+      "bytes": "474946383961",
+      "type": "image/gif"
+    },
+    {
+      "bytes": "ffd8ffe0",
+      "type": "image/jpeg"
+    },
+    {
+      "bytes": "0000000c4a584c200d0a870a",
+      "type": "image/jxl"
+    },
+    {
+      "bytes": "89504e470d0a1a0a",
+      "type": "image/png"
+    },
+    {
+      "bytes": "524946460a0000005745425056503820",
+      "type": "image/webp"
+    },
+    {
+      "bytes": "000000206674797069736f6d",
+      "type": "video/mp4"
+    },
+    {
+      "bytes": "000000206674797069736f36",
+      "type": "video/mp4"
+    },
+    {
+      "bytes": "00000018667479706d703432",
+      "type": "video/mp4"
+    },
+    {
+      "bytes": "000000206674797061766331",
+      "type": "video/mp4"
+    },
+    {
+      "bytes": "000000206674797064617368",
+      "type": "video/mp4"
+    },
+    {
+      "bytes": "00000020667479704d345620",
+      "type": "video/mp4"
+    },
+    {
+      "bytes": "000000146674797071742020",
+      "type": "video/quicktime"
+    },
+    {
+      "bytes": "1a45dfa39f428681014282847765626d",
+      "type": "video/webm"
+    },
+    {
+      "bytes": "664c614300",
+      "type": "audio/flac"
+    },
+    {
+      "bytes": "00000020667479704d344120",
+      "type": "audio/mp4"
+    },
+    {
+      "bytes": "00000020667479704d344220",
+      "type": "audio/mp4"
+    },
+    {
+      "bytes": "49443304",
+      "type": "audio/mpeg"
+    },
+    {
+      "bytes": "fffb50",
+      "type": "audio/mpeg"
+    },
+    {
+      "bytes": "fffa50",
+      "type": "audio/mpeg"
+    },
+    {
+      "bytes": "fff350",
+      "type": "audio/mpeg"
+    },
+    {
+      "bytes": "fff250",
+      "type": "audio/mpeg"
+    },
+    {
+      "bytes": "ffe350",
+      "type": "audio/mpeg"
+    },
+    {
+      "bytes": "ffe250",
+      "type": "audio/mpeg"
+    },
+    {
+      "bytes": "4f6767530000000000000000000000000000000000000000000000004f70757348656164",
+      "type": "audio/ogg"
+    },
+    {
+      "bytes": "4f67675300000000000000000000000000000000000000000000000001766f72626973",
+      "type": "audio/ogg"
+    },
+    {
+      "bytes": "524946460a00000057415645666d7420",
+      "type": "audio/wav"
+    },
+    {
+      "bytes": "255044462d312e37",
+      "type": "application/pdf"
+    },
+    {
+      "bytes": "504b0304",
+      "type": "application/zip"
+    },
+    {
+      "bytes": "5745425654540a",
+      "type": "text/vtt"
+    },
+    {
+      "bytes": "efbbbf5745425654540a",
+      "type": "text/vtt"
+    },
+    {
+      "bytes": "",
+      "type": "application/octet-stream"
+    },
+    {
+      "bytes": "68656c6c6f",
+      "type": "application/octet-stream"
+    },
+    {
+      "bytes": "7b7d",
+      "type": "application/octet-stream"
+    },
+    {
+      "bytes": "3c21646f63747970652068746d6c3e",
+      "type": "application/octet-stream"
+    },
+    {
+      "bytes": "3c73766720786d6c6e733d22687474703a2f2f7777772e77332e6f72672f323030302f737667223e",
+      "type": "application/octet-stream"
+    },
+    {
+      "bytes": "20474946383961",
+      "type": "application/octet-stream"
+    },
+    {
+      "bytes": "89504e47",
+      "type": "application/octet-stream"
+    },
+    {
+      "bytes": "ffd8",
+      "type": "application/octet-stream"
+    },
+    {
+      "bytes": "fff150",
+      "type": "application/octet-stream"
+    },
+    {
+      "bytes": "000000206674797068656963",
+      "type": "application/octet-stream"
+    },
+    {
+      "bytes": "1a45dfa34282886d6174726f736b61",
+      "type": "application/octet-stream"
+    },
+    {
+      "bytes": "4f67675300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004f70757348656164",
+      "type": "application/octet-stream"
     }
   ],
   "requests": [

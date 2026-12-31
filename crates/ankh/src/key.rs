@@ -1,6 +1,7 @@
 //! Keys as strings (05 §5), and the identities made of them (01 §1).
 
 use data_encoding::BASE64URL_NOPAD;
+use zeroize::Zeroizing;
 
 use crate::cid;
 use crate::json::{Object, Value};
@@ -55,6 +56,87 @@ impl Algorithm {
     }
 }
 
+/// The types of private key that software moves (05 §5.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PrivateAlgorithm {
+    /// Falcon-512's, as its specification encodes it.
+    Falcon,
+    /// ML-KEM-1024's seed, d ‖ z.
+    MlKem,
+}
+
+impl PrivateAlgorithm {
+    /// Its multicodec.
+    fn code(self) -> u64 {
+        match self {
+            // Not registered yet.
+            Self::Falcon => 0x132e,
+            Self::MlKem => 0x132d,
+        }
+    }
+
+    fn of(code: u64) -> Option<Self> {
+        [Self::Falcon, Self::MlKem].into_iter().find(|a| a.code() == code)
+    }
+
+    /// How many bytes a key has.
+    fn key_len(self) -> usize {
+        match self {
+            Self::Falcon => 1281,
+            Self::MlKem => 64,
+        }
+    }
+}
+
+/// What's given as a private key.
+pub(crate) enum PrivateKey {
+    Supported { algorithm: PrivateAlgorithm, bytes: Zeroizing<Vec<u8>> },
+    /// A well-formed key of a type that this version doesn't know, so it can't say whether it's private.
+    Unknown,
+}
+
+impl PrivateKey {
+    /// Parses a private key. `None` if it's malformed, or a public key or a file's.
+    pub(crate) fn parse(key: &str) -> Option<Self> {
+        let (base58, all) = decode(key)?;
+        let (code, bytes) = varint::decode(&all)?;
+        if let Some(algorithm) = PrivateAlgorithm::of(code) {
+            let right = !base58 && bytes.len() == algorithm.key_len();
+            return right.then(|| PrivateKey::Supported { algorithm, bytes: Zeroizing::new(bytes.to_vec()) });
+        }
+        matches!(Key::parse(key)?, Key::Unsupported { .. }).then_some(PrivateKey::Unknown)
+    }
+
+    /// Writes a private key of this type.
+    pub(crate) fn format(algorithm: PrivateAlgorithm, bytes: &[u8]) -> Zeroizing<String> {
+        debug_assert_eq!(bytes.len(), algorithm.key_len());
+        let all = Zeroizing::new([&varint::encode(algorithm.code()), bytes].concat());
+        let mut out = Zeroizing::new(String::with_capacity(1 + BASE64URL_NOPAD.encode_len(all.len())));
+        out.push('u');
+        BASE64URL_NOPAD.encode_append(&all, &mut out);
+        out
+    }
+}
+
+const MAX: usize = 4096;
+const MAX_BASE58: usize = 256;
+
+/// The bytes that a key is written as, and whether that's in base58.
+fn decode(key: &str) -> Option<(bool, Zeroizing<Vec<u8>>)> {
+    if let Some(rest) = key.strip_prefix('u') {
+        if rest.len() > (MAX + varint::MAX_BYTES) * 4 / 3 + 1 {
+            return None;
+        }
+        return Some((false, Zeroizing::new(BASE64URL_NOPAD.decode(rest.as_bytes()).ok()?)));
+    }
+    let rest = key.strip_prefix('z')?;
+    // Decoding base58 takes time by the square of its length.
+    if rest.len() > (MAX_BASE58 + varint::MAX_BYTES) * 14 / 10 {
+        return None;
+    }
+    Some((true, Zeroizing::new(bs58::decode(rest).into_vec().ok()?)))
+}
+
 /// A well-formed key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -64,24 +146,13 @@ pub enum Key {
 }
 
 impl Key {
-    /// Parses a key, of any type, if it's well-formed.
+    /// Parses a key, of any type, if it's well-formed. A private one never is (05 §5.1).
     pub fn parse(key: &str) -> Option<Self> {
-        const MAX: usize = 4096;
-        const MAX_BASE58: usize = 256;
-        let (base58, all) = if let Some(rest) = key.strip_prefix('u') {
-            if rest.len() > (MAX + varint::MAX_BYTES) * 4 / 3 + 1 {
-                return None;
-            }
-            (false, BASE64URL_NOPAD.decode(rest.as_bytes()).ok()?)
-        } else {
-            let rest = key.strip_prefix('z')?;
-            // Decoding base58 takes time by the square of its length.
-            if rest.len() > (MAX_BASE58 + varint::MAX_BYTES) * 14 / 10 {
-                return None;
-            }
-            (true, bs58::decode(rest).into_vec().ok()?)
-        };
+        let (base58, all) = decode(key)?;
         let (code, bytes) = varint::decode(&all)?;
+        if PrivateAlgorithm::of(code).is_some() {
+            return None;
+        }
         let bytes = bytes.to_vec();
         if let Some(algorithm) = Algorithm::ALL.into_iter().find(|a| a.code() == code) {
             let right = !base58 && bytes.len() == algorithm.key_len();

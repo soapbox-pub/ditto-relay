@@ -17,7 +17,7 @@ and full-text search runs on [Tantivy](https://github.com/quickwit-oss/tantivy).
 - strfry-compatible write policy plugins
 - Prometheus metrics
 - Built-in Tor onion service, off by default
-- [Ankh](docs/ankh.md) at the same URL, off by default and experimental
+- [Ankh](docs/ankh.md) at the same host, off by default and experimental
 
 ## Installing
 
@@ -284,7 +284,7 @@ including Arti's own.
 enabled = true
 ```
 
-With Ankh turned on, the relay is an Ankh relay too, at the same URL, with a database
+With Ankh turned on, the relay is an Ankh relay too, at the same host, with a database
 of its own in `data_dir/ankh`. It's experimental: the protocol is a draft, and records
 kept by one draft can't be moved to the next. [docs/ankh.md](docs/ankh.md) has what it
 does, its settings, and what it leaves out.

@@ -12,6 +12,7 @@ use std::time::Duration;
 use ankh::json::{Object, Value};
 use ankh::kind::{AUTH, SIGNING_KEY};
 use ankh::sign::{RECORD, RootKey, SigningKey};
+use ankh::uri::INFO_PATH;
 use ankh::{cid, key, time};
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
@@ -89,7 +90,13 @@ impl Person {
     }
 
     fn token(&mut self) -> String {
-        let token = self.sign(AUTH, object([("url", URL.into())]), Some(now(300_000)));
+        self.token_with([])
+    }
+
+    fn token_with<const N: usize>(&mut self, more: [(&str, Value); N]) -> String {
+        let mut body = object(more);
+        body.insert("url".into(), format!("{URL}/").into());
+        let token = self.sign(AUTH, body, Some(now(300_000)));
         format!("Ankh {}", BASE64_URL_SAFE_NO_PAD.encode(token.canonical()))
     }
 }
@@ -131,10 +138,14 @@ impl Relay {
     }
 
     async fn start_with(change: impl FnOnce(&mut config::Ankh)) -> Relay {
+        Relay::start_at("/", change).await
+    }
+
+    async fn start_at(path: &str, change: impl FnOnce(&mut config::Ankh)) -> Relay {
         let (dir, store) = crate::store::tests::open();
         let ankh = tempfile::tempdir().unwrap();
         let mut config = tests_config();
-        config.public_url = format!("{URL}/");
+        config.public_url = format!("{URL}{path}");
         let mut ankh_config = config::Ankh {
             dir: ankh.path().join("ankh"),
             files_dir: ankh.path().join("files"),
@@ -358,16 +369,71 @@ async fn speaks_both_on_one_port() {
     let nip11: serde_json::Value =
         serde_json::from_slice(&answer.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(nip11["ankh"], serde_json::json!({}));
-    let (_, info) = relay.send("GET", "/info", None, String::new()).await;
+    let (_, info) = relay.send("GET", INFO_PATH, None, String::new()).await;
     assert_eq!(
         info.get("nostr").map(Value::canonical).as_deref(),
         Some("{}")
     );
+    assert_eq!(info.get("path").and_then(Value::as_str), Some(""));
+    for gone in ["/info", "/live"] {
+        assert_eq!(relay.send("GET", gone, None, String::new()).await.0, 404);
+    }
 
     // It all stops when it's told to, streams too.
     tokio::time::timeout(6 * WAIT, relay.state.shut_down())
         .await
         .expect("it stops");
+}
+
+/// With a website at the same host, its endpoints are after a path, which a
+/// proxy may leave out of what it passes on.
+#[tokio::test(flavor = "multi_thread")]
+async fn is_beside_a_website() {
+    let relay = Relay::start_at("/ankh/", |_| ()).await;
+    let (status, headers, info) = relay.raw("GET", INFO_PATH, None, &[], Bytes::new()).await;
+    assert_eq!(status, 200);
+    let link = headers["link"].to_str().unwrap();
+    assert!(link.contains("</ankh/ankh.schema.json#"), "{link}");
+    let info = Value::parse_query(std::str::from_utf8(&info).unwrap()).unwrap();
+    assert_eq!(info.get("path").and_then(Value::as_str), Some("/ankh"));
+    // Nostr's URL would have a path too, which nobody would look at.
+    assert_eq!(info.get("nostr"), None);
+    assert_eq!(info.get("icon"), None);
+    let nip11 = [("accept", "application/nostr+json")];
+    let (_, _, nip11) = relay.raw("GET", "/", None, &nip11, Bytes::new()).await;
+    let nip11: serde_json::Value = serde_json::from_slice(&nip11).unwrap();
+    assert!(nip11.get("name").is_some() && nip11.get("ankh").is_none());
+    let (_, _, openapi) = relay
+        .raw("GET", "/ankh/openapi.json", None, &[], Bytes::new())
+        .await;
+    let openapi: serde_json::Value = serde_json::from_slice(&openapi).unwrap();
+    assert_eq!(openapi["servers"][0]["url"], format!("{URL}/ankh"));
+    assert_eq!(openapi["paths"][INFO_PATH]["servers"][0]["url"], URL);
+
+    let mut ann = Person::new(1);
+    let body = request(ann.key_record()).into();
+    let (status, headers, _) = relay.raw("POST", "/ankh/records", None, &[], body).await;
+    assert_eq!(status, 201);
+    let location = headers["location"].to_str().unwrap();
+    assert!(
+        location.starts_with(&format!("{URL}/ankh/query?")),
+        "{location}"
+    );
+    // What a token is for is the whole path, as the client asked for it.
+    let bound = |ann: &mut Person, target: &str| {
+        let request = object([("method", "GET".into()), ("target", target.into())]);
+        ann.token_with([("request", request.into())])
+    };
+    let whole = bound(&mut ann, "/ankh/scheduled");
+    for asked in ["/ankh/scheduled", "/scheduled"] {
+        let (status, _) = relay.send("GET", asked, Some(&whole), String::new()).await;
+        assert_eq!(status, 200, "{asked}");
+    }
+    let part = bound(&mut ann, "/scheduled");
+    let (status, _) = relay
+        .send("GET", "/ankh/scheduled", Some(&part), String::new())
+        .await;
+    assert_eq!(status, 401);
 }
 
 /// A query in the URL of 8,000 bytes, and a token of 8,000 more.

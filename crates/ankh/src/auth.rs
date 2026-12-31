@@ -14,7 +14,7 @@ pub const MAX_AHEAD: i64 = 10 * 60 * 1000;
 #[derive(Clone, Copy, Debug)]
 pub struct Request<'a> {
     pub method: &'a str,
-    /// What follows the service's URL in the request's, as it was sent.
+    /// The path and query of the request's URL, as it was sent (09 §4).
     pub target: &'a str,
     /// The kind of what it does, if the service names what it does (09 §8).
     pub operation: Option<&'a str>,
@@ -58,7 +58,7 @@ impl Token {
         self.0.body().get(name).and_then(Value::as_str).unwrap_or_default()
     }
 
-    /// Checks all of it but `cid` of `request` (09 §3): see [`Token::is_of_body`]. `url` is the service's own,
+    /// Checks all of it but `cid` of `request` (09 §3): see [`Token::is_of_body`]. `url` is the service's own, an origin and `/`,
     /// and `key` what it has of the key that the record names, if anything.
     pub fn check(&self, url: &str, request: Request, key: Option<&KeyState>, now: i64) -> Result<(), Error> {
         let record = &self.0;

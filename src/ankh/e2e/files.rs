@@ -140,8 +140,20 @@ async fn keeps_a_file_and_gives_it() {
         (200, &hyper::header::HeaderValue::from_static("25"), 0)
     );
     assert_eq!(get("GET", &at, &[("if-none-match", &etag)]).await.0, 304);
-    let (_, headers, _) = get("GET", &format!("{at}.webp"), &[]).await;
-    assert_eq!(headers["content-type"], "image/webp");
+    // It's named by its CID alone, and its bytes say what it is, whatever it
+    // was sent as.
+    for more in [".webp", ".json", "?a=b"] {
+        let (status, _, _) = get("GET", &format!("{at}{more}"), &[]).await;
+        assert_eq!(status, 400, "{more}");
+    }
+    let song = "ID3 and so on";
+    let sent_as = [("content-type", "text/html")];
+    let (status, _, _) = relay
+        .raw("PUT", &path(song), Some(&token), &sent_as, song.into())
+        .await;
+    assert_eq!(status, 201);
+    let (_, headers, _) = get("GET", &path(song), &[]).await;
+    assert_eq!(headers["content-type"], "audio/mpeg");
 
     relay.put("0123456789", &token).await;
     let digits = path("0123456789");
@@ -195,7 +207,7 @@ async fn refuses_what_it_does_not_take() {
     .await;
     let [mut ann, mut ben] = relay.two().await;
     let token = ann.token();
-    let (_, info) = relay.send("GET", "/info", None, String::new()).await;
+    let (_, info) = relay.send("GET", INFO_PATH, None, String::new()).await;
     assert_eq!(
         info.get("files").unwrap().canonical(),
         r#"{"maxBytes":2000,"restricted":true,"types":["image/*","application/octet-stream"]}"#
@@ -250,20 +262,14 @@ async fn refuses_what_it_does_not_take() {
 async fn holds_tokens_to_what_they_are_for() {
     let relay = Relay::start().await;
     let [mut ann, _] = relay.two().await;
-    let mut token = |body: Object| {
-        let mut all = object([("url", URL.into())]);
-        all.extend(body);
-        let token = ann.sign(AUTH, all, Some(now(300_000)));
-        format!("Ankh {}", BASE64_URL_SAFE_NO_PAD.encode(token.canonical()))
-    };
     let kinds = Value::Array(vec![operation("file-upload").into()]);
-    let uploads = token(object([("kinds", kinds)]));
+    let uploads = ann.token_with([("kinds", kinds)]);
     let mut bound = |method: &str, target: &str, body: Option<&str>| {
         let mut request = object([("method", method.into()), ("target", target.into())]);
         if let Some(body) = body {
             request.insert("cid".into(), cid::of_bytes(body.as_bytes()).into());
         }
-        token(object([("request", request.into())]))
+        ann.token_with([("request", request.into())])
     };
     let two = bound("PUT", &path("two"), Some("two"));
     let three = bound("PUT", &path("three"), Some("two"));
@@ -516,9 +522,9 @@ async fn without_files_there_are_definitions_alone() {
     assert_eq!((status, code(&answer)), (422, Some("unsupported")));
     assert_eq!(relay.status("GET", "/files", Some(&token)).await, 422);
     assert_eq!(relay.status("DELETE", &path("x"), Some(&token)).await, 422);
-    let definition = format!("/files/{SIGNING_KEY}.json");
+    let definition = format!("/files/{SIGNING_KEY}");
     assert_eq!(relay.status("GET", &definition, None).await, 200);
-    let (_, info) = relay.send("GET", "/info", None, String::new()).await;
+    let (_, info) = relay.send("GET", INFO_PATH, None, String::new()).await;
     assert!(info.get("files").is_none());
     let (_, _, openapi) = relay
         .raw("GET", "/openapi.json", None, &[], Bytes::new())

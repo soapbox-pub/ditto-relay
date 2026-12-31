@@ -1,20 +1,21 @@
 # Ankh
 
 Ditto Relay can be a relay for [Ankh](https://ankh.social) as well as Nostr, at the
-same URL. It's off by default, and experimental: Ankh is a draft.
+same host. It's off by default, and experimental: Ankh is a draft.
 
 ```toml
 [ankh]
 enabled = true
 ```
 
-`https://relay.example.com` is then the Ankh relay, and `wss://relay.example.com` the
-Nostr relay it was. `GET /info` says what the Ankh relay is and takes, with `nostr` in
-it, and the NIP-11 document has `ankh`, so clients of either can find the other. The
+`https://relay.example.com/` is then the Ankh relay, and `wss://relay.example.com/` the
+Nostr relay it was. `GET /.well-known/ankh/relay.json` says what the Ankh relay is and
+takes, with `nostr` in it, and the NIP-11 document has `ankh`, so clients of either can
+find the other. The
 two are otherwise apart: no event becomes a record, or the other way round, and
 Nostr's web of trust, search and write policy plugin have no say in Ankh.
 
-The relay follows the specification at commit `2cadae0`.
+The relay follows the specification at commit `2754741`.
 
 ## What it does
 
@@ -29,7 +30,6 @@ The relay follows the specification at commit `2cadae0`.
 ## What it leaves out
 
 - **Resuming uploads.** One that breaks off starts over.
-- **Live channels.** `/live` answers `unsupported`.
 - **The onion.** With [Tor](../README.md#tor) on, only Nostr is served there.
 - Rules that keep records for a time (`keep`), and challenges by a web page (`url`).
 
@@ -66,7 +66,8 @@ Downloads of records count toward the same allowance as Nostr's `REQ`s
 ## Files
 
 The relay keeps the files that people's records name, up to 100 MiB each, and gives them
-to anyone who has their CID. Who may upload is who the rules name in `authors`, or
+to anyone who has their CID, at `/files/<cid>`. What type each is served as goes by its
+first bytes, and not by what its uploader said. Who may upload is who the rules name in `authors`, or
 **anyone, if they name nobody**, so on a relay that others can reach, consider this:
 
 ```toml
@@ -95,10 +96,10 @@ be there too. `enabled = false` turns files off.
 
 ## Behind a reverse proxy
 
-The base URL is `public_url`, which the tokens that people sign in with name: it must
-be the URL that clients use. The proxy has to:
+The relay's URL is the origin of `public_url`, which the tokens that people sign in with
+name: it must be the one that clients use. The proxy has to:
 
-- pass every path on, not only `/`;
+- pass every path on, not only `/`, or see [below](#beside-a-website);
 - not buffer answers of type `text/event-stream`, which the relay asks of nginx with
   `X-Accel-Buffering`;
 - take request lines and headers of 16 KB: in nginx, `large_client_header_buffers 4 32k`;
@@ -107,6 +108,18 @@ be the URL that clients use. The proxy has to:
 - offer clients HTTP/2, as they send many requests at once.
 
 With `[tls]` on, the relay does all that itself.
+
+### Beside a website
+
+If `public_url` has a path, such as `https://example.com/ankh`, the Ankh relay is
+`https://example.com/` still, and its information document says that its endpoints are
+under `/ankh`. The rest of the host can then be a website's. The proxy has to pass on to
+the relay everything under `/ankh`, with or without that part, and
+`/.well-known/ankh/relay.json`, as it is, but nothing else in that folder. Choose the
+path once: the URLs of files in people's records have it.
+
+Such a relay doesn't say that it's on Nostr too, nor its NIP-11 document that it's on
+Ankh. Clients take the two to be at the same host with no path, where the website is.
 
 ## Its database
 

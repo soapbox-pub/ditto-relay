@@ -80,8 +80,10 @@
           }
         },
         "client": {
-          "$ref": "#/$defs/address",
-          "description": "The app that made it, by the address of a record about it. It’s the app’s own claim.",
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048,
+          "description": "The app that made it, by a URI: that of a record about it, or its website. It’s the app’s own claim.",
           "externalDocs": {
             "description": "02 §2.9",
             "url": "../../spec/02-records.md#29-client"
@@ -265,8 +267,10 @@
           }
         },
         "client": {
-          "$ref": "#/$defs/address",
-          "description": "The app that made it, by the address of a record about it. It’s the app’s own claim.",
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048,
+          "description": "The app that made it, by a URI: that of a record about it, or its website. It’s the app’s own claim.",
           "externalDocs": {
             "description": "02 §2.9",
             "url": "../../spec/02-records.md#29-client"
@@ -461,7 +465,7 @@
           "boolean",
           "array"
         ],
-        "description": "A field of the relay’s own, which its `/info` describes.",
+        "description": "A field of the relay’s own, which its information document describes.",
         "externalDocs": {
           "description": "10 §1",
           "url": "../../spec/10-policy.md#1-relay-information"
@@ -542,8 +546,10 @@
           }
         },
         "client": {
-          "$ref": "#/$defs/address",
-          "description": "The app that made it, by the address of a record about it. It’s the app’s own claim.",
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048,
+          "description": "The app that made it, by a URI: that of a record about it, or its website. It’s the app’s own claim.",
           "externalDocs": {
             "description": "02 §2.9",
             "url": "../../spec/02-records.md#29-client"
@@ -1190,8 +1196,8 @@
                     "description": "Finds them by the words in it, with `$text`."
                   },
                   {
-                    "const": "prefix",
-                    "description": "Finds them by how its words start, with `$prefix`."
+                    "const": "autocomplete",
+                    "description": "Finds them by how its words start, with `$autocomplete`."
                   },
                   {
                     "const": "sort",
@@ -1665,7 +1671,7 @@
             "url": "../../spec/08-queries.md#2-filters"
           }
         },
-        "$prefix": {
+        "$autocomplete": {
           "type": "string",
           "description": "Has a word that starts with this.",
           "externalDocs": {
@@ -2588,6 +2594,15 @@
       "title": "Relay information",
       "type": "object",
       "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^(/[A-Za-z0-9._~-]+)*$",
+          "description": "Where its endpoints are, after its URL: empty, or like `/ankh`.",
+          "externalDocs": {
+            "description": "07 §1.2",
+            "url": "../../spec/07-relays.md#12-endpoints"
+          }
+        },
         "name": {
           "type": "string",
           "description": "Its name, for people.",
@@ -3068,14 +3083,6 @@
             "url": "../../spec/14-files.md#7-what-it-says-of-itself"
           }
         },
-        "live": {
-          "$ref": "#/$defs/live-info",
-          "description": "Its live channels, and how much they take. Absent: it has none.",
-          "externalDocs": {
-            "description": "15 §2",
-            "url": "../../spec/15-live.md#2-channels"
-          }
-        },
         "nostr": {
           "type": "object",
           "properties": {},
@@ -3086,6 +3093,9 @@
           }
         }
       },
+      "required": [
+        "path"
+      ],
       "additionalProperties": {
         "type": "object",
         "description": "Something else the relay does, by its name, with settings of its own.",
@@ -3603,7 +3613,7 @@
         },
         "type": {
           "type": "string",
-          "description": "The media type it’s read as without an extension.",
+          "description": "The media type it’s read as, by its first bytes.",
           "externalDocs": {
             "description": "14 §3",
             "url": "../../spec/14-files.md#3-uploading"
@@ -3827,84 +3837,6 @@
       "externalDocs": {
         "description": "14 §5",
         "url": "../../spec/14-files.md#5-listing"
-      }
-    },
-    "live-info": {
-      "title": "Live channels of a relay",
-      "type": "object",
-      "properties": {
-        "maxPeople": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "The most in a channel.",
-          "externalDocs": {
-            "description": "15 §2",
-            "url": "../../spec/15-live.md#2-channels"
-          }
-        },
-        "maxBitsPerSecond": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "The most that each may send.",
-          "externalDocs": {
-            "description": "15 §2",
-            "url": "../../spec/15-live.md#2-channels"
-          }
-        },
-        "maxMinutes": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "How long a channel may last.",
-          "externalDocs": {
-            "description": "15 §2",
-            "url": "../../spec/15-live.md#2-channels"
-          }
-        },
-        "webtransport": {
-          "type": "object",
-          "properties": {
-            "url": {
-              "type": "string",
-              "description": "Where to connect.",
-              "externalDocs": {
-                "description": "15 §6.2",
-                "url": "../../spec/15-live.md#62-transports"
-              }
-            },
-            "certificates": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/base64url"
-              },
-              "description": "SHA-256 hashes of the relay’s certificates, if no authority signed them.",
-              "externalDocs": {
-                "description": "15 §2",
-                "url": "../../spec/15-live.md#2-channels"
-              }
-            }
-          },
-          "required": [
-            "url"
-          ],
-          "description": "How to connect with WebTransport. Absent: the relay hasn’t got it.",
-          "externalDocs": {
-            "description": "15 §6.2",
-            "url": "../../spec/15-live.md#62-transports"
-          }
-        }
-      },
-      "required": [
-        "maxPeople",
-        "maxBitsPerSecond",
-        "maxMinutes"
-      ],
-      "description": "How much a relay’s live channels take, and how else to connect.",
-      "externalDocs": {
-        "description": "15 §2",
-        "url": "../../spec/15-live.md#2-channels"
       }
     },
     "signer-request": {
@@ -4285,8 +4217,10 @@
                       }
                     },
                     "client": {
-                      "$ref": "#/$defs/address",
-                      "description": "The app that made it, by the address of a record about it. It’s the app’s own claim.",
+                      "type": "string",
+                      "format": "uri",
+                      "maxLength": 2048,
+                      "description": "The app that made it, by a URI: that of a record about it, or its website. It’s the app’s own claim.",
                       "externalDocs": {
                         "description": "02 §2.9",
                         "url": "../../spec/02-records.md#29-client"
@@ -5364,203 +5298,6 @@
         "url": "../../spec/12-signers.md#39-nostr-sign"
       }
     },
-    "site-manifest": {
-      "title": "Site manifest",
-      "type": "object",
-      "properties": {
-        "files": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "object",
-            "properties": {
-              "cid": {
-                "$ref": "#/$defs/cid",
-                "description": "The CID of its bytes.",
-                "externalDocs": {
-                  "description": "site#the-manifest",
-                  "url": "../../kinds/site.md#the-manifest"
-                }
-              },
-              "size": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991,
-                "description": "How many bytes it has, exactly.",
-                "externalDocs": {
-                  "description": "site#the-manifest",
-                  "url": "../../kinds/site.md#the-manifest"
-                }
-              },
-              "type": {
-                "type": "string",
-                "maxLength": 255,
-                "description": "Its media type.",
-                "externalDocs": {
-                  "description": "site#the-manifest",
-                  "url": "../../kinds/site.md#the-manifest"
-                }
-              }
-            },
-            "required": [
-              "cid",
-              "size",
-              "type"
-            ],
-            "description": "A file, by its path on the site.",
-            "externalDocs": {
-              "description": "site#the-manifest",
-              "url": "../../kinds/site.md#the-manifest"
-            }
-          },
-          "minProperties": 1,
-          "description": "The site’s files, by path.",
-          "externalDocs": {
-            "description": "site#the-manifest",
-            "url": "../../kinds/site.md#the-manifest"
-          }
-        }
-      },
-      "required": [
-        "files"
-      ],
-      "description": "Every file of a website, which a `site` record names by its hash.",
-      "externalDocs": {
-        "description": "site#the-manifest",
-        "url": "../../kinds/site.md#the-manifest"
-      }
-    },
-    "repository-manifest": {
-      "title": "Repository manifest",
-      "type": "object",
-      "properties": {
-        "head": {
-          "type": "string",
-          "pattern": "^refs/heads/",
-          "description": "The main branch, which a clone checks out.",
-          "externalDocs": {
-            "description": "repository-state#the-manifest",
-            "url": "../../kinds/repository-state.md#the-manifest"
-          }
-        },
-        "refs": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string",
-            "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
-          },
-          "propertyNames": {
-            "pattern": "^refs/"
-          },
-          "description": "The object that each branch and tag names.",
-          "externalDocs": {
-            "description": "repository-state#the-manifest",
-            "url": "../../kinds/repository-state.md#the-manifest"
-          }
-        },
-        "packs": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "cid": {
-                "$ref": "#/$defs/cid",
-                "description": "The CID of its bytes, as a server has them.",
-                "externalDocs": {
-                  "description": "repository-state#packs",
-                  "url": "../../kinds/repository-state.md#packs"
-                }
-              },
-              "size": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 9007199254740991,
-                "description": "How many bytes it has, exactly.",
-                "externalDocs": {
-                  "description": "repository-state#packs",
-                  "url": "../../kinds/repository-state.md#packs"
-                }
-              },
-              "tips": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
-                },
-                "minItems": 1,
-                "description": "Objects from which all in the pack can be reached: whoever has them, and all they lead to, needs none of it.",
-                "externalDocs": {
-                  "description": "repository-state#packs",
-                  "url": "../../kinds/repository-state.md#packs"
-                }
-              }
-            },
-            "required": [
-              "cid",
-              "size",
-              "tips"
-            ],
-            "description": "A packfile, which may need those before it.",
-            "externalDocs": {
-              "description": "repository-state#packs",
-              "url": "../../kinds/repository-state.md#packs"
-            }
-          },
-          "description": "Files with every object that `refs` lead to, in the order to unpack them.",
-          "externalDocs": {
-            "description": "repository-state#the-manifest",
-            "url": "../../kinds/repository-state.md#the-manifest"
-          }
-        }
-      },
-      "required": [
-        "refs",
-        "packs"
-      ],
-      "description": "A Git repository’s branches, tags and packs, which a `repository-state` record names by its hash.",
-      "externalDocs": {
-        "description": "repository-state#the-manifest",
-        "url": "../../kinds/repository-state.md#the-manifest"
-      }
-    },
-    "names-file": {
-      "title": "Names file",
-      "type": "object",
-      "properties": {
-        "names": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/identity"
-          },
-          "description": "Whose each name on the domain is, by what’s before its `@`.",
-          "externalDocs": {
-            "description": "linked-account#names",
-            "url": "../../kinds/linked-account.md#names"
-          }
-        },
-        "relays": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/relay-url"
-            }
-          },
-          "description": "Relays to look for their records on, by identity.",
-          "externalDocs": {
-            "description": "linked-account#names",
-            "url": "../../kinds/linked-account.md#names"
-          }
-        }
-      },
-      "required": [
-        "names"
-      ],
-      "description": "Whose the names on a domain are, at `/.well-known/ankh.json`.",
-      "externalDocs": {
-        "description": "linked-account#names",
-        "url": "../../kinds/linked-account.md#names"
-      }
-    },
     "identity": {
       "title": "identity",
       "type": "string",
@@ -5643,10 +5380,10 @@
       }
     },
     "relay-url": {
-      "title": "base URL",
+      "title": "relay URL",
       "type": "string",
-      "pattern": "^https?://",
-      "description": "A base URL: `https`, in one form, with no user info, query, fragment or `/` at the end.",
+      "pattern": "^https?://[^/?#@]+/$",
+      "description": "A relay’s URL: an origin and `/`, with nothing after it. It’s `https`, but for `http` on loopback and at `.onion` addresses.",
       "externalDocs": {
         "description": "07 §1.1",
         "url": "../../spec/07-relays.md#11-relay-urls"

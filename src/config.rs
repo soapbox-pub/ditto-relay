@@ -141,7 +141,7 @@ pub struct Config {
     pub tls: Option<Tls>,
     /// Serving the relay as a Tor onion service too. None turns it off.
     pub tor: Option<Tor>,
-    /// Being an Ankh relay too, at the same URL. None turns it off.
+    /// Being an Ankh relay too, at the same host. None turns it off.
     pub ankh: Option<Ankh>,
 }
 
@@ -286,7 +286,7 @@ pub struct Tor {
     pub service_table: toml::Table,
 }
 
-/// Being an Ankh relay too, at `public_url`: see [`crate::ankh`].
+/// Being an Ankh relay too, at `public_url`'s host: see [`crate::ankh`].
 #[derive(Debug, Clone)]
 pub struct Ankh {
     /// Where its records are kept, apart from Nostr's events.
@@ -672,6 +672,9 @@ impl Config {
                 ankh::files::is_type_listed(media_type),
                 "ankh.files.types: {media_type:?} is not a media type, such as \"image/png\" or \"image/*\""
             );
+        }
+        if ankh_enabled {
+            crate::ankh::Place::parse(&public_url).context("[ankh]")?;
         }
         let ankh = Ankh {
             dir: ankh_dir,
@@ -1165,6 +1168,15 @@ mod tests {
             assert!(config(&text).is_err(), "{bad}");
         }
 
+        for (url, right) in [
+            ("https://example.com/ankh", true),
+            ("https://example.com/a%20b", false),
+            ("https://example.com/?a", false),
+        ] {
+            let text = format!("url = \"ws://x\"\npublic_url = \"{url}\"\n[ankh]\nenabled = true");
+            assert_eq!(config(&text).is_ok(), right, "{url}");
+            assert!(config(&text.replace("true", "false")).is_ok(), "{url}");
+        }
         let c = config("url = \"ws://x\"\n[ankh]\nenabled = true").unwrap();
         let ankh = c.ankh.unwrap();
         assert_eq!(

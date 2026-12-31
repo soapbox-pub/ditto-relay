@@ -30,8 +30,9 @@ The vectors are of the commit in [`vectors/COMMIT`](vectors/COMMIT).
 | `cid` | Hashes and CIDs |
 | `key` | Keys and identities as strings |
 | `sign` | Making keys, signing and verifying |
+| `ankh_key` | A signing key as text, to give to an app |
 | `derive` | What an identity's seed gives |
-| `uri` | URIs of records and addresses, and links |
+| `uri` | URIs of records and addresses, links, and relays' URLs |
 | `query_url` | Queries as URLs |
 | `sync` | Fingerprints |
 | `time` | Timestamps |
@@ -41,7 +42,7 @@ The vectors are of the commit in [`vectors/COMMIT`](vectors/COMMIT).
 | `filter`, `query`, `text` | Filters, queries and searches: reading, checking and matching them |
 | `auth` | Who a request is from |
 | `push` | Registering for push notifications, and sending them |
-| `files` | Naming files, telling their types, and requests to keep them |
+| `files` | Telling the types of files, and requests to keep them |
 
 ## Falcon
 
@@ -51,7 +52,7 @@ does all this needs, so [`vendor/`](vendor/README.md) has Thomas Pornin's, uncha
 Signing keys are random, one for each device, and never made from an identity's seed:
 implementations make different keys from the same one. A private key is the same
 everywhere, so keys can be moved from and to other software as `SigningKey::to_bytes`
-gives them.
+gives them, or as the text of an `AnkhKey`.
 
 None of the cryptography this relies on has been audited here.
 

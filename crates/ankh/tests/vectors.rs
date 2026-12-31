@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ankh::cid::{self, Cid};
+use ankh::ankh_key::AnkhKey;
 use ankh::json::Value;
 use ankh::key::{self, Algorithm, Identity, Key};
 use ankh::auth::{self, Request, Token};
@@ -171,8 +172,13 @@ fn query_urls() {
 #[test]
 fn relays_on_nostr() {
     for c in cases(&read("encoding.json")["nostrRelays"], "fromInfo") {
-        let url = c["info"]["nostr"].is_object().then(|| uri::nostr_url(text(c, "base"))).flatten();
+        assert!(uri::is_base_path(text(&c["info"], "path")), "{c}");
+        let url = c["info"]["nostr"].is_object().then(|| uri::nostr_url(text(c, "relay"))).flatten();
         assert_eq!(url, option(c, "url"), "{c}");
+    }
+    for c in cases(&read("encoding.json")["nostrRelays"], "fromNip11") {
+        let relay = c["nip11"]["ankh"].is_object().then(|| uri::ankh_url(text(c, "url"))).flatten();
+        assert_eq!(relay, option(c, "relay"), "{c}");
     }
 }
 
@@ -228,7 +234,7 @@ fn patterns() {
 }
 
 /// The current version of each key record that's valid, by author and slot.
-fn keys() -> BTreeMap<(String, String), KeyState> {
+fn key_records() -> BTreeMap<(String, String), Record> {
     let kinds = kinds();
     let signing = &kinds[kind::SIGNING_KEY];
     let mut current: BTreeMap<(String, String), Record> = BTreeMap::new();
@@ -241,7 +247,32 @@ fn keys() -> BTreeMap<(String, String), KeyState> {
             current.insert(at, record);
         }
     }
-    current.into_iter().map(|(at, record)| (at, KeyState::of(&record).unwrap())).collect()
+    current
+}
+
+fn keys() -> BTreeMap<(String, String), KeyState> {
+    key_records().into_iter().map(|(at, record)| (at, KeyState::of(&record).unwrap())).collect()
+}
+
+/// Signing keys as text (01 §11).
+#[test]
+fn ankh_keys() {
+    let records = key_records();
+    let v = read("keys.json");
+    for c in cases(&v, "ankhKeys") {
+        let opened = AnkhKey::parse(text(c, "text")).and_then(|key| {
+            let record = records.values().find(|r| r.slot() == Some(&key.name)).unwrap();
+            key.check(record).map(|state| (key, record, state))
+        });
+        assert_eq!(opened.is_ok(), flag(c, "valid"), "{}", c["name"]);
+        let Ok((key, record, state)) = opened else { continue };
+        assert_eq!((&key.name[..], record.author(), record.id()), (text(c, "key"), text(c, "identity"), text(c, "keyRecord")));
+        assert_eq!((key.signing.public_key(), &state.public_key[..]), (text(c, "signing").to_owned(), text(c, "signing")));
+        let encryption: Vec<_> = key.encryption.iter().map(|k| serde_json::json!({ "name": AnkhKey::encryption_name(record.author(), k), "publicKey": k.public_key() })).collect();
+        assert_eq!(Json::from(encryption), c["encryption"], "{}", c["name"]);
+        assert_eq!(serde_json::json!(key.relays), c["relays"], "{}", c["name"]);
+        assert_eq!(AnkhKey::parse(&key.format()).unwrap().format(), key.format());
+    }
 }
 
 #[test]

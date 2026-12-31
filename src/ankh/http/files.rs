@@ -162,9 +162,9 @@ impl Ankh {
 
     /// `GET /files/<cid>` (14 §2): the definition that a kind is the CID of
     /// (07 §4.1), or a file.
-    pub(super) async fn read_file(&self, head: &Head, name: &str) -> Answered<Response<Body>> {
+    pub(super) async fn read_file(&self, head: &Head, cid: &str) -> Answered<Response<Body>> {
         head.no_search()?;
-        let (cid, listed) = rules::read_name(name)?;
+        rules::check_cid(cid)?;
         let etag = format!("\"{cid}\"");
         if let Some(kind) = self.store.kind(cid) {
             return self.definition(head, &etag, kind.canonical().as_bytes());
@@ -178,7 +178,7 @@ impl Ankh {
         }
         let found = self.store.read(|view| view.file_to_read(cid))?;
         let found = found.ok_or_else(missing)?;
-        let mut headers = file_headers(&etag, listed.unwrap_or(&found.media_type))?;
+        let mut headers = file_headers(&etag, &found.media_type)?;
         if matches_etag(head, &etag) {
             return Ok(builder(StatusCode::NOT_MODIFIED, headers)
                 .body(Body::empty())
@@ -304,10 +304,7 @@ impl Ankh {
         METRICS.ankh_files.since(start);
         let answer = |status| no_store(Answer::new(status, told, "file"));
         Ok(if added {
-            answer(StatusCode::CREATED).with(
-                header::LOCATION,
-                rules::url_at(&self.settings.url, cid, None),
-            )
+            answer(StatusCode::CREATED).with(header::LOCATION, rules::url_at(&self.base, cid))
         } else {
             answer(StatusCode::OK)
         })
@@ -382,7 +379,7 @@ impl Ankh {
     }
 }
 
-/// What `/info` says of files (14 §7).
+/// What the information document says of files (14 §7).
 pub(super) fn info(settings: &crate::ankh::files::Settings) -> Value {
     let mut out = object([("maxBytes", Value::Integer(settings.max_bytes as i64))]);
     if let Some(types) = &settings.types {
