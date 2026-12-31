@@ -233,13 +233,17 @@ impl Made {
         for _ in 0..r.below(4) {
             self.condition(r, &mut out, records);
         }
-        if r.one_in(5) {
+        if r.one_in(3) {
             let either: Vec<Value> = (0..2)
                 .map(|_| {
                     let mut o = answer::object([]);
                     while o.is_empty() {
                         self.condition(r, &mut o, records);
                         o.remove("$text");
+                    }
+                    // As notifications have them.
+                    if r.one_in(3) {
+                        o.insert("kind".into(), r.of(&self.kinds).clone().into());
                     }
                     o.into()
                 })

@@ -199,6 +199,17 @@ fn conditions(filter: &Filter, found: &[HashSet<Scalar>], out: &mut Vec<Cond>) -
     all
 }
 
+/// Every `$or` that all matches meet.
+fn ors<'f>(filter: &'f Filter, out: &mut Vec<&'f [Filter]>) {
+    for clause in &filter.0 {
+        match clause {
+            Clause::Or(filters) => out.push(filters),
+            Clause::And(filters) => filters.iter().for_each(|f| ors(f, out)),
+            _ => {}
+        }
+    }
+}
+
 impl Cond {
     /// Whether a record meets it, by its header alone, if that tells.
     fn decide(&self, h: &Header) -> Option<bool> {
@@ -298,8 +309,37 @@ enum Plan {
     These(Vec<u64>),
     /// What's in some stretches of an index, in the query's order.
     InOrder(Db, Vec<Span>),
-    /// All that's in some stretches, to be sorted.
-    All(Db, Vec<Span>),
+    /// All that's in some stretches, to be sorted, whose entries end with
+    /// their places in this order.
+    All(Db, Vec<Span>, Order),
+}
+
+/// What tells that a record isn't a match without reading it.
+#[derive(Default)]
+struct Checks {
+    /// By its header.
+    conds: Vec<Cond>,
+    /// By the indexes: a match has one of each of these.
+    terms: Vec<Vec<Hash>>,
+}
+
+/// How many terms looking for one of them is still quicker than reading the
+/// record.
+const LOOKED_FOR: usize = 4;
+
+/// The places that a page is read from, in order.
+enum Places<'t> {
+    Merged(Merge<'t>),
+    Sorted(std::vec::IntoIter<&'t [u8]>),
+}
+
+impl<'t> Places<'t> {
+    fn next(&mut self) -> lmdb::Result<Option<&'t [u8]>> {
+        match self {
+            Places::Merged(merge) => merge.next(),
+            Places::Sorted(places) => Ok(places.next()),
+        }
+    }
 }
 
 /// Reads several stretches of an index as one, in order. Of each entry, it
@@ -495,21 +535,25 @@ impl<'t> View<'t, '_> {
             return Some(ids.into_iter().filter_map(|id| self.kind(id)).collect());
         }
         // Named further in, it finds none that has to be named.
-        let ids = conds.iter().find_map(|c| match &c.asks {
-            Asks::Any(values) if c.field == Field::Header("kind") => Some(
-                values
-                    .iter()
-                    .filter_map(Scalar::as_str)
-                    .collect::<HashSet<_>>(),
-            ),
+        self.named_in(conds).map(|ids| self.listed(ids))
+    }
+
+    /// The kinds that some conditions name.
+    fn named_in<'c>(&self, conds: &'c [Cond]) -> Option<HashSet<&'c str>> {
+        conds.iter().find_map(|c| match &c.asks {
+            Asks::Any(values) if c.field == Field::Header("kind") => {
+                Some(values.iter().filter_map(Scalar::as_str).collect())
+            }
             _ => None,
-        })?;
-        Some(
-            ids.into_iter()
-                .filter_map(|id| self.kind(id))
-                .filter(|k| !keys::is_hidden(k))
-                .collect(),
-        )
+        })
+    }
+
+    /// Those of some kinds that the relay knows, and that needn't be named.
+    fn listed(&self, ids: HashSet<&str>) -> Vec<Arc<Kind>> {
+        ids.into_iter()
+            .filter_map(|id| self.kind(id))
+            .filter(|k| !keys::is_hidden(k))
+            .collect()
     }
 
     /// The records that a filter names one by one: by id, URI or address.
@@ -601,10 +645,76 @@ impl<'t> View<'t, '_> {
         Ok(Some(out))
     }
 
-    /// The terms that a query could be read by.
+    /// The terms that a query could be read by: each has some that every
+    /// match has one of.
     fn candidates(
         &self,
         q: &Prepared,
+        conds: &[Cond],
+        kinds: Option<&[Arc<Kind>]>,
+    ) -> Result<Vec<Candidate>> {
+        let mut out = self.candidates_by(q.filter.text(), conds, kinds)?;
+        let mut all = Vec::new();
+        ors(&q.filter, &mut all);
+        for either in all {
+            // Before what's always there, which is last.
+            let at = out.len() - 1;
+            if let Some(candidate) = self.either(q, either, kinds)? {
+                out.insert(at, candidate);
+            }
+        }
+        Ok(out)
+    }
+
+    /// The terms that an `$or` could be read by: those of each of its
+    /// filters. `kinds` are those that the whole filter names.
+    fn either(
+        &self,
+        q: &Prepared,
+        filters: &[Filter],
+        kinds: Option<&[Arc<Kind>]>,
+    ) -> Result<Option<Candidate>> {
+        let mut terms = Vec::new();
+        for filter in filters {
+            let mut conds = Vec::new();
+            conditions(filter, &q.found, &mut conds);
+            let own = self.named_in(&conds);
+            let kinds: Option<Vec<Arc<Kind>>> = match (kinds, own) {
+                (Some(kinds), Some(own)) => Some(
+                    kinds
+                        .iter()
+                        .filter(|k| own.contains(k.id()))
+                        .cloned()
+                        .collect(),
+                ),
+                (Some(kinds), None) => Some(kinds.to_vec()),
+                (None, Some(own)) => Some(self.listed(own)),
+                (None, None) => None,
+            };
+            let mut best: Option<(usize, Vec<Hash>)> = None;
+            for candidate in self.candidates_by(None, &conds, kinds.as_deref())? {
+                let spans = View::spans(q, &[], &candidate, Order::Published);
+                let n = self.estimate(self.t().terms, &spans)?;
+                if best.as_ref().is_none_or(|(least, _)| n < *least) {
+                    best = Some((n, candidate.terms));
+                }
+            }
+            terms.extend(best.into_iter().flat_map(|(_, terms)| terms));
+            if terms.len() > MAX_RUNS {
+                return Ok(None);
+            }
+        }
+        Ok(Some(Candidate {
+            terms,
+            words: false,
+            covers: Vec::new(),
+            several: true,
+        }))
+    }
+
+    fn candidates_by(
+        &self,
+        text: Option<&ankh::text::Search>,
         conds: &[Cond],
         kinds: Option<&[Arc<Kind>]>,
     ) -> Result<Vec<Candidate>> {
@@ -722,9 +832,7 @@ impl<'t> View<'t, '_> {
                 _ => {}
             }
         }
-        for t in q
-            .filter
-            .text()
+        for t in text
             .into_iter()
             .flat_map(|s| &s.terms)
             .filter(|t| !t.exclude)
@@ -808,11 +916,16 @@ impl<'t> View<'t, '_> {
         Ok((count * spans.len()).checked_div(sampled).unwrap_or(0))
     }
 
-    fn plan(&self, q: &Prepared, conds: &[Cond]) -> Result<Plan> {
+    /// How to read what a query finds, and what to check of each record
+    /// before it's read.
+    fn plan(&self, q: &Prepared) -> Result<(Plan, Checks)> {
+        let mut checks = Checks::default();
+        conditions(&q.filter, &q.found, &mut checks.conds);
+        let conds = &checks.conds[..];
         let kinds = self.named(q, conds);
         let kinds = kinds.as_deref();
         if let Some(these) = self.these(q, conds, kinds)? {
-            return Ok(Plan::These(these));
+            return Ok((Plan::These(these), checks));
         }
         let t = self.t();
         let order = match &q.sort.by {
@@ -821,32 +934,34 @@ impl<'t> View<'t, '_> {
             SortBy::Seq => Some(Order::Seq),
             SortBy::Score | SortBy::Body(_) => None,
         };
-        let mut ordered: Option<(usize, Vec<Span>)> = None;
-        let mut set: Option<(usize, Db, Vec<Span>)> = None;
-        let least =
-            |set: &mut Option<(usize, Db, Vec<Span>)>, db, spans: Vec<Span>| -> Result<()> {
-                let n = self.estimate(db, &spans)?;
-                if set.as_ref().is_none_or(|(least, ..)| n < *least) {
-                    *set = Some((n, db, spans));
-                }
-                Ok(())
-            };
-        for candidate in self.candidates(q, conds, kinds)? {
+        // Each with which candidate it's by.
+        let mut ordered: Option<(usize, Vec<Span>, usize)> = None;
+        type Set = Option<(usize, Db, Vec<Span>, Order, Option<usize>)>;
+        let mut set: Set = None;
+        let least = |set: &mut Set, db, spans: Vec<Span>, by, which| -> Result<()> {
+            let n = self.estimate(db, &spans)?;
+            if set.as_ref().is_none_or(|(least, ..)| n < *least) {
+                *set = Some((n, db, spans, by, which));
+            }
+            Ok(())
+        };
+        let candidates = self.candidates(q, conds, kinds)?;
+        for (i, candidate) in candidates.iter().enumerate() {
             for by in Order::EACH {
                 if candidate.words && by != Order::Published {
                     continue;
                 }
-                let spans = View::spans(q, conds, &candidate, by);
+                let spans = View::spans(q, conds, candidate, by);
                 if order == Some(by) {
                     let n = self.estimate(t.terms, &spans)?;
-                    if ordered.as_ref().is_none_or(|(least, _)| n < *least) {
-                        ordered = Some((n, spans));
+                    if ordered.as_ref().is_none_or(|(least, ..)| n < *least) {
+                        ordered = Some((n, spans, i));
                     }
                 } else if (order.is_none() && by == Order::Published)
                     || candidate.words
                     || is_bound(conds, by)
                 {
-                    least(&mut set, t.terms, spans)?;
+                    least(&mut set, t.terms, spans, by, Some(i))?;
                 }
             }
         }
@@ -872,11 +987,13 @@ impl<'t> View<'t, '_> {
                         &mut set,
                         t.sorted,
                         sorted_spans(q, &kinds, path, "prefix", &word, Vec::new(), None),
+                        Order::Published,
+                        None,
                     )?;
                 }
             }
         }
-        if let SortBy::Body(path) = &q.sort.by
+        let (plan, by) = if let SortBy::Body(path) = &q.sort.by
             && set.as_ref().is_none_or(|(n, ..)| *n >= ENOUGH)
         {
             let kinds = match kinds {
@@ -888,17 +1005,37 @@ impl<'t> View<'t, '_> {
                 None => self.kinds_with(path, "sort", MAX_RUNS)?,
             };
             let (lo, hi) = values_bounds(conds, path);
-            return Ok(Plan::InOrder(
-                t.sorted,
-                sorted_spans(q, &kinds, path, "sort", b"", lo, hi),
-            ));
-        }
-        Ok(match (ordered, set) {
-            (Some((n, _)), Some((m, db, spans))) if m < n && m < ENOUGH => Plan::All(db, spans),
-            (Some((_, spans)), _) => Plan::InOrder(t.terms, spans),
-            (None, Some((_, db, spans))) => Plan::All(db, spans),
-            (None, None) => Plan::These(Vec::new()),
-        })
+            let spans = sorted_spans(q, &kinds, path, "sort", b"", lo, hi);
+            (Plan::InOrder(t.sorted, spans), None)
+        } else {
+            match (ordered, set) {
+                (Some((n, ..)), Some((m, db, spans, by, i))) if m < n && m < ENOUGH => {
+                    (Plan::All(db, spans, by), i)
+                }
+                (Some((_, spans, i)), _) => (Plan::InOrder(t.terms, spans), Some(i)),
+                (None, Some((_, db, spans, by, i))) => (Plan::All(db, spans, by), i),
+                (None, None) => (Plan::These(Vec::new()), None),
+            }
+        };
+        // Authors and kinds are in the header, and what's read by one
+        // candidate has its terms.
+        let in_header = |i: &usize| {
+            matches!(conds[*i].field, Field::Header("author" | "kind"))
+                && matches!(&conds[*i].asks, Asks::Any(values) if values.len() <= 64)
+        };
+        let last = candidates.len() - 1;
+        checks.terms = candidates
+            .into_iter()
+            .enumerate()
+            .filter(|(i, c)| {
+                *i != last
+                    && Some(*i) != by
+                    && c.terms.len() <= LOOKED_FOR
+                    && (c.covers.is_empty() || !c.covers.iter().all(in_header))
+            })
+            .map(|(_, c)| c.terms)
+            .collect();
+        Ok((plan, checks))
     }
 
     // Reading.
@@ -909,21 +1046,46 @@ impl<'t> View<'t, '_> {
         &self,
         seq: u64,
         q: &Prepared,
-        conds: &[Cond],
+        checks: &Checks,
         read: &mut Read,
     ) -> Result<Option<Held>> {
-        let Some(header) = self.header(seq)? else {
+        let Some(value) = self.txn.get(self.t().records, &seq.to_be_bytes())? else {
             return Ok(None);
         };
-        if header.is_expired(self.now) || conds.iter().any(|c| c.decide(&header) == Some(false)) {
+        let (header, _) = Header::decode(value)?;
+        if header.is_expired(self.now)
+            || checks
+                .conds
+                .iter()
+                .any(|c| c.decide(&header) == Some(false))
+            || !self.has_terms(&header, seq, &checks.terms)?
+        {
             read.pass();
             return Ok(None);
         }
         read.records += 1;
         crate::capture::examined(1);
-        Ok(self
-            .load(seq)?
-            .filter(|held| View::admits(self.now, held, q)))
+        Ok(Some(self.decode(seq, value)?).filter(|held| View::admits(self.now, held, q)))
+    }
+
+    /// Whether the indexes have a record by one of each of these terms.
+    fn has_terms(&self, header: &Header, seq: u64, each: &[Vec<Hash>]) -> Result<bool> {
+        let tail = Order::Published.tail(header, seq);
+        for terms in each {
+            let mut has = false;
+            for term in terms {
+                let mut key = Order::Published.prefix(header.replaced.is_some(), term);
+                key.extend(tail);
+                if self.txn.get(self.t().terms, &key)?.is_some() {
+                    has = true;
+                    break;
+                }
+            }
+            if !has {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Every match, in no order, and unless there are more than may be read.
@@ -931,13 +1093,13 @@ impl<'t> View<'t, '_> {
         &self,
         plan: Plan,
         q: &Prepared,
-        conds: &[Cond],
+        checks: &Checks,
         bounds: &Bounds,
     ) -> Result<Vec<Held>> {
         let mut read = Read::default();
         let mut out = Vec::new();
         let mut see = |seq: u64, read: &mut Read| -> Result<()> {
-            out.extend(self.look(seq, q, conds, read)?);
+            out.extend(self.look(seq, q, checks, read)?);
             if read.count() > bounds.set {
                 Err(too_much())
             } else {
@@ -950,7 +1112,7 @@ impl<'t> View<'t, '_> {
                     see(seq, &mut read)?;
                 }
             }
-            Plan::InOrder(db, spans) | Plan::All(db, spans) => {
+            Plan::InOrder(db, spans) | Plan::All(db, spans, _) => {
                 let one = spans.len() == 1;
                 let mut seen = HashSet::new();
                 for span in spans {
@@ -973,9 +1135,38 @@ impl<'t> View<'t, '_> {
     }
 
     pub fn read_all(&self, q: &Prepared, bounds: &Bounds) -> Result<Vec<Held>> {
-        let mut conds = Vec::new();
-        conditions(&q.filter, &q.found, &mut conds);
-        self.all_of(self.plan(q, &conds)?, q, &conds, bounds)
+        let (plan, checks) = self.plan(q)?;
+        self.all_of(plan, q, &checks, bounds)
+    }
+
+    /// The places in some stretches of an index, sorted, those after `from`,
+    /// each once.
+    fn sorted(
+        &self,
+        db: Db,
+        spans: &[Span],
+        descending: bool,
+        from: Option<&[u8]>,
+    ) -> Result<Vec<&'t [u8]>> {
+        let mut out = Vec::new();
+        for span in spans {
+            let mut cursor = self.txn.cursor(db)?;
+            let end = span.end();
+            let mut entry = cursor.set_range(&span.start())?;
+            while let Some((key, _)) = entry.filter(|(key, _)| *key < &end[..] || end.is_empty()) {
+                let place = &key[key.len() - TAIL..];
+                if from.is_none_or(|from| (place < from) == descending && place != from) {
+                    out.push(place);
+                }
+                entry = cursor.next()?;
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        if descending {
+            out.reverse();
+        }
+        Ok(out)
     }
 
     /// Read a page, up to `limit` matches after a place in the order, and
@@ -988,16 +1179,21 @@ impl<'t> View<'t, '_> {
         from: Option<&[u8]>,
         bounds: &Bounds,
     ) -> Result<Found> {
-        let mut conds = Vec::new();
-        conditions(&q.filter, &q.found, &mut conds);
         // Whether each author had their one match (08 §5.1).
         let mut had: HashSet<String> = [NOBODY.to_owned()].into();
         let descending = q.sort.descending;
-        let (db, spans) = match self.plan(q, &conds)? {
-            Plan::InOrder(db, spans) => (db, spans),
+        let (plan, checks) = self.plan(q)?;
+        let mut places = match plan {
+            Plan::InOrder(db, spans) => {
+                Places::Merged(Merge::new(self, db, spans, descending, from)?)
+            }
+            // The index says the order, so no more are read than are sent.
+            Plan::All(db, spans, Order::Published) if q.sort.by == SortBy::Published => {
+                Places::Sorted(self.sorted(db, &spans, descending, from)?.into_iter())
+            }
             plan => {
                 let mut held: Vec<_> = self
-                    .all_of(plan, q, &conds, bounds)?
+                    .all_of(plan, q, &checks, bounds)?
                     .into_iter()
                     .map(|h| (View::place(&h, q), h))
                     .collect();
@@ -1025,20 +1221,19 @@ impl<'t> View<'t, '_> {
                 });
             }
         };
-        let mut merge = Merge::new(self, db, spans, descending, from)?;
         let mut read = Read::default();
         let mut found = Found {
             held: Vec::new(),
             next: None,
         };
         let mut last: Option<&[u8]> = None;
-        while let Some(place) = merge.next()? {
+        while let Some(place) = places.next()? {
             if read.count() >= bounds.page {
                 found.next = last.map(<[u8]>::to_vec);
                 break;
             }
             let before = last.replace(place);
-            let Some(held) = self.look(keys::seq_at_end(place), q, &conds, &mut read)? else {
+            let Some(held) = self.look(keys::seq_at_end(place), q, &checks, &mut read)? else {
                 continue;
             };
             if distinct {
@@ -1088,8 +1283,6 @@ impl<'t> View<'t, '_> {
             Field::Header("author"),
             vec![Op::Eq(Scalar::String(author.to_owned()))],
         ));
-        let mut conds = Vec::new();
-        conditions(&q.filter, &q.found, &mut conds);
         let earlier = |at: &[u8]| {
             if q.sort.descending {
                 at >= place
@@ -1098,12 +1291,16 @@ impl<'t> View<'t, '_> {
             }
         };
         read.records += LOOKED_UP;
-        match self.plan(&q, &conds)? {
+        let (plan, checks) = self.plan(&q)?;
+        match plan {
             Plan::InOrder(db, spans) => {
                 let mut merge = Merge::new(self, db, spans, q.sort.descending, None)?;
                 let start = read.count();
                 while let Some(at) = merge.next()?.filter(|at| earlier(at)) {
-                    if self.look(keys::seq_at_end(at), &q, &conds, read)?.is_some() {
+                    if self
+                        .look(keys::seq_at_end(at), &q, &checks, read)?
+                        .is_some()
+                    {
                         return Ok(true);
                     }
                     if read.count() - start > bounds.set {
@@ -1113,7 +1310,7 @@ impl<'t> View<'t, '_> {
                 Ok(false)
             }
             plan => Ok(self
-                .all_of(plan, &q, &conds, bounds)?
+                .all_of(plan, &q, &checks, bounds)?
                 .iter()
                 .any(|h| earlier(&View::place(h, &q)))),
         }

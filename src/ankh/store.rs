@@ -200,7 +200,7 @@ impl Header {
         out
     }
 
-    fn decode(value: &[u8]) -> lmdb::Result<(Header, &[u8])> {
+    pub(super) fn decode(value: &[u8]) -> lmdb::Result<(Header, &[u8])> {
         fn take<const N: usize>(at: &mut &[u8]) -> lmdb::Result<[u8; N]> {
             let (head, rest) = at.split_first_chunk().ok_or_else(lmdb::Error::corrupted)?;
             *at = rest;
@@ -907,7 +907,7 @@ impl<'a> View<'a, '_> {
             .transpose()
     }
 
-    fn decode(&self, seq: u64, value: &[u8]) -> lmdb::Result<Held> {
+    pub(super) fn decode(&self, seq: u64, value: &[u8]) -> lmdb::Result<Held> {
         let (header, json) = Header::decode(value)?;
         let corrupted = lmdb::Error::corrupted;
         let Ok(Value::Object(object)) =
