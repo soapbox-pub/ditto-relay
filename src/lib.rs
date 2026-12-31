@@ -4,6 +4,7 @@ pub mod analysis;
 pub mod ankh;
 pub mod auth;
 pub mod batch;
+pub mod capture;
 pub mod checkpoint;
 pub mod compact;
 pub mod config;

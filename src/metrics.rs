@@ -62,29 +62,26 @@ impl Gauge {
     }
 }
 
-/// How many times something took how long, in total.
-pub struct Timer {
-    count: Counter,
-    micros: Counter,
-}
+/// How many times something took how long, in total, and in buckets for those
+/// of which that's shown too.
+pub struct Timer(Histogram);
 
 impl Timer {
     const fn new() -> Self {
-        Self {
-            count: Counter::new(),
-            micros: Counter::new(),
-        }
+        Self(Histogram::new())
     }
 
     /// Record one, which began at `start`.
     pub fn since(&self, start: Instant) {
-        self.count.inc();
-        self.micros.add(start.elapsed().as_micros() as u64);
+        self.0.observe(start.elapsed());
     }
 
     /// How many it's recorded, and how long they took in all.
     pub fn totals(&self) -> (u64, Duration) {
-        (self.count.get(), Duration::from_micros(self.micros.get()))
+        (
+            self.0.count.get(),
+            Duration::from_micros(self.0.micros.get()),
+        )
     }
 }
 
@@ -231,8 +228,8 @@ pub struct Histogram {
 
 /// The upper bounds of a [`Histogram`]'s buckets, in seconds, past the last
 /// of which is `+Inf`.
-const BOUNDS: [f64; 12] = [
-    0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 1.0, 5.0, 15.0, 60.0,
+const BOUNDS: [f64; 14] = [
+    0.0001, 0.0004, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 1.0, 5.0, 15.0, 60.0,
 ];
 
 impl Histogram {
@@ -526,8 +523,8 @@ impl Out {
     }
 
     fn timer(&mut self, name: &str, what: &str, timer: &Timer) {
-        let count = timer.count.get() as f64;
-        let seconds = timer.micros.get() as f64 / 1e6;
+        let count = timer.0.count.get() as f64;
+        let seconds = timer.0.micros.get() as f64 / 1e6;
         self.one(
             &format!("{name}s_total"),
             "counter",
@@ -620,13 +617,13 @@ pub fn render(store: &Store, search: Option<&SearchIndex>) -> anyhow::Result<Str
         "writer_phases_total",
         "counter",
         "Times the writer's thread did each kind of work.",
-        &phases(&|timer| timer.count.get() as f64),
+        &phases(&|timer| timer.0.count.get() as f64),
     );
     out.metric(
         "writer_phase_seconds_total",
         "counter",
         "Time the writer's thread spent on each kind of work, in total. Writes wait on all of it.",
-        &phases(&|timer| timer.micros.get() as f64 / 1e6),
+        &phases(&|timer| timer.0.micros.get() as f64 / 1e6),
     );
     out.one(
         "writer_busy_seconds",
@@ -652,6 +649,19 @@ pub fn render(store: &Store, search: Option<&SearchIndex>) -> anyhow::Result<Str
     out.timer("req", "REQ queries", &m.reqs);
     out.timer("count", "COUNT queries", &m.counts);
     out.timer("sync", "NIP-77 sync messages answered", &m.syncs);
+    for (name, what, timer) in [
+        ("req", "REQ's query", &m.reqs),
+        ("count", "COUNT", &m.counts),
+        ("sync", "NIP-77 sync message", &m.syncs),
+        ("ankh_page", "page of an Ankh query", &m.ankh_queries),
+        ("ankh_count", "Ankh count", &m.ankh_counts),
+    ] {
+        out.histogram(
+            &format!("{name}_latency_seconds"),
+            &format!("Time each {what} took."),
+            &timer.0,
+        );
+    }
     out.one(
         "filters_cut_short_total",
         "counter",
@@ -945,7 +955,7 @@ mod tests {
             assert!(took >= Duration::from_millis(20));
         }
         assert!(writer.busy().is_none());
-        assert_eq!(writer.phases[Phase::Batch as usize - 1].count.get(), 1);
+        assert_eq!(writer.phases[Phase::Batch as usize - 1].0.count.get(), 1);
         // The longest since last asked, then none.
         drop(writer.phase(Phase::Turn));
         let (phase, took) = writer.take_longest().unwrap();
@@ -963,7 +973,7 @@ mod tests {
         let start = Instant::now() - std::time::Duration::from_millis(1500);
         timer.since(start);
         timer.since(start);
-        assert_eq!(timer.count.get(), 2);
-        assert!(timer.micros.get() >= 3_000_000);
+        assert_eq!(timer.0.count.get(), 2);
+        assert!(timer.0.micros.get() >= 3_000_000);
     }
 }

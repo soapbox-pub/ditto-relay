@@ -920,6 +920,7 @@ impl<'t> View<'t, '_> {
             return Ok(None);
         }
         read.records += 1;
+        crate::capture::examined(1);
         Ok(self
             .load(seq)?
             .filter(|held| View::admits(self.now, held, q)))

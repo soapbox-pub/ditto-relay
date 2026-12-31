@@ -22,7 +22,8 @@ use ditto_relay::tls::{self, Tls};
 use ditto_relay::tor::{self, OnionKey, Tor};
 use ditto_relay::wot::Wot;
 use ditto_relay::{
-    ankh, compact, control, delete, facets, key, metrics, relay, repack, serve as http, trends,
+    ankh, capture, compact, control, delete, facets, key, metrics, relay, repack, serve as http,
+    trends,
 };
 
 #[global_allocator]
@@ -119,7 +120,38 @@ async fn main() -> anyhow::Result<()> {
         Command::Repack { threads, bodies } => repack(&config, threads, bodies),
         Command::FreeOld => free_old(&config),
         Command::BlockFile { cid, undo } => block_file(&config, &cid, undo),
+        Command::Queries { command } => queries(&config, command),
     }
+}
+
+/// Have the running relay capture queries, or stop, or show what it has.
+fn queries(config: &Config, command: QueriesCommand) -> anyhow::Result<()> {
+    use control::{Captured, Queries};
+    let (what, json, most) = match command {
+        QueriesCommand::Start {
+            hours,
+            slow_ms,
+            sample,
+            max_mb,
+        } => {
+            let settings = capture::Settings {
+                seconds: (hours * 3600.0) as u64,
+                slow_ms,
+                sample,
+                max_bytes: max_mb << 20,
+            };
+            (Queries::Start(settings), false, 0)
+        }
+        QueriesCommand::Stop => (Queries::Stop, false, 40),
+        QueriesCommand::Show { json, most } => (Queries::Show, json, most),
+    };
+    let socket = control::socket_path(&config.db_path);
+    match control::request_queries(&socket, what)?.context("the relay isn't running")? {
+        Captured::Started(path) => println!("capturing queries in {}", path.display()),
+        Captured::Report(report) if json => println!("{}", serde_json::to_string(&report)?),
+        Captured::Report(report) => print!("{}", report.table(most)),
+    }
+    Ok(())
 }
 
 /// Open the store as the relay does, holding the [`control::Lock`].
@@ -861,6 +893,9 @@ async fn serve(config: Config, store: Arc<Store>) -> anyhow::Result<()> {
             ankh.dir.display()
         );
     }
+    if let Some(data_dir) = state.config.db_path.parent() {
+        capture::keep_in(data_dir.join("queries"));
+    }
     let socket = control::socket_path(&state.config.db_path);
     let control = control::serve(
         &socket,
@@ -1280,6 +1315,18 @@ the relay running or stopped, and stopped partway, run again.",
     )]
     FreeOld,
 
+    /// Capture what clients query, and what it costs
+    #[command(long_about = "Have the running relay note what clients query, and \
+what each query costs, to find what's slow. It counts queries by their \
+shape: which fields a filter has, and about how many values each. Slow \
+queries, and some picked at random, are also saved whole in data_dir/queries, \
+without who asked. Only the relay's user can read them, and they're removed \
+after 7 days.")]
+    Queries {
+        #[command(subcommand)]
+        command: QueriesCommand,
+    },
+
     /// Delete a file of the Ankh relay's, and never take it again
     #[command(
         name = "block-file",
@@ -1298,6 +1345,36 @@ file can be uploaded again, but isn't brought back.",
         /// Let the file be uploaded again
         #[arg(long)]
         undo: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum QueriesCommand {
+    /// Start capturing
+    Start {
+        /// Stop after this long
+        #[arg(long, default_value_t = 24.0)]
+        hours: f64,
+        /// Save every query that takes this many milliseconds
+        #[arg(long, default_value_t = 50)]
+        slow_ms: u64,
+        /// Save one in this many of the rest, or none with 0
+        #[arg(long, default_value_t = 100)]
+        sample: u64,
+        /// Save no more past this many MiB
+        #[arg(long, default_value_t = 1024)]
+        max_mb: u64,
+    },
+    /// Stop capturing, and show what was captured
+    Stop,
+    /// Show the shapes of query that have taken the most time
+    Show {
+        /// All of them, as JSON
+        #[arg(long)]
+        json: bool,
+        /// How many to show
+        #[arg(long, value_name = "N", default_value_t = 40)]
+        most: usize,
     },
 }
 

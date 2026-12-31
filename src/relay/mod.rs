@@ -25,6 +25,7 @@ use crate::ankh::internet::Outside;
 use crate::ankh::query::Bounds;
 use crate::ankh::store::Clock;
 use crate::auth::{self, Access, Authed, Refusal, Viewer};
+use crate::capture::{self, Asked, Asks, Ended};
 use crate::config::{Config, Image};
 use crate::event::{self, Event, KindClass};
 use crate::filter::Filter;
@@ -730,6 +731,23 @@ async fn run_query<T: Send + 'static>(
         .unwrap_or_else(|| Err(Cancelled.into()))
 }
 
+/// A query's filters as they came, for [`capture`].
+fn asked(filters: &[Value]) -> String {
+    serde_json::to_string(filters).expect("JSON serializes")
+}
+
+/// How a query ended that's only answered if that's quick.
+fn quick_outcome<T>(
+    result: &anyhow::Result<Option<T>>,
+    found: impl FnOnce(&T) -> usize,
+) -> Option<Ended> {
+    match result {
+        Ok(None) => None,
+        Ok(Some(out)) => Some(Ended::Found(found(out))),
+        Err(_) => Some(Ended::Refused),
+    }
+}
+
 struct Connection {
     /// Shared with every other: a connection's own copy was 320 bytes.
     state: Arc<AppState>,
@@ -1340,20 +1358,26 @@ impl Connection {
         // arrive meanwhile wait in the connection's queue, and those it
         // saw are dropped from there.
         let start = Instant::now();
+        let mut asked = capture::ask(Asks::Req, || asked(&args[1..]));
         // One held is run apart, after its wait.
         if held.is_zero() {
             let relay = config
                 .nip85
                 .then(|| self.state.keypair.x_only_public_key().0.to_byte_array());
-            let quick = query::quick(
-                &self.state.store,
-                relay.as_ref(),
-                &filters,
-                config.default_limit,
-                config.max_limit,
-                visible(viewer.clone()),
-                self.state.quick_budget,
-            );
+            let quick = || {
+                query::quick(
+                    &self.state.store,
+                    relay.as_ref(),
+                    &filters,
+                    config.default_limit,
+                    config.max_limit,
+                    visible(viewer.clone()),
+                    self.state.quick_budget,
+                )
+            };
+            let (quick, still) =
+                capture::during(asked, quick, |r| quick_outcome(r, |r| r.events.len()));
+            asked = still;
             match quick {
                 Ok(None) => {}
                 Ok(Some(results)) => {
@@ -1378,17 +1402,22 @@ impl Connection {
             let (store, search) = (state.store.clone(), state.search.clone());
             let stop = cancel.clone();
             let keys = state.clone();
+            let asked = asked.map(Asked::again);
             let results = run_query(&state, &cancel, move || {
-                query::run(
-                    &store,
-                    search.as_deref(),
-                    config.nip85.then_some(&keys.keypair),
-                    &filters,
-                    config.default_limit,
-                    config.max_limit,
-                    visible(viewer),
-                    &stop,
-                )
+                let run = || {
+                    query::run(
+                        &store,
+                        search.as_deref(),
+                        config.nip85.then_some(&keys.keypair),
+                        &filters,
+                        config.default_limit,
+                        config.max_limit,
+                        visible(viewer),
+                        &stop,
+                    )
+                };
+                let found = |r: &_| Some(capture::outcome(r, |r: &Results| r.events.len()));
+                capture::during(asked, run, found).0
             })
             .await;
             METRICS.reqs.since(start);
@@ -1592,7 +1621,13 @@ impl Connection {
         // A count LMDB keeps, or of a few entries, is answered here and now.
         let start = Instant::now();
         let budget = self.state.quick_budget * query::COUNT_LOADS_PER_RECORD;
-        match query::quick_count(&self.state.store, &filters, budget) {
+        let asked = capture::ask(Asks::Count, || asked(&args[1..]));
+        let (quick, asked) = capture::during(
+            asked,
+            || query::quick_count(&self.state.store, &filters, budget),
+            |r| quick_outcome(r, |count| count.count as usize),
+        );
+        match quick {
             Ok(None) => {}
             Ok(Some(count)) => {
                 METRICS.counts.since(start);
@@ -1613,8 +1648,13 @@ impl Connection {
             let stop = cancel.clone();
             let shared = filters.clone();
             let make = || {
+                let asked = asked.map(Asked::again);
                 run_query(&state, &cancel, move || {
-                    query::count(&store, search.as_deref(), &filters, visible(viewer), &stop)
+                    let count = || {
+                        query::count(&store, search.as_deref(), &filters, visible(viewer), &stop)
+                    };
+                    let found = |r: &_| Some(capture::outcome(r, |c: &Count| c.count as usize));
+                    capture::during(asked, count, found).0
                 })
             };
             let count = cancel
@@ -1724,13 +1764,18 @@ impl Connection {
         let budget =
             self.state.quick_budget * SYNC_ITEMS_PER_RECORD / query::COUNT_LOADS_PER_RECORD;
         let viewer = self.viewer();
-        match query::quick_ids(
-            &self.state.store,
-            &filter,
-            max,
-            visible(viewer.clone()),
-            budget,
-        ) {
+        let asked = capture::ask(Asks::Sync, || asked(&args[1..2]));
+        let quick = || {
+            query::quick_ids(
+                &self.state.store,
+                &filter,
+                max,
+                visible(viewer.clone()),
+                budget,
+            )
+        };
+        let (quick, asked) = capture::during(asked, quick, |r| quick_outcome(r, Vec::len));
+        match quick {
             Ok(None) => {}
             Ok(Some(found)) => {
                 let items = found.into_iter().map(|(created_at, id)| Item {
@@ -1751,12 +1796,16 @@ impl Connection {
             };
             let store = state.store.clone();
             let stop = cancel.clone();
+            let asked = asked.map(Asked::again);
             let reconciled = run_query(&state, &cancel, move || {
                 // Held until it's done, though it's cancelled first.
                 let _turn = turn;
-                let txn = store.read()?;
-                let found = query::every_id(&store, &txn, &filter, max, visible(viewer), &stop)?;
-                drop(txn);
+                let every = || {
+                    let txn = store.read()?;
+                    query::every_id(&store, &txn, &filter, max, visible(viewer), &stop)
+                };
+                let found = |r: &_| Some(capture::outcome(r, Vec::len));
+                let found = capture::during(asked, every, found).0?;
                 let items = found.into_iter().map(|(created_at, id)| Item {
                     timestamp: created_at.into(),
                     id,

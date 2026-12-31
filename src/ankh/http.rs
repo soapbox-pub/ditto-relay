@@ -33,6 +33,7 @@ use super::query::Bounds;
 use super::rules::{self, MAX_RECORD_BYTES, Sent, What};
 use super::schedule::{self, Scheduled};
 use super::store::{Fail, Refusal, Result, Store, Taken, With, refuse, refuse_with};
+use crate::capture::{self, Asks, Ended};
 use crate::metrics::METRICS;
 use crate::plugin::Peer;
 use crate::relay::throttle::{Client, Throttle, Verdict};
@@ -405,6 +406,14 @@ impl Head {
                 format!("{} takes nothing after a ?", self.path),
             ))
         }
+    }
+}
+
+/// How a query ended, for [`capture`].
+fn outcome<T>(result: &Result<T>, found: impl FnOnce(&T) -> usize) -> Ended {
+    match result {
+        Ok(out) => Ended::Found(found(out)),
+        Err(_) => Ended::Refused,
     }
 }
 
@@ -1083,9 +1092,15 @@ impl Ankh {
             viewer.as_ref().map(|v| v.identity.clone()),
             self.settings.bounds.clone(),
         );
+        let asked = capture::ask(Asks::AnkhQuery, || value.canonical());
         let page = self
             .reading(move |store| {
-                store.read(|view| view.page(&query, identity.as_deref(), after.as_deref(), &bounds))
+                let read = || {
+                    store.read(|view| {
+                        view.page(&query, identity.as_deref(), after.as_deref(), &bounds)
+                    })
+                };
+                capture::during(asked, read, |r| Some(outcome(r, |p| p.records.len()))).0
             })
             .await?;
         METRICS.ankh_queries.since(start);
@@ -1129,8 +1144,16 @@ impl Ankh {
             "public, max-age=60, stale-while-revalidate=60"
         };
         let (identity, bounds) = (viewer.map(|v| v.identity), self.settings.bounds.clone());
+        let asked = capture::ask(Asks::AnkhCount, || value.canonical());
         let count = self
-            .reading(move |store| store.count(&query, &by, identity.as_deref(), &bounds))
+            .reading(move |store| {
+                let count = || store.count(&query, &by, identity.as_deref(), &bounds);
+                let count_of = |v: &Value| match v.get("count") {
+                    Some(Value::Integer(n)) => *n as usize,
+                    _ => 0,
+                };
+                capture::during(asked, count, |r| Some(outcome(r, count_of))).0
+            })
             .await?;
         METRICS.ankh_counts.since(start);
         Ok(Answer::new(StatusCode::OK, count, "count").with(header::CACHE_CONTROL, cache))
@@ -1302,14 +1325,18 @@ impl Ankh {
         );
         // From before what's stored is read, so that nothing is missed.
         let changes = self.store.changes();
+        let asked = capture::ask(Asks::AnkhLive, || value.canonical());
         let (live, stored, seen) = self
             .reading(move |store| {
-                let mut live = Live::new(store.clone(), query, identity, bounds);
-                store.read(|view| {
-                    live.refresh(view)?;
-                    let stored = live.stored(view, limit)?;
-                    Ok((live, stored, view.txn.id()))
-                })
+                let read = || {
+                    let mut live = Live::new(store.clone(), query, identity, bounds);
+                    store.read(|view| {
+                        live.refresh(view)?;
+                        let stored = live.stored(view, limit)?;
+                        Ok((live, stored, view.txn.id()))
+                    })
+                };
+                capture::during(asked, read, |r| Some(outcome(r, |(_, s, _)| s.len()))).0
             })
             .await?;
         let encoding = Encoding::accepted(&head.headers);

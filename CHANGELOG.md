@@ -6,6 +6,13 @@ it is tagged.
 
 ## [Unreleased]
 
+- `ditto-relay queries start` has the running relay note what clients query
+  and what it costs, to find what's slow; `queries show` lists the shapes of
+  query that take the most time. Slow queries, and some picked at random, are
+  saved whole in `data_dir/queries`, without who asked, for 7 days.
+- Metrics have histograms of how long REQs, COUNTs, syncs, and Ankh's pages
+  and counts take: `req_latency_seconds` and so on. Every histogram has
+  buckets for 0.1 and 0.4 ms.
 - The relay can be an [Ankh](docs/ankh.md) relay too, at the same URL, with
   `enabled = true` under `[ankh]`. It's off by default and experimental:
   Ankh is a draft, and its database can't be moved from one draft to the

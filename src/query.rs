@@ -638,7 +638,7 @@ pub fn every_id(
         if read_ahead {
             store.read_ahead(&seqs);
         }
-        METRICS.events_examined.add(seqs.len() as u64);
+        note_examined(seqs.len());
         let mut briefs = store.briefs(txn)?;
         for (i, &seq) in seqs.iter().enumerate() {
             // A key's events are all over the headers: each a wait on
@@ -1145,10 +1145,15 @@ fn walk_index<T>(
             last_kept = Some(created_at);
         }
     }
-    METRICS
-        .events_examined
-        .add(examined.min(max_examined) as u64);
+    note_examined(examined.min(max_examined));
     Ok(examined)
+}
+
+/// Count records loaded, for the relay and for the query this thread's
+/// answering.
+fn note_examined(n: usize) {
+    METRICS.events_examined.add(n as u64);
+    crate::capture::examined(n as u64);
 }
 
 /// Found events newest first, ties lowest id first, as many as `limit`.
@@ -1508,7 +1513,7 @@ fn collect(
     if seqs.len() > MAX_EXAMINED {
         return Err(TooExpensive.into());
     }
-    METRICS.events_examined.add(seqs.len() as u64);
+    note_examined(seqs.len());
     for seq in seqs {
         if store
             .load(txn, seq)?
@@ -1545,7 +1550,7 @@ fn count_authors(
     if !store.headers_filled() {
         store.read_ahead(&seqs);
     }
-    METRICS.events_examined.add(seqs.len() as u64);
+    note_examined(seqs.len());
 
     // NIP-45 sketches a single filter's authors, which these all are.
     let offset = match filters {

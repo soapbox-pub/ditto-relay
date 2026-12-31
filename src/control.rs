@@ -32,6 +32,9 @@
 //! → ...
 //! ← {"imported":{"stored":2,"archived":0,"duplicate":1,"refused":{}}}
 //!
+//! → {"queries":"show"}
+//! ← {"captured":{"report":{...}}}    or    {"error":"..."}
+//!
 //! → {"blockfile":{"cid":"bafkrei…","undo":false}}
 //! ← {"blocked":true}    or    {"error":"..."}
 //! ```
@@ -49,6 +52,7 @@ use tokio::net::{UnixListener, UnixStream};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use crate::capture;
 use crate::delete;
 use crate::import::{Importer, Tally};
 use crate::pending::Target;
@@ -84,6 +88,27 @@ enum Request {
     Repack { bodies: bool, threads: usize },
     /// Block a file of the Ankh relay's: see [`crate::ankh::files::block`].
     BlockFile { cid: String, undo: bool },
+    /// Capture queries, or stop, or say what's captured: see
+    /// [`crate::capture`].
+    Queries(Queries),
+}
+
+/// What to do about capturing queries.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Queries {
+    Start(capture::Settings),
+    Stop,
+    Show,
+}
+
+/// What was done about it.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Captured {
+    /// Queries are saved here.
+    Started(PathBuf),
+    Report(capture::Report),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -101,6 +126,7 @@ enum Reply {
     Repacked(Repacked),
     /// The file's blocked, or no longer: whether that changed something.
     Blocked(bool),
+    Captured(Captured),
     Error(String),
 }
 
@@ -226,6 +252,7 @@ async fn answer(
             Ok(Request::Repack { bodies, threads }) => {
                 repack(bodies, threads, store, &mut write).await
             }
+            Ok(Request::Queries(what)) => queries(what, &mut write).await,
             Ok(Request::BlockFile { cid, undo }) => block_file(cid, undo, ankh, &mut write).await,
             Err(err) => Err(anyhow::anyhow!("not a request: {err}")),
         },
@@ -353,6 +380,17 @@ async fn repack(
     }
     let repacked = repacking.await??;
     send(write, &Reply::Repacked(repacked)).await?;
+    Ok(())
+}
+
+async fn queries(what: Queries, write: &mut (impl AsyncWriteExt + Unpin)) -> anyhow::Result<()> {
+    let captured = tokio::task::spawn_blocking(move || match what {
+        Queries::Start(settings) => capture::start(settings).map(Captured::Started),
+        Queries::Stop => capture::stop().map(Captured::Report),
+        Queries::Show => capture::report().map(Captured::Report),
+    })
+    .await??;
+    send(write, &Reply::Captured(captured)).await?;
     Ok(())
 }
 
@@ -514,6 +552,22 @@ pub fn request_cancel(path: &Path, id: u64) -> anyhow::Result<bool> {
     stream.write_all(&line)?;
     match reply(stream)? {
         Reply::Cancelled(_) => Ok(true),
+        Reply::Error(err) => bail!("{err}"),
+        _ => bail!("the relay answered something else"),
+    }
+}
+
+/// Ask the relay answering at `path` to capture queries, or to stop or say
+/// what it has. None if no relay is answering there.
+pub fn request_queries(path: &Path, what: Queries) -> anyhow::Result<Option<Captured>> {
+    let Some(mut stream) = connect(path)? else {
+        return Ok(None);
+    };
+    let mut line = serde_json::to_vec(&Request::Queries(what)).expect("a request serializes");
+    line.push(b'\n');
+    stream.write_all(&line)?;
+    match reply(stream)? {
+        Reply::Captured(captured) => Ok(Some(captured)),
         Reply::Error(err) => bail!("{err}"),
         _ => bail!("the relay answered something else"),
     }
