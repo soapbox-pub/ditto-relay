@@ -79,6 +79,7 @@ pub(super) fn config() -> Config {
         log: String::new(),
         tls: None,
         tor: None,
+        ankh: None,
     }
 }
 

@@ -41,7 +41,7 @@ jobs:
           restore-keys: test-
 
       - name: Clippy
-        run: cargo clippy --all-targets --locked -- -D warnings
+        run: cargo clippy -p ditto-relay -p ankh-protocol --all-targets --locked -- -D warnings
 
       - name: Tests
-        run: cargo test --locked
+        run: cargo test --workspace --locked

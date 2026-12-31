@@ -1,6 +1,7 @@
 //! The relay, as a library for its binary.
 
 pub mod analysis;
+pub mod ankh;
 pub mod auth;
 pub mod batch;
 pub mod checkpoint;
@@ -35,6 +36,7 @@ pub mod record;
 pub mod relay;
 pub mod repack;
 pub mod search;
+pub mod serve;
 pub mod storage;
 pub mod store;
 pub mod tally;

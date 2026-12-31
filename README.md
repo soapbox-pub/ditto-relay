@@ -17,6 +17,7 @@ and full-text search runs on [Tantivy](https://github.com/quickwit-oss/tantivy).
 - strfry-compatible write policy plugins
 - Prometheus metrics
 - Built-in Tor onion service, off by default
+- [Ankh](docs/ankh.md) at the same URL, off by default and experimental
 
 ## Installing
 
@@ -275,6 +276,18 @@ later, once Tor has published it. The key the address is made from is kept in
 address, or put an existing onion's `hs_ed25519_secret_key` there to keep that one.
 [`ditto-relay.example.toml`](ditto-relay.example.toml) lists the rest of the settings,
 including Arti's own.
+
+## Ankh
+
+```toml
+[ankh]
+enabled = true
+```
+
+With Ankh turned on, the relay is an Ankh relay too, at the same URL, with a database
+of its own in `data_dir/ankh`. It's experimental: the protocol is a draft, and records
+kept by one draft can't be moved to the next. [docs/ankh.md](docs/ankh.md) has what it
+does, its settings, and what it leaves out.
 
 ## Benchmarks
 

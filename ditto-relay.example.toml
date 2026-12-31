@@ -308,3 +308,37 @@ url = "wss://relay.example.com/"
 #[tor.arti]
 #vanguards.mode = "full"
 #storage.permissions.dangerously_trust_everyone = false
+
+###############################################################################
+# Ankh (experimental)
+###############################################################################
+
+# Be an Ankh relay too, at public_url, beside Nostr: see docs/ankh.md. Ankh is
+# a draft, and its database can't be moved from one draft to the next.
+#[ankh]
+#enabled = false
+
+# Where its records are kept, apart from Nostr's events. Defaults to ankh/ in
+# data_dir.
+#dir = "/var/lib/ditto-relay/ankh"
+
+# The bits of proof of work asked of each record, so that a flood of them costs
+# something. Each bit more takes twice as long. 0 asks for none.
+#work = 8
+
+# The bits asked of those who sign in, for their token.
+#auth_work = 0
+
+# The live queries a client may have open: at least 20.
+#max_subscriptions = 50
+
+# Which records are taken. Each goes by the first rule whose where, a filter as
+# in Ankh's queries, matches it, and is refused if none does. A rule asks for
+# the work above, and takes records of up to 65536 bytes, unless it says. With
+# authors, it takes only theirs. Without rules, any record is taken. For
+# example:
+#[[ankh.rules]]
+#where = { "body.title" = { "$exists" = true } }
+#authors = ["did:key:u…"]
+#work = 12
+#max_bytes = 4096

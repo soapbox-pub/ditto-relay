@@ -79,7 +79,7 @@ jobs:
           restore-keys: release-zig-
 
       - name: Test
-        run: cargo test --locked
+        run: cargo test --workspace --locked
 
       # The same script a build by hand runs.
       - name: Build the binaries

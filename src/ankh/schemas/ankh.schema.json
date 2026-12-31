@@ -1,0 +1,5822 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ankh",
+  "description": "The protocol’s own JSON, draft 0, a schema of each under `$defs`. A record’s `body` isn’t here: its kind’s definition is its schema.",
+  "$defs": {
+    "record": {
+      "title": "Record",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/cid",
+          "description": "Its hash: the CID of everything in it but `id`, `work` and `sig`.",
+          "externalDocs": {
+            "description": "02 §2.1",
+            "url": "../../spec/02-records.md#21-id"
+          }
+        },
+        "author": {
+          "$ref": "#/$defs/identity",
+          "description": "Whose record it is.",
+          "externalDocs": {
+            "description": "02 §2.2",
+            "url": "../../spec/02-records.md#22-author"
+          }
+        },
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/cid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The name of the key that signed it. `null` only in a record by nobody.",
+          "externalDocs": {
+            "description": "02 §2.3",
+            "url": "../../spec/02-records.md#23-key"
+          }
+        },
+        "kind": {
+          "$ref": "#/$defs/kind",
+          "description": "What kind of record it is: the hash of its definition.",
+          "externalDocs": {
+            "description": "02 §2.4",
+            "url": "../../spec/02-records.md#24-kind"
+          }
+        },
+        "slot": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Which of its author’s records of the kind it is, in at most 512 bytes of UTF-8. Only addressable records have one.",
+          "externalDocs": {
+            "description": "02 §2.5",
+            "url": "../../spec/02-records.md#25-slot"
+          }
+        },
+        "published": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When it was first published. Every version of an address has the same.",
+          "externalDocs": {
+            "description": "02 §2.6",
+            "url": "../../spec/02-records.md#26-published"
+          }
+        },
+        "updated": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When this version was made. Only addressable records have it.",
+          "externalDocs": {
+            "description": "02 §2.7",
+            "url": "../../spec/02-records.md#27-updated"
+          }
+        },
+        "expires": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When it ends.",
+          "externalDocs": {
+            "description": "02 §2.8",
+            "url": "../../spec/02-records.md#28-expires"
+          }
+        },
+        "client": {
+          "$ref": "#/$defs/address",
+          "description": "The app that made it, by the address of a record about it. It’s the app’s own claim.",
+          "externalDocs": {
+            "description": "02 §2.9",
+            "url": "../../spec/02-records.md#29-client"
+          }
+        },
+        "source": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048,
+          "description": "What it’s a copy of, by its URI: a post on another network, say. It’s the author’s own claim.",
+          "externalDocs": {
+            "description": "02 §2.10",
+            "url": "../../spec/02-records.md#210-source"
+          }
+        },
+        "work": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "string",
+                "maxLength": 1024
+              }
+            ],
+            "description": "A proof by another algorithm, which whoever doesn’t have it ignores.",
+            "externalDocs": {
+              "description": "02 §2.11",
+              "url": "../../spec/02-records.md#211-work"
+            }
+          },
+          "properties": {
+            "hashwx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "The nonce that proves work by HashWX.",
+              "externalDocs": {
+                "description": "02 §7.1",
+                "url": "../../spec/02-records.md#71-hashwx"
+              }
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[a-z][a-zA-Z0-9]{0,63}$"
+          },
+          "minProperties": 1,
+          "maxProperties": 8,
+          "description": "Proofs of work done on it, by algorithm. Nothing else depends on them: the `id` and `sig` leave them out.",
+          "externalDocs": {
+            "description": "02 §2.11",
+            "url": "../../spec/02-records.md#211-work"
+          }
+        },
+        "body": {
+          "type": "object",
+          "description": "What it says. Its kind’s definition is its schema.",
+          "externalDocs": {
+            "description": "02 §3",
+            "url": "../../spec/02-records.md#3-the-body"
+          }
+        },
+        "sig": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/base64url"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The signature of its `id`, by `key`. `null` only in a record by nobody.",
+          "externalDocs": {
+            "description": "02 §2.12",
+            "url": "../../spec/02-records.md#212-sig"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "author",
+        "key",
+        "kind",
+        "published",
+        "body",
+        "sig"
+      ],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "slot": [
+          "updated"
+        ],
+        "updated": [
+          "slot"
+        ]
+      },
+      "description": "What everything on Ankh is: a post, a profile, a follow. It’s JSON signed by its author, so anyone can check whose it is, wherever they got it. Its `kind` says what sort of record it is.",
+      "externalDocs": {
+        "description": "02 §1",
+        "url": "../../spec/02-records.md#1-a-whole-record"
+      }
+    },
+    "result": {
+      "title": "Record, as a relay sends it",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/cid",
+          "description": "Its hash: the CID of everything in it but `id`, `work` and `sig`.",
+          "externalDocs": {
+            "description": "02 §2.1",
+            "url": "../../spec/02-records.md#21-id"
+          }
+        },
+        "author": {
+          "$ref": "#/$defs/identity",
+          "description": "Whose record it is.",
+          "externalDocs": {
+            "description": "02 §2.2",
+            "url": "../../spec/02-records.md#22-author"
+          }
+        },
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/cid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The name of the key that signed it. `null` only in a record by nobody.",
+          "externalDocs": {
+            "description": "02 §2.3",
+            "url": "../../spec/02-records.md#23-key"
+          }
+        },
+        "kind": {
+          "$ref": "#/$defs/kind",
+          "description": "What kind of record it is: the hash of its definition.",
+          "externalDocs": {
+            "description": "02 §2.4",
+            "url": "../../spec/02-records.md#24-kind"
+          }
+        },
+        "slot": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Which of its author’s records of the kind it is, in at most 512 bytes of UTF-8. Only addressable records have one.",
+          "externalDocs": {
+            "description": "02 §2.5",
+            "url": "../../spec/02-records.md#25-slot"
+          }
+        },
+        "published": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When it was first published. Every version of an address has the same.",
+          "externalDocs": {
+            "description": "02 §2.6",
+            "url": "../../spec/02-records.md#26-published"
+          }
+        },
+        "updated": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When this version was made. Only addressable records have it.",
+          "externalDocs": {
+            "description": "02 §2.7",
+            "url": "../../spec/02-records.md#27-updated"
+          }
+        },
+        "expires": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When it ends.",
+          "externalDocs": {
+            "description": "02 §2.8",
+            "url": "../../spec/02-records.md#28-expires"
+          }
+        },
+        "client": {
+          "$ref": "#/$defs/address",
+          "description": "The app that made it, by the address of a record about it. It’s the app’s own claim.",
+          "externalDocs": {
+            "description": "02 §2.9",
+            "url": "../../spec/02-records.md#29-client"
+          }
+        },
+        "source": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048,
+          "description": "What it’s a copy of, by its URI: a post on another network, say. It’s the author’s own claim.",
+          "externalDocs": {
+            "description": "02 §2.10",
+            "url": "../../spec/02-records.md#210-source"
+          }
+        },
+        "work": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "string",
+                "maxLength": 1024
+              }
+            ],
+            "description": "A proof by another algorithm, which whoever doesn’t have it ignores.",
+            "externalDocs": {
+              "description": "02 §2.11",
+              "url": "../../spec/02-records.md#211-work"
+            }
+          },
+          "properties": {
+            "hashwx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "The nonce that proves work by HashWX.",
+              "externalDocs": {
+                "description": "02 §7.1",
+                "url": "../../spec/02-records.md#71-hashwx"
+              }
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[a-z][a-zA-Z0-9]{0,63}$"
+          },
+          "minProperties": 1,
+          "maxProperties": 8,
+          "description": "Proofs of work done on it, by algorithm. Nothing else depends on them: the `id` and `sig` leave them out.",
+          "externalDocs": {
+            "description": "02 §2.11",
+            "url": "../../spec/02-records.md#211-work"
+          }
+        },
+        "body": {
+          "type": "object",
+          "description": "What it says. Its kind’s definition is its schema.",
+          "externalDocs": {
+            "description": "02 §3",
+            "url": "../../spec/02-records.md#3-the-body"
+          }
+        },
+        "sig": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/base64url"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The signature of its `id`, by `key`. `null` only in a record by nobody.",
+          "externalDocs": {
+            "description": "02 §2.12",
+            "url": "../../spec/02-records.md#212-sig"
+          }
+        },
+        "meta": {
+          "$ref": "#/$defs/meta"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "description": "A record, or only the parts of it that the query’s `fields` asked for, with `meta` if it did.",
+      "externalDocs": {
+        "description": "08 §6",
+        "url": "../../spec/08-queries.md#6-fields"
+      }
+    },
+    "meta": {
+      "title": "Meta",
+      "type": "object",
+      "properties": {
+        "uri": {
+          "$ref": "#/$defs/uri",
+          "description": "The record’s one URI, by which others refer to it.",
+          "externalDocs": {
+            "description": "02 §4.1",
+            "url": "../../spec/02-records.md#41-metauri"
+          }
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Its place in the order this relay stored records.",
+          "externalDocs": {
+            "description": "02 §4.2",
+            "url": "../../spec/02-records.md#42-metaseq"
+          }
+        },
+        "received": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When this relay stored it.",
+          "externalDocs": {
+            "description": "02 §4.3",
+            "url": "../../spec/02-records.md#43-metareceived"
+          }
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Its size, in canonical form without `work`.",
+          "externalDocs": {
+            "description": "02 §4.4",
+            "url": "../../spec/02-records.md#44-metabytes"
+          }
+        },
+        "work": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Its work by this algorithm, in bits.",
+            "externalDocs": {
+              "description": "02 §7",
+              "url": "../../spec/02-records.md#7-proof-of-work"
+            }
+          },
+          "properties": {
+            "hashwx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "Its work by HashWX, in bits.",
+              "externalDocs": {
+                "description": "02 §7.1",
+                "url": "../../spec/02-records.md#71-hashwx"
+              }
+            }
+          },
+          "description": "Its proof of work, in bits, by algorithm, from the proofs this relay has.",
+          "externalDocs": {
+            "description": "02 §4.5",
+            "url": "../../spec/02-records.md#45-metawork"
+          }
+        },
+        "deletes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What it deletes: ids, addresses and identities.",
+          "externalDocs": {
+            "description": "02 §4.6",
+            "url": "../../spec/02-records.md#46-metadeletes"
+          }
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How well it matches a text search, on this relay.",
+          "externalDocs": {
+            "description": "02 §4.7",
+            "url": "../../spec/02-records.md#47-metascore"
+          }
+        }
+      },
+      "additionalProperties": {
+        "type": [
+          "string",
+          "integer",
+          "boolean",
+          "array"
+        ],
+        "description": "A field of the relay’s own, which its `/info` describes.",
+        "externalDocs": {
+          "description": "10 §1",
+          "url": "../../spec/10-policy.md#1-relay-information"
+        }
+      },
+      "description": "What this relay knows about the record. Nobody signed it.",
+      "externalDocs": {
+        "description": "02 §4",
+        "url": "../../spec/02-records.md#4-meta"
+      }
+    },
+    "template": {
+      "title": "Record to sign",
+      "type": "object",
+      "properties": {
+        "author": {
+          "$ref": "#/$defs/identity",
+          "description": "Whose record it is.",
+          "externalDocs": {
+            "description": "02 §2.2",
+            "url": "../../spec/02-records.md#22-author"
+          }
+        },
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/cid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The name of the key that signed it. `null` only in a record by nobody.",
+          "externalDocs": {
+            "description": "02 §2.3",
+            "url": "../../spec/02-records.md#23-key"
+          }
+        },
+        "kind": {
+          "$ref": "#/$defs/kind",
+          "description": "What kind of record it is: the hash of its definition.",
+          "externalDocs": {
+            "description": "02 §2.4",
+            "url": "../../spec/02-records.md#24-kind"
+          }
+        },
+        "slot": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Which of its author’s records of the kind it is, in at most 512 bytes of UTF-8. Only addressable records have one.",
+          "externalDocs": {
+            "description": "02 §2.5",
+            "url": "../../spec/02-records.md#25-slot"
+          }
+        },
+        "published": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When it was first published. Every version of an address has the same.",
+          "externalDocs": {
+            "description": "02 §2.6",
+            "url": "../../spec/02-records.md#26-published"
+          }
+        },
+        "updated": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When this version was made. Only addressable records have it.",
+          "externalDocs": {
+            "description": "02 §2.7",
+            "url": "../../spec/02-records.md#27-updated"
+          }
+        },
+        "expires": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When it ends.",
+          "externalDocs": {
+            "description": "02 §2.8",
+            "url": "../../spec/02-records.md#28-expires"
+          }
+        },
+        "client": {
+          "$ref": "#/$defs/address",
+          "description": "The app that made it, by the address of a record about it. It’s the app’s own claim.",
+          "externalDocs": {
+            "description": "02 §2.9",
+            "url": "../../spec/02-records.md#29-client"
+          }
+        },
+        "source": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048,
+          "description": "What it’s a copy of, by its URI: a post on another network, say. It’s the author’s own claim.",
+          "externalDocs": {
+            "description": "02 §2.10",
+            "url": "../../spec/02-records.md#210-source"
+          }
+        },
+        "body": {
+          "type": "object",
+          "description": "What it says. Its kind’s definition is its schema.",
+          "externalDocs": {
+            "description": "02 §3",
+            "url": "../../spec/02-records.md#3-the-body"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "published",
+        "body"
+      ],
+      "additionalProperties": false,
+      "description": "A record without `work`, and without `id` and `sig`, which the signer adds, with `author` and `key` if they’re absent.",
+      "externalDocs": {
+        "description": "12 §3.3",
+        "url": "../../spec/12-signers.md#33-sign"
+      }
+    },
+    "definition": {
+      "title": "Kind definition",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The kind’s name, for people. Two kinds may share one: the id tells them apart.",
+          "externalDocs": {
+            "description": "03 §3.1",
+            "url": "../../spec/03-definitions.md#31-name"
+          }
+        },
+        "slot": {
+          "$ref": "#/$defs/type",
+          "description": "The type of its records’ `slot`: what an author can have only one of. With one, they can be edited. Without, they never change.",
+          "externalDocs": {
+            "description": "03 §3.2",
+            "url": "../../spec/03-definitions.md#32-slot"
+          }
+        },
+        "body": {
+          "$ref": "#/$defs/type",
+          "description": "The type of its records’ `body`, always an object. Its members are the kind’s fields.",
+          "externalDocs": {
+            "description": "03 §3.3",
+            "url": "../../spec/03-definitions.md#33-body"
+          }
+        },
+        "expires": {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "forbidden",
+              "description": "Its records never expire."
+            },
+            {
+              "const": "optional",
+              "description": "Its records may have `expires`. The default."
+            },
+            {
+              "const": "required",
+              "description": "Its records always have `expires`."
+            }
+          ],
+          "description": "Whether its records expire.",
+          "externalDocs": {
+            "description": "03 §3.5",
+            "url": "../../spec/03-definitions.md#35-expires-and-maxlifetime"
+          }
+        },
+        "maxLifetime": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "How long its records last at most, in seconds.",
+          "externalDocs": {
+            "description": "03 §3.5",
+            "url": "../../spec/03-definitions.md#35-expires-and-maxlifetime"
+          }
+        },
+        "deleters": {
+          "type": "array",
+          "items": {
+            "title": "path",
+            "type": "string",
+            "description": "A path from the top of a record: `author`, `slot`, `body.<field>`.",
+            "externalDocs": {
+              "description": "03 §4",
+              "url": "../../spec/03-definitions.md#4-paths"
+            },
+            "maxLength": 69
+          },
+          "maxItems": 8,
+          "uniqueItems": true,
+          "description": "Who may delete its records, by where a record names them. Absent: the author. `[]`: no one.",
+          "externalDocs": {
+            "description": "03 §3.6",
+            "url": "../../spec/03-definitions.md#36-deleters"
+          }
+        },
+        "publish": {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "store",
+              "description": "Relays keep them. The default."
+            },
+            {
+              "const": "pass",
+              "description": "Relays send them to live subscribers, and don’t keep them."
+            },
+            {
+              "const": "refuse",
+              "description": "Relays refuse them: they’re only for use elsewhere."
+            }
+          ],
+          "description": "What relays do with a record of it.",
+          "externalDocs": {
+            "description": "03 §3.9",
+            "url": "../../spec/03-definitions.md#39-publish"
+          }
+        },
+        "key": {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "root",
+              "description": "The author’s root signs them."
+            },
+            {
+              "const": "null",
+              "description": "Nobody signs them: they’re by `did:null:null`."
+            }
+          ],
+          "description": "Which key signs its records. Absent: one of the author’s signing keys.",
+          "externalDocs": {
+            "description": "03 §3.11",
+            "url": "../../spec/03-definitions.md#311-key"
+          }
+        },
+        "types": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/type"
+          },
+          "maxProperties": 64,
+          "description": "Types used more than once, by name.",
+          "externalDocs": {
+            "description": "03 §3.4",
+            "url": "../../spec/03-definitions.md#34-types"
+          }
+        },
+        "readers": {
+          "type": "array",
+          "items": {
+            "title": "path",
+            "type": "string",
+            "description": "A path from the top of a record: `author`, `slot`, `body.<field>`.",
+            "externalDocs": {
+              "description": "03 §4",
+              "url": "../../spec/03-definitions.md#4-paths"
+            },
+            "maxLength": 69
+          },
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "description": "The only ones relays serve its records to, by where a record names them. Absent: anyone.",
+          "externalDocs": {
+            "description": "03 §3.7",
+            "url": "../../spec/03-definitions.md#37-readers"
+          }
+        },
+        "unlisted": {
+          "title": "path",
+          "type": "string",
+          "description": "Where the value is that one must know to find its records.",
+          "externalDocs": {
+            "description": "03 §3.8",
+            "url": "../../spec/03-definitions.md#38-unlisted"
+          },
+          "maxLength": 69
+        },
+        "scope": {
+          "type": "array",
+          "items": {
+            "title": "path",
+            "type": "string",
+            "description": "A path from the top of a record: `author`, `slot`, `body.<field>`.",
+            "externalDocs": {
+              "description": "03 §4",
+              "url": "../../spec/03-definitions.md#4-paths"
+            },
+            "maxLength": 69
+          },
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "description": "The values that signers ask about, and permissions narrow to.",
+          "externalDocs": {
+            "description": "03 §3.10",
+            "url": "../../spec/03-definitions.md#310-scope"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "body"
+      ],
+      "additionalProperties": false,
+      "description": "The rules for one kind of record, such as posts: which fields it has, what they hold, and how relays keep and index it. Anyone can write one. Its hash is the kind’s id, which each record of that kind has as its `kind`.",
+      "externalDocs": {
+        "description": "03 §3",
+        "url": "../../spec/03-definitions.md#3-members"
+      }
+    },
+    "type": {
+      "title": "Type",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "string",
+              "description": "Text.",
+              "externalDocs": {
+                "description": "03 §5.1",
+                "url": "../../spec/03-definitions.md#51-string"
+              }
+            },
+            {
+              "const": "integer",
+              "description": "A whole number.",
+              "externalDocs": {
+                "description": "03 §5.2",
+                "url": "../../spec/03-definitions.md#52-integer"
+              }
+            },
+            {
+              "const": "boolean",
+              "description": "`true` or `false`.",
+              "externalDocs": {
+                "description": "03 §5.3",
+                "url": "../../spec/03-definitions.md#53-boolean"
+              }
+            },
+            {
+              "const": "timestamp",
+              "description": "A time in UTC, always `YYYY-MM-DDTHH:MM:SS.sssZ`.",
+              "externalDocs": {
+                "description": "03 §5.4",
+                "url": "../../spec/03-definitions.md#54-timestamp"
+              }
+            },
+            {
+              "const": "identity",
+              "description": "An identity, by its DID.",
+              "externalDocs": {
+                "description": "03 §5.5",
+                "url": "../../spec/03-definitions.md#55-identity"
+              }
+            },
+            {
+              "const": "id",
+              "description": "A record’s id.",
+              "externalDocs": {
+                "description": "03 §5.6",
+                "url": "../../spec/03-definitions.md#56-id"
+              }
+            },
+            {
+              "const": "address",
+              "description": "The `ankh:` URI of an addressable record.",
+              "externalDocs": {
+                "description": "03 §5.7",
+                "url": "../../spec/03-definitions.md#57-address"
+              }
+            },
+            {
+              "const": "cid",
+              "description": "Any CID: the hash of some bytes.",
+              "externalDocs": {
+                "description": "03 §5.8",
+                "url": "../../spec/03-definitions.md#58-cid"
+              }
+            },
+            {
+              "const": "key",
+              "description": "A key, with its type inside it.",
+              "externalDocs": {
+                "description": "03 §5.9",
+                "url": "../../spec/03-definitions.md#59-key"
+              }
+            },
+            {
+              "const": "url",
+              "description": "An absolute URL or URI.",
+              "externalDocs": {
+                "description": "03 §5.10",
+                "url": "../../spec/03-definitions.md#510-url"
+              }
+            },
+            {
+              "const": "base64url",
+              "description": "Bytes, in base64url.",
+              "externalDocs": {
+                "description": "03 §5.11",
+                "url": "../../spec/03-definitions.md#511-base64url"
+              }
+            },
+            {
+              "const": "ciphertext",
+              "description": "Something encrypted, with the type of its cipher inside it.",
+              "externalDocs": {
+                "description": "03 §5.18",
+                "url": "../../spec/03-definitions.md#518-ciphertext"
+              }
+            },
+            {
+              "const": "encrypted",
+              "description": "A value that only the record’s author can open.",
+              "externalDocs": {
+                "description": "03 §5.19",
+                "url": "../../spec/03-definitions.md#519-encrypted"
+              }
+            },
+            {
+              "const": "sealed",
+              "description": "A signed record that only one identity can open.",
+              "externalDocs": {
+                "description": "03 §5.20",
+                "url": "../../spec/03-definitions.md#520-sealed"
+              }
+            },
+            {
+              "const": "array",
+              "description": "A list, its elements all of one type.",
+              "externalDocs": {
+                "description": "03 §5.12",
+                "url": "../../spec/03-definitions.md#512-array"
+              }
+            },
+            {
+              "const": "object",
+              "description": "An object with the members it names.",
+              "externalDocs": {
+                "description": "03 §5.13",
+                "url": "../../spec/03-definitions.md#513-object"
+              }
+            },
+            {
+              "const": "map",
+              "description": "An object with any members, all of one type.",
+              "externalDocs": {
+                "description": "03 §5.14",
+                "url": "../../spec/03-definitions.md#514-map"
+              }
+            },
+            {
+              "const": "ref",
+              "description": "Whatever the type of that name in `types` holds.",
+              "externalDocs": {
+                "description": "03 §5.15",
+                "url": "../../spec/03-definitions.md#515-ref"
+              }
+            },
+            {
+              "const": "union",
+              "description": "One of several types.",
+              "externalDocs": {
+                "description": "03 §5.16",
+                "url": "../../spec/03-definitions.md#516-union"
+              }
+            },
+            {
+              "const": "filter",
+              "description": "A query’s `where`.",
+              "externalDocs": {
+                "description": "03 §5.17",
+                "url": "../../spec/03-definitions.md#517-filter"
+              }
+            }
+          ],
+          "description": "What it holds.",
+          "externalDocs": {
+            "description": "03 §5",
+            "url": "../../spec/03-definitions.md#5-types"
+          }
+        },
+        "min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The least it may be, or the shortest.",
+          "externalDocs": {
+            "description": "03 §5",
+            "url": "../../spec/03-definitions.md#5-types"
+          }
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The most it may be, or the longest.",
+          "externalDocs": {
+            "description": "03 §5",
+            "url": "../../spec/03-definitions.md#5-types"
+          }
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "description": "The only values it may have.",
+          "externalDocs": {
+            "description": "03 §5.1",
+            "url": "../../spec/03-definitions.md#51-string"
+          }
+        },
+        "of": {
+          "$ref": "#/$defs/type",
+          "description": "The type of what’s in it.",
+          "externalDocs": {
+            "description": "03 §5.12",
+            "url": "../../spec/03-definitions.md#512-array"
+          }
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/type"
+          },
+          "maxProperties": 64,
+          "description": "The object’s members, each with its type.",
+          "externalDocs": {
+            "description": "03 §5.13",
+            "url": "../../spec/03-definitions.md#513-object"
+          }
+        },
+        "required": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "description": "The members it must have.",
+          "externalDocs": {
+            "description": "03 §5.13",
+            "url": "../../spec/03-definitions.md#513-object"
+          }
+        },
+        "requiredAny": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "minItems": 2,
+            "maxItems": 16,
+            "uniqueItems": true
+          },
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "description": "Groups of members, of each of which it must have one.",
+          "externalDocs": {
+            "description": "03 §5.13",
+            "url": "../../spec/03-definitions.md#513-object"
+          }
+        },
+        "unique": {
+          "type": "boolean",
+          "description": "No two elements are the same.",
+          "externalDocs": {
+            "description": "03 §5.12",
+            "url": "../../spec/03-definitions.md#512-array"
+          }
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 69,
+          "description": "For a `ref`, the name of the type. For a `sealed` field, the path to whom it’s sealed to.",
+          "externalDocs": {
+            "description": "03 §5.15",
+            "url": "../../spec/03-definitions.md#515-ref"
+          }
+        },
+        "key": {
+          "title": "path",
+          "type": "string",
+          "description": "The path to the name of the encryption key that opens it.",
+          "externalDocs": {
+            "description": "03 §5.19",
+            "url": "../../spec/03-definitions.md#519-encrypted"
+          },
+          "maxLength": 69
+        },
+        "kind": {
+          "title": "path",
+          "type": "string",
+          "description": "The path to the kind of the record sealed in it.",
+          "externalDocs": {
+            "description": "03 §5.20",
+            "url": "../../spec/03-definitions.md#520-sealed"
+          },
+          "maxLength": 69
+        },
+        "pattern": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "A regular expression (I-Regexp) that the whole string must match.",
+          "externalDocs": {
+            "description": "03 §5.1",
+            "url": "../../spec/03-definitions.md#51-string"
+          }
+        },
+        "variants": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/type"
+          },
+          "maxProperties": 64,
+          "description": "The objects it may be, by the name each has in `variant`.",
+          "externalDocs": {
+            "description": "03 §5.16",
+            "url": "../../spec/03-definitions.md#516-union"
+          }
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "title": "path",
+            "type": "string",
+            "description": "A path from the top of a record: `author`, `slot`, `body.<field>`.",
+            "externalDocs": {
+              "description": "03 §4",
+              "url": "../../spec/03-definitions.md#4-paths"
+            },
+            "maxLength": 69
+          },
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "description": "What the slot is made from: it’s the hash of these parts of the record.",
+          "externalDocs": {
+            "description": "03 §3.2",
+            "url": "../../spec/03-definitions.md#32-slot"
+          }
+        },
+        "role": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "oneOf": [
+              {
+                "const": "root",
+                "description": "For signing records of kinds with `key` `root`."
+              },
+              {
+                "const": "signing",
+                "description": "For signing everything else."
+              },
+              {
+                "const": "encryption",
+                "description": "For encrypting to an identity."
+              },
+              {
+                "const": "file",
+                "description": "For opening an encrypted file."
+              }
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "description": "What the key must be for.",
+          "externalDocs": {
+            "description": "03 §5.9",
+            "url": "../../spec/03-definitions.md#59-key"
+          }
+        },
+        "ratchet": {
+          "type": "boolean",
+          "description": "Versions only move forward through `values`: the one furthest along is current.",
+          "externalDocs": {
+            "description": "03 §6.1",
+            "url": "../../spec/03-definitions.md#61-ratchet"
+          }
+        },
+        "deletes": {
+          "type": "boolean",
+          "description": "Publishing the record deletes what this names.",
+          "externalDocs": {
+            "description": "03 §6.2",
+            "url": "../../spec/03-definitions.md#62-deletes"
+          }
+        },
+        "index": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "anyOf": [
+              {
+                "type": "string",
+                "oneOf": [
+                  {
+                    "const": "exact",
+                    "description": "Finds records by the whole value."
+                  },
+                  {
+                    "const": "text",
+                    "description": "Finds them by the words in it, with `$text`."
+                  },
+                  {
+                    "const": "prefix",
+                    "description": "Finds them by how its words start, with `$prefix`."
+                  },
+                  {
+                    "const": "sort",
+                    "description": "Puts them in order by it."
+                  }
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "How relays index it, so that queries can use it.",
+          "externalDocs": {
+            "description": "03 §7",
+            "url": "../../spec/03-definitions.md#7-indexes"
+          }
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "What a field may hold.",
+      "externalDocs": {
+        "description": "03 §5",
+        "url": "../../spec/03-definitions.md#5-types"
+      }
+    },
+    "query": {
+      "title": "Query",
+      "type": "object",
+      "properties": {
+        "where": {
+          "$ref": "#/$defs/filter",
+          "description": "The filter: which records to send. `{}` matches all.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "sort": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "oneOf": [
+              {
+                "const": 1,
+                "description": "Least first: oldest, or lowest."
+              },
+              {
+                "const": -1,
+                "description": "Greatest first: newest, or highest."
+              }
+            ]
+          },
+          "minProperties": 1,
+          "maxProperties": 1,
+          "description": "In what order: one path. By default the newest `published` first.",
+          "externalDocs": {
+            "description": "08 §1",
+            "url": "../../spec/08-queries.md#1-a-query"
+          }
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many records to send at most: 1 or more, but for a subscription, where 0 skips what is stored.",
+          "externalDocs": {
+            "description": "08 §1",
+            "url": "../../spec/08-queries.md#1-a-query"
+          }
+        },
+        "versions": {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "current",
+              "description": "Only the current version of each address. The default."
+            },
+            {
+              "const": "all",
+              "description": "Every version, old ones too."
+            }
+          ],
+          "description": "Which versions to send.",
+          "externalDocs": {
+            "description": "08 §4",
+            "url": "../../spec/08-queries.md#4-versions"
+          }
+        },
+        "distinct": {
+          "const": "author",
+          "description": "Only the first match of each author, in the query’s order.",
+          "externalDocs": {
+            "description": "08 §5.1",
+            "url": "../../spec/08-queries.md#51-one-of-each-author"
+          }
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "oneOf": [
+              {
+                "const": 1,
+                "description": "Send only this."
+              },
+              {
+                "const": 0,
+                "description": "Send everything but this."
+              }
+            ]
+          },
+          "description": "Which parts of each record to send, by path, and which `meta`.",
+          "externalDocs": {
+            "description": "08 §6",
+            "url": "../../spec/08-queries.md#6-fields"
+          }
+        },
+        "accept": {
+          "$ref": "#/$defs/accept"
+        },
+        "include": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/include"
+          },
+          "description": "Records to send with the page’s own, which those lead to.",
+          "externalDocs": {
+            "description": "08 §9",
+            "url": "../../spec/08-queries.md#9-includes"
+          }
+        }
+      },
+      "required": [
+        "where"
+      ],
+      "additionalProperties": false,
+      "description": "What’s asked of a relay: which records to send, in what order, and how many. It can be answered once, or as a stream.",
+      "externalDocs": {
+        "description": "08 §1",
+        "url": "../../spec/08-queries.md#1-a-query"
+      }
+    },
+    "count-query": {
+      "title": "Count query",
+      "type": "object",
+      "properties": {
+        "where": {
+          "$ref": "#/$defs/filter",
+          "description": "The filter: which records to count. `{}` matches all.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "versions": {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "current",
+              "description": "Only the current version of each address. The default."
+            },
+            {
+              "const": "all",
+              "description": "Every version, old ones too."
+            }
+          ],
+          "description": "Which versions to send.",
+          "externalDocs": {
+            "description": "08 §4",
+            "url": "../../spec/08-queries.md#4-versions"
+          }
+        },
+        "distinct": {
+          "const": "author",
+          "description": "Count who wrote what matches, each once, not the records.",
+          "externalDocs": {
+            "description": "08 §11",
+            "url": "../../spec/08-queries.md#11-counts"
+          }
+        },
+        "accept": {
+          "$ref": "#/$defs/accept"
+        },
+        "by": {
+          "type": "string",
+          "description": "A path that `where` has `$in` several values at its top level, to count what has each.",
+          "externalDocs": {
+            "description": "08 §11.2",
+            "url": "../../spec/08-queries.md#112-for-each-of-several-values"
+          }
+        },
+        "split": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 256,
+          "description": "Into how many ranges of time to split the count, each with a fingerprint.",
+          "externalDocs": {
+            "description": "08 §11.1",
+            "url": "../../spec/08-queries.md#111-splitting-by-time"
+          }
+        }
+      },
+      "required": [
+        "where"
+      ],
+      "additionalProperties": false,
+      "description": "What’s asked of `/count`: how many records match, or how many people wrote them.",
+      "externalDocs": {
+        "description": "08 §11",
+        "url": "../../spec/08-queries.md#11-counts"
+      }
+    },
+    "filter": {
+      "title": "Filter",
+      "type": "object",
+      "properties": {
+        "$and": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/filter"
+          },
+          "description": "Matches every one of these filters.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$or": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/filter"
+          },
+          "description": "Matches at least one of these filters.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$text": {
+          "type": "string",
+          "description": "Full text search of everything indexed `text`.",
+          "externalDocs": {
+            "description": "08 §3",
+            "url": "../../spec/08-queries.md#3-full-text"
+          }
+        }
+      },
+      "patternProperties": {
+        "^[^$]": {
+          "$ref": "#/$defs/condition"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Conditions on a record, by path. It matches if all of them do.",
+      "externalDocs": {
+        "description": "08 §2",
+        "url": "../../spec/08-queries.md#2-filters"
+      }
+    },
+    "condition": {
+      "title": "Condition",
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "integer",
+            "boolean"
+          ],
+          "description": "The value it must equal.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        {
+          "$ref": "#/$defs/operators"
+        }
+      ],
+      "description": "What must be there: a value, or operators.",
+      "externalDocs": {
+        "description": "08 §2",
+        "url": "../../spec/08-queries.md#2-filters"
+      }
+    },
+    "operators": {
+      "title": "Operators",
+      "type": "object",
+      "properties": {
+        "$eq": {
+          "type": [
+            "string",
+            "integer",
+            "boolean"
+          ],
+          "description": "Equals this.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$ne": {
+          "type": [
+            "string",
+            "integer",
+            "boolean"
+          ],
+          "description": "Doesn’t equal this, or is absent.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$in": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "integer",
+                  "boolean"
+                ]
+              }
+            },
+            {
+              "$ref": "#/$defs/subquery"
+            },
+            {
+              "$ref": "#/$defs/page-values"
+            }
+          ],
+          "description": "Equals one of these.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$nin": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "integer",
+                  "boolean"
+                ]
+              }
+            },
+            {
+              "$ref": "#/$defs/subquery"
+            },
+            {
+              "$ref": "#/$defs/page-values"
+            }
+          ],
+          "description": "Equals none of these, or is absent.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$all": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "integer",
+              "boolean"
+            ]
+          },
+          "description": "Is an array with every one of these.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$only": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "integer",
+              "boolean"
+            ]
+          },
+          "description": "Has values, all of them among these.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$gt": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Is greater than this.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$gte": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Is this or greater.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$lt": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Is less than this.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$lte": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "Is this or less.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$exists": {
+          "type": "boolean",
+          "description": "Is there (`true`), or isn’t (`false`).",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$elemMatch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/operators"
+            },
+            {
+              "$ref": "#/$defs/filter"
+            }
+          ],
+          "description": "Is an array with one element that matches this.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$not": {
+          "$ref": "#/$defs/operators",
+          "description": "Doesn’t match these operators.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        },
+        "$prefix": {
+          "type": "string",
+          "description": "Has a word that starts with this.",
+          "externalDocs": {
+            "description": "08 §2",
+            "url": "../../spec/08-queries.md#2-filters"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "description": "What a value must be. All of them apply.",
+      "externalDocs": {
+        "description": "08 §2",
+        "url": "../../spec/08-queries.md#2-filters"
+      }
+    },
+    "subquery": {
+      "title": "Subquery",
+      "type": "object",
+      "properties": {
+        "$from": {
+          "$ref": "#/$defs/filter",
+          "description": "Which records to take the values from.",
+          "externalDocs": {
+            "description": "08 §8",
+            "url": "../../spec/08-queries.md#8-joins"
+          }
+        },
+        "$select": {
+          "title": "path",
+          "type": "string",
+          "description": "Where in them the values are.",
+          "externalDocs": {
+            "description": "08 §8",
+            "url": "../../spec/08-queries.md#8-joins"
+          }
+        }
+      },
+      "required": [
+        "$from",
+        "$select"
+      ],
+      "additionalProperties": false,
+      "description": "The values other records hold.",
+      "externalDocs": {
+        "description": "08 §8",
+        "url": "../../spec/08-queries.md#8-joins"
+      }
+    },
+    "page-values": {
+      "title": "The page’s values",
+      "type": "object",
+      "properties": {
+        "$select": {
+          "title": "path",
+          "type": "string",
+          "description": "Where in the page’s own records the values are.",
+          "externalDocs": {
+            "description": "08 §9",
+            "url": "../../spec/08-queries.md#9-includes"
+          }
+        }
+      },
+      "required": [
+        "$select"
+      ],
+      "additionalProperties": false,
+      "description": "The values the page’s own records hold.",
+      "externalDocs": {
+        "description": "08 §9",
+        "url": "../../spec/08-queries.md#9-includes"
+      }
+    },
+    "include": {
+      "title": "Include",
+      "type": "object",
+      "properties": {
+        "where": {
+          "$ref": "#/$defs/filter",
+          "description": "What to send, by one `$select` of the page’s values.",
+          "externalDocs": {
+            "description": "08 §9",
+            "url": "../../spec/08-queries.md#9-includes"
+          }
+        },
+        "versions": {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "current",
+              "description": "Only the current version of each address. The default."
+            },
+            {
+              "const": "all",
+              "description": "Every version, old ones too."
+            }
+          ],
+          "description": "Which versions to send.",
+          "externalDocs": {
+            "description": "08 §4",
+            "url": "../../spec/08-queries.md#4-versions"
+          }
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "oneOf": [
+              {
+                "const": 1,
+                "description": "Send only this."
+              },
+              {
+                "const": 0,
+                "description": "Send everything but this."
+              }
+            ]
+          },
+          "description": "Which parts of each record to send, by path, and which `meta`.",
+          "externalDocs": {
+            "description": "08 §6",
+            "url": "../../spec/08-queries.md#6-fields"
+          }
+        }
+      },
+      "required": [
+        "where"
+      ],
+      "additionalProperties": false,
+      "description": "Records that a page’s records lead to.",
+      "externalDocs": {
+        "description": "08 §9",
+        "url": "../../spec/08-queries.md#9-includes"
+      }
+    },
+    "accept": {
+      "title": "Accept",
+      "type": "object",
+      "properties": {
+        "did": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "DID methods. By default `key`.",
+          "externalDocs": {
+            "description": "08 §7",
+            "url": "../../spec/08-queries.md#7-accept"
+          }
+        },
+        "root": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Types of root key.",
+          "externalDocs": {
+            "description": "08 §7",
+            "url": "../../spec/08-queries.md#7-accept"
+          }
+        },
+        "signing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Types of signing key.",
+          "externalDocs": {
+            "description": "08 §7",
+            "url": "../../spec/08-queries.md#7-accept"
+          }
+        },
+        "encryption": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Types of encryption key.",
+          "externalDocs": {
+            "description": "08 §7",
+            "url": "../../spec/08-queries.md#7-accept"
+          }
+        },
+        "cid": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Types of CID.",
+          "externalDocs": {
+            "description": "08 §7",
+            "url": "../../spec/08-queries.md#7-accept"
+          }
+        }
+      },
+      "description": "The forms the client can use. Records in others aren’t sent.",
+      "externalDocs": {
+        "description": "08 §7",
+        "url": "../../spec/08-queries.md#7-accept"
+      }
+    },
+    "page": {
+      "title": "Page",
+      "type": "object",
+      "properties": {
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/result"
+          },
+          "description": "The records that match, in order.",
+          "externalDocs": {
+            "description": "08 §1",
+            "url": "../../spec/08-queries.md#1-a-query"
+          }
+        },
+        "included": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/result"
+          },
+          "description": "What the query’s `include` found.",
+          "externalDocs": {
+            "description": "08 §9",
+            "url": "../../spec/08-queries.md#9-includes"
+          }
+        },
+        "next": {
+          "type": "string",
+          "description": "A cursor to the next page, for `after`. Absent: this was the last.",
+          "externalDocs": {
+            "description": "08 §5",
+            "url": "../../spec/08-queries.md#5-paging"
+          }
+        },
+        "incomplete": {
+          "const": true,
+          "description": "More was included than the relay’s limits let it send.",
+          "externalDocs": {
+            "description": "08 §9",
+            "url": "../../spec/08-queries.md#9-includes"
+          }
+        }
+      },
+      "required": [
+        "records"
+      ],
+      "additionalProperties": false,
+      "description": "The answer to a query.",
+      "externalDocs": {
+        "description": "08 §1",
+        "url": "../../spec/08-queries.md#1-a-query"
+      }
+    },
+    "count": {
+      "title": "Count",
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many records match.",
+          "externalDocs": {
+            "description": "08 §11",
+            "url": "../../spec/08-queries.md#11-counts"
+          }
+        },
+        "by": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "description": "With `by`: how many match with each of the values, in the order of `$in`.",
+          "externalDocs": {
+            "description": "08 §11.2",
+            "url": "../../spec/08-queries.md#112-for-each-of-several-values"
+          }
+        },
+        "approximate": {
+          "const": true,
+          "description": "The count is an estimate.",
+          "externalDocs": {
+            "description": "08 §11",
+            "url": "../../spec/08-queries.md#11-counts"
+          }
+        },
+        "ranges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count-range"
+          },
+          "description": "The count in ranges of time, oldest first, if the query has `split`.",
+          "externalDocs": {
+            "description": "08 §11.1",
+            "url": "../../spec/08-queries.md#111-splitting-by-time"
+          }
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "additionalProperties": false,
+      "description": "The answer to `/count`.",
+      "externalDocs": {
+        "description": "08 §11",
+        "url": "../../spec/08-queries.md#11-counts"
+      }
+    },
+    "count-range": {
+      "title": "Range of a count",
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/timestamp",
+          "description": "The `updated` of its first record. It goes up to the next range’s `from`.",
+          "externalDocs": {
+            "description": "08 §11.1",
+            "url": "../../spec/08-queries.md#111-splitting-by-time"
+          }
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many records are in it.",
+          "externalDocs": {
+            "description": "08 §11.1",
+            "url": "../../spec/08-queries.md#111-splitting-by-time"
+          }
+        },
+        "fingerprint": {
+          "$ref": "#/$defs/cid",
+          "description": "A hash of the ids of its records: the same as yours if you have the same ones.",
+          "externalDocs": {
+            "description": "08 §11.1",
+            "url": "../../spec/08-queries.md#111-splitting-by-time"
+          }
+        }
+      },
+      "required": [
+        "from",
+        "count",
+        "fingerprint"
+      ],
+      "additionalProperties": false,
+      "description": "Some of what a split count counted, by time.",
+      "externalDocs": {
+        "description": "08 §11.1",
+        "url": "../../spec/08-queries.md#111-splitting-by-time"
+      }
+    },
+    "publish": {
+      "title": "Request to publish",
+      "type": "object",
+      "properties": {
+        "record": {
+          "$ref": "#/$defs/record",
+          "description": "The record to publish.",
+          "externalDocs": {
+            "description": "07 §2",
+            "url": "../../spec/07-relays.md#2-publishing-records"
+          }
+        },
+        "definitions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/definition"
+          },
+          "minItems": 1,
+          "description": "The definition of its kind, and of each kind it deletes from.",
+          "externalDocs": {
+            "description": "07 §2",
+            "url": "../../spec/07-relays.md#2-publishing-records"
+          }
+        },
+        "replaces": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/cid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The version it replaces, by id, or `null` for none. The relay refuses the record if another is current.",
+          "externalDocs": {
+            "description": "07 §2.1",
+            "url": "../../spec/07-relays.md#21-replacing-a-version"
+          }
+        }
+      },
+      "required": [
+        "record",
+        "definitions"
+      ],
+      "additionalProperties": false,
+      "description": "A record, with the definitions it’s checked against.",
+      "externalDocs": {
+        "description": "07 §2",
+        "url": "../../spec/07-relays.md#2-publishing-records"
+      }
+    },
+    "published": {
+      "title": "Answer to publishing",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/cid",
+          "description": "The record’s id.",
+          "externalDocs": {
+            "description": "07 §2",
+            "url": "../../spec/07-relays.md#2-publishing-records"
+          }
+        },
+        "duplicate": {
+          "const": true,
+          "description": "The relay had it already.",
+          "externalDocs": {
+            "description": "07 §2",
+            "url": "../../spec/07-relays.md#2-publishing-records"
+          }
+        },
+        "current": {
+          "$ref": "#/$defs/cid",
+          "description": "The address’s current version, when this isn’t it.",
+          "externalDocs": {
+            "description": "07 §2",
+            "url": "../../spec/07-relays.md#2-publishing-records"
+          }
+        },
+        "unindexed": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "The indexes its kind asks for that the relay skips, by path.",
+          "externalDocs": {
+            "description": "08 §13",
+            "url": "../../spec/08-queries.md#13-what-relays-index"
+          }
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "description": "What the relay did with the record.",
+      "externalDocs": {
+        "description": "07 §2",
+        "url": "../../spec/07-relays.md#2-publishing-records"
+      }
+    },
+    "error": {
+      "title": "Error",
+      "type": "object",
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/failure",
+          "description": "What went wrong.",
+          "externalDocs": {
+            "description": "07 §1.6",
+            "url": "../../spec/07-relays.md#16-errors"
+          }
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "additionalProperties": false,
+      "description": "Why a relay refused a request.",
+      "externalDocs": {
+        "description": "07 §1.6",
+        "url": "../../spec/07-relays.md#16-errors"
+      }
+    },
+    "failure": {
+      "title": "What went wrong",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "invalid",
+              "description": "Malformed, or against a rule.",
+              "externalDocs": {
+                "description": "02 §8",
+                "url": "../../spec/02-records.md#8-validation"
+              }
+            },
+            {
+              "const": "auth-required",
+              "description": "Say who you are, or the auth was refused.",
+              "externalDocs": {
+                "description": "09 §7",
+                "url": "../../spec/09-authentication.md#7-relays"
+              }
+            },
+            {
+              "const": "blocked",
+              "description": "The author or client is blocked.",
+              "externalDocs": {
+                "description": "07 §1.6",
+                "url": "../../spec/07-relays.md#16-errors"
+              }
+            },
+            {
+              "const": "restricted",
+              "description": "The identity isn’t allowed, or its token is for other operations.",
+              "externalDocs": {
+                "description": "10 §1",
+                "url": "../../spec/10-policy.md#1-relay-information"
+              }
+            },
+            {
+              "const": "key-revoked",
+              "description": "The key may have leaked, so nothing more is taken from it.",
+              "externalDocs": {
+                "description": "01 §8",
+                "url": "../../spec/01-keys.md#8-what-relays-and-clients-do"
+              }
+            },
+            {
+              "const": "key-expired",
+              "description": "It was made after the key’s `until`.",
+              "externalDocs": {
+                "description": "01 §8",
+                "url": "../../spec/01-keys.md#8-what-relays-and-clients-do"
+              }
+            },
+            {
+              "const": "future",
+              "description": "Its time is over 10 minutes ahead of the relay’s clock, or too far ahead to schedule.",
+              "externalDocs": {
+                "description": "07 §2",
+                "url": "../../spec/07-relays.md#2-publishing-records"
+              }
+            },
+            {
+              "const": "challenge-required",
+              "description": "Meet one of `challenges` first.",
+              "externalDocs": {
+                "description": "10 §2",
+                "url": "../../spec/10-policy.md#2-challenges"
+              }
+            },
+            {
+              "const": "refused",
+              "description": "None of the relay’s rules takes it.",
+              "externalDocs": {
+                "description": "10 §1.1",
+                "url": "../../spec/10-policy.md#11-which-records-it-takes"
+              }
+            },
+            {
+              "const": "key-missing",
+              "description": "The relay lacks the key record: publish that first.",
+              "externalDocs": {
+                "description": "07 §3",
+                "url": "../../spec/07-relays.md#3-keys"
+              }
+            },
+            {
+              "const": "conflict",
+              "description": "The version it replaces isn’t the current one.",
+              "externalDocs": {
+                "description": "07 §2.1",
+                "url": "../../spec/07-relays.md#21-replacing-a-version"
+              }
+            },
+            {
+              "const": "not-found",
+              "description": "The relay has no such definition, scheduled record, registration or file.",
+              "externalDocs": {
+                "description": "07 §4.1",
+                "url": "../../spec/07-relays.md#41-serving-definitions"
+              }
+            },
+            {
+              "const": "deleted",
+              "description": "It was deleted.",
+              "externalDocs": {
+                "description": "04 §5",
+                "url": "../../spec/04-versions.md#5-deletion"
+              }
+            },
+            {
+              "const": "expired",
+              "description": "It has ended.",
+              "externalDocs": {
+                "description": "04 §4",
+                "url": "../../spec/04-versions.md#4-expiration"
+              }
+            },
+            {
+              "const": "too-large",
+              "description": "It’s over a limit.",
+              "externalDocs": {
+                "description": "10 §1.2",
+                "url": "../../spec/10-policy.md#12-limits"
+              }
+            },
+            {
+              "const": "unsupported",
+              "description": "It has a form, or asks for something, that the relay can’t do.",
+              "externalDocs": {
+                "description": "08 §13",
+                "url": "../../spec/08-queries.md#13-what-relays-index"
+              }
+            },
+            {
+              "const": "rate-limited",
+              "description": "Too many requests. See `Retry-After`.",
+              "externalDocs": {
+                "description": "07 §1.6",
+                "url": "../../spec/07-relays.md#16-errors"
+              }
+            },
+            {
+              "const": "failed",
+              "description": "The relay failed.",
+              "externalDocs": {
+                "description": "07 §1.6",
+                "url": "../../spec/07-relays.md#16-errors"
+              }
+            }
+          ],
+          "description": "The same everywhere, to act on.",
+          "externalDocs": {
+            "description": "07 §1.6",
+            "url": "../../spec/07-relays.md#16-errors"
+          }
+        },
+        "message": {
+          "type": "string",
+          "description": "The same, for people.",
+          "externalDocs": {
+            "description": "07 §1.6",
+            "url": "../../spec/07-relays.md#16-errors"
+          }
+        },
+        "key": {
+          "$ref": "#/$defs/cid",
+          "description": "With `key-missing`: the name of the key whose record is missing.",
+          "externalDocs": {
+            "description": "07 §3",
+            "url": "../../spec/07-relays.md#3-keys"
+          }
+        },
+        "current": {
+          "$ref": "#/$defs/cid",
+          "description": "With `conflict`: the address’s current version.",
+          "externalDocs": {
+            "description": "07 §2.1",
+            "url": "../../spec/07-relays.md#21-replacing-a-version"
+          }
+        },
+        "challenges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/challenge"
+          },
+          "description": "With `challenge-required`: what would let the request through, any one of them.",
+          "externalDocs": {
+            "description": "10 §2",
+            "url": "../../spec/10-policy.md#2-challenges"
+          }
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "description": "Why a relay refused something, or failed.",
+      "externalDocs": {
+        "description": "07 §1.6",
+        "url": "../../spec/07-relays.md#16-errors"
+      }
+    },
+    "scheduled": {
+      "title": "Scheduled records",
+      "type": "object",
+      "properties": {
+        "scheduled": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/cid",
+                "description": "The record’s id, to get or cancel it by.",
+                "externalDocs": {
+                  "description": "07 §7.3",
+                  "url": "../../spec/07-relays.md#73-listing-and-canceling"
+                }
+              },
+              "kind": {
+                "$ref": "#/$defs/kind",
+                "description": "The record’s kind.",
+                "externalDocs": {
+                  "description": "07 §7.3",
+                  "url": "../../spec/07-relays.md#73-listing-and-canceling"
+                }
+              },
+              "time": {
+                "$ref": "#/$defs/timestamp",
+                "description": "When it’s to be published: the record’s time.",
+                "externalDocs": {
+                  "description": "07 §7.3",
+                  "url": "../../spec/07-relays.md#73-listing-and-canceling"
+                }
+              },
+              "error": {
+                "$ref": "#/$defs/failure",
+                "description": "Why it failed when its time came. Absent: it waits.",
+                "externalDocs": {
+                  "description": "07 §7.2",
+                  "url": "../../spec/07-relays.md#72-when-its-time-comes"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "time"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The identity’s scheduled records, the earliest first.",
+          "externalDocs": {
+            "description": "07 §7.3",
+            "url": "../../spec/07-relays.md#73-listing-and-canceling"
+          }
+        }
+      },
+      "required": [
+        "scheduled"
+      ],
+      "additionalProperties": false,
+      "description": "What an identity has scheduled, and what failed.",
+      "externalDocs": {
+        "description": "07 §7.3",
+        "url": "../../spec/07-relays.md#73-listing-and-canceling"
+      }
+    },
+    "challenge": {
+      "title": "Challenge",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "work",
+              "description": "Proof of work: give the record more, and send again.",
+              "externalDocs": {
+                "description": "10 §2",
+                "url": "../../spec/10-policy.md#2-challenges"
+              }
+            },
+            "alg": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]{0,63}$",
+              "description": "The algorithm to do it by.",
+              "externalDocs": {
+                "description": "02 §7",
+                "url": "../../spec/02-records.md#7-proof-of-work"
+              }
+            },
+            "id": {
+              "$ref": "#/$defs/cid",
+              "description": "The record that is short of work.",
+              "externalDocs": {
+                "description": "10 §2",
+                "url": "../../spec/10-policy.md#2-challenges"
+              }
+            },
+            "bits": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "How much work it needs.",
+              "externalDocs": {
+                "description": "02 §7",
+                "url": "../../spec/02-records.md#7-proof-of-work"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "alg",
+            "id",
+            "bits"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "url",
+              "description": "A page: do what it asks, and send again.",
+              "externalDocs": {
+                "description": "10 §2",
+                "url": "../../spec/10-policy.md#2-challenges"
+              }
+            },
+            "url": {
+              "type": "string",
+              "format": "uri",
+              "description": "The page to open.",
+              "externalDocs": {
+                "description": "10 §2",
+                "url": "../../spec/10-policy.md#2-challenges"
+              }
+            },
+            "expires": {
+              "$ref": "#/$defs/timestamp",
+              "description": "When the challenge ends.",
+              "externalDocs": {
+                "description": "10 §2",
+                "url": "../../spec/10-policy.md#2-challenges"
+              }
+            },
+            "description": {
+              "type": "string",
+              "description": "What meeting it gives, for people.",
+              "externalDocs": {
+                "description": "10 §2",
+                "url": "../../spec/10-policy.md#2-challenges"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "url",
+            "expires"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "not": {
+                "enum": [
+                  "work",
+                  "url"
+                ]
+              },
+              "description": "A later type, which clients ignore."
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ],
+      "description": "Something to do before the relay takes the request.",
+      "externalDocs": {
+        "description": "10 §2",
+        "url": "../../spec/10-policy.md#2-challenges"
+      }
+    },
+    "challenge-status": {
+      "title": "State of a challenge",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "pending",
+              "description": "Not met yet."
+            },
+            {
+              "const": "done",
+              "description": "Met: send the request again."
+            },
+            {
+              "const": "expired",
+              "description": "Over: send again for a new one."
+            }
+          ],
+          "description": "Whether it has been met.",
+          "externalDocs": {
+            "description": "10 §2",
+            "url": "../../spec/10-policy.md#2-challenges"
+          }
+        },
+        "expires": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When it ends, while it’s `pending`.",
+          "externalDocs": {
+            "description": "10 §2",
+            "url": "../../spec/10-policy.md#2-challenges"
+          }
+        },
+        "description": {
+          "type": "string",
+          "description": "What meeting it gives, for people.",
+          "externalDocs": {
+            "description": "10 §2",
+            "url": "../../spec/10-policy.md#2-challenges"
+          }
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "description": "What a `url` challenge’s page answers as JSON.",
+      "externalDocs": {
+        "description": "10 §2",
+        "url": "../../spec/10-policy.md#2-challenges"
+      }
+    },
+    "info": {
+      "title": "Relay information",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Its name, for people.",
+          "externalDocs": {
+            "description": "10 §1",
+            "url": "../../spec/10-policy.md#1-relay-information"
+          }
+        },
+        "description": {
+          "type": "string",
+          "description": "What it’s for, for people.",
+          "externalDocs": {
+            "description": "10 §1",
+            "url": "../../spec/10-policy.md#1-relay-information"
+          }
+        },
+        "icon": {
+          "type": "string",
+          "description": "The URL of an image.",
+          "externalDocs": {
+            "description": "10 §1",
+            "url": "../../spec/10-policy.md#1-relay-information"
+          }
+        },
+        "operator": {
+          "$ref": "#/$defs/identity",
+          "description": "Who runs it.",
+          "externalDocs": {
+            "description": "10 §1",
+            "url": "../../spec/10-policy.md#1-relay-information"
+          }
+        },
+        "contact": {
+          "type": "string",
+          "description": "How to reach them, as a URL.",
+          "externalDocs": {
+            "description": "10 §1",
+            "url": "../../spec/10-policy.md#1-relay-information"
+          }
+        },
+        "terms": {
+          "type": "string",
+          "description": "The URL of its rules, in words.",
+          "externalDocs": {
+            "description": "10 §1",
+            "url": "../../spec/10-policy.md#1-relay-information"
+          }
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "maxDefinitionBytes": {
+              "type": "integer",
+              "minimum": 65536,
+              "default": 65536,
+              "description": "Bytes of a request’s definitions together. At least 65,536, which it is if absent.",
+              "externalDocs": {
+                "description": "07 §2",
+                "url": "../../spec/07-relays.md#2-publishing-records"
+              }
+            },
+            "maxLimit": {
+              "type": "integer",
+              "minimum": 100,
+              "default": 100,
+              "description": "Records sent, whatever `limit`. At least 100, which it is if absent.",
+              "externalDocs": {
+                "description": "08 §1",
+                "url": "../../spec/08-queries.md#1-a-query"
+              }
+            },
+            "maxSubscriptions": {
+              "type": "integer",
+              "minimum": 20,
+              "default": 20,
+              "description": "Open subscriptions of one client. At least 20, which it is if absent.",
+              "externalDocs": {
+                "description": "08 §10",
+                "url": "../../spec/08-queries.md#10-subscriptions"
+              }
+            },
+            "maxQueryBytes": {
+              "type": "integer",
+              "minimum": 4194304,
+              "default": 4194304,
+              "description": "Bytes of a query’s body. At least 4,194,304, which it is if absent.",
+              "externalDocs": {
+                "description": "10 §1.2",
+                "url": "../../spec/10-policy.md#12-limits"
+              }
+            },
+            "maxConditions": {
+              "type": "integer",
+              "minimum": 100,
+              "default": 100,
+              "description": "Conditions in a query. At least 100, which it is if absent.",
+              "externalDocs": {
+                "description": "10 §1.2",
+                "url": "../../spec/10-policy.md#12-limits"
+              }
+            },
+            "maxQueryValues": {
+              "type": "integer",
+              "minimum": 1000,
+              "default": 1000,
+              "description": "Values in one `$in`, `$nin`, `$all`, `$only` or include. At least 1,000, which it is if absent.",
+              "externalDocs": {
+                "description": "10 §1.2",
+                "url": "../../spec/10-policy.md#12-limits"
+              }
+            },
+            "maxSubqueries": {
+              "type": "integer",
+              "minimum": 4,
+              "default": 4,
+              "description": "Subqueries in a query. At least 4, which it is if absent.",
+              "externalDocs": {
+                "description": "08 §8",
+                "url": "../../spec/08-queries.md#8-joins"
+              }
+            },
+            "maxSubqueryValues": {
+              "type": "integer",
+              "minimum": 10000,
+              "default": 10000,
+              "description": "Values of all of a query’s subqueries. At least 10,000, which it is if absent.",
+              "externalDocs": {
+                "description": "08 §8",
+                "url": "../../spec/08-queries.md#8-joins"
+              }
+            },
+            "maxIncludes": {
+              "type": "integer",
+              "minimum": 8,
+              "default": 8,
+              "description": "Includes in a query. At least 8, which it is if absent.",
+              "externalDocs": {
+                "description": "08 §9",
+                "url": "../../spec/08-queries.md#9-includes"
+              }
+            },
+            "maxIncluded": {
+              "type": "integer",
+              "minimum": 1000,
+              "default": 1000,
+              "description": "Records included with a page. At least 1,000, which it is if absent.",
+              "externalDocs": {
+                "description": "08 §9",
+                "url": "../../spec/08-queries.md#9-includes"
+              }
+            },
+            "maxScheduled": {
+              "type": "integer",
+              "minimum": 100,
+              "default": 100,
+              "description": "Records an identity has scheduled, failed ones too. At least 100, which it is if absent.",
+              "externalDocs": {
+                "description": "07 §7.1",
+                "url": "../../spec/07-relays.md#71-scheduling"
+              }
+            },
+            "maxScheduleDays": {
+              "type": "integer",
+              "minimum": 90,
+              "default": 90,
+              "description": "Days ahead that a record can be scheduled. At least 90, which it is if absent.",
+              "externalDocs": {
+                "description": "07 §7.1",
+                "url": "../../spec/07-relays.md#71-scheduling"
+              }
+            },
+            "maxRegistrations": {
+              "type": "integer",
+              "minimum": 20,
+              "default": 20,
+              "description": "An identity’s registrations for push notifications. At least 20, which it is if absent.",
+              "externalDocs": {
+                "description": "13 §1.1",
+                "url": "../../spec/13-push.md#11-registering"
+              }
+            },
+            "maxPushQueries": {
+              "type": "integer",
+              "minimum": 10,
+              "default": 10,
+              "description": "Queries in one registration. At least 10, which it is if absent.",
+              "externalDocs": {
+                "description": "13 §1.1",
+                "url": "../../spec/13-push.md#11-registering"
+              }
+            },
+            "maxPushBytes": {
+              "type": "integer",
+              "minimum": 65536,
+              "default": 65536,
+              "description": "Bytes of a registration. At least 65,536, which it is if absent.",
+              "externalDocs": {
+                "description": "13 §1.1",
+                "url": "../../spec/13-push.md#11-registering"
+              }
+            }
+          },
+          "description": "Its limits, where they’re over the least a relay may have.",
+          "externalDocs": {
+            "description": "10 §1.2",
+            "url": "../../spec/10-policy.md#12-limits"
+          }
+        },
+        "auth": {
+          "type": "object",
+          "properties": {
+            "read": {
+              "type": "boolean",
+              "description": "Whether queries, streams and counts need authentication.",
+              "externalDocs": {
+                "description": "10 §1",
+                "url": "../../spec/10-policy.md#1-relay-information"
+              }
+            },
+            "restricted": {
+              "type": "boolean",
+              "description": "Whether only those the relay lets in may authenticate.",
+              "externalDocs": {
+                "description": "10 §1",
+                "url": "../../spec/10-policy.md#1-relay-information"
+              }
+            },
+            "work": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "The least work by this algorithm, in bits.",
+                "externalDocs": {
+                  "description": "02 §7",
+                  "url": "../../spec/02-records.md#7-proof-of-work"
+                }
+              },
+              "properties": {
+                "hashwx": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "The least work by HashWX, in bits.",
+                  "externalDocs": {
+                    "description": "02 §7.1",
+                    "url": "../../spec/02-records.md#71-hashwx"
+                  }
+                }
+              },
+              "propertyNames": {
+                "pattern": "^[a-z][a-zA-Z0-9]{0,63}$"
+              },
+              "minProperties": 1,
+              "description": "The least proof of work an `auth` record needs, in bits, by algorithm. Enough by any one of them will do.",
+              "externalDocs": {
+                "description": "10 §1.1",
+                "url": "../../spec/10-policy.md#11-which-records-it-takes"
+              }
+            }
+          },
+          "description": "What it asks of requests.",
+          "externalDocs": {
+            "description": "10 §1",
+            "url": "../../spec/10-policy.md#1-relay-information"
+          }
+        },
+        "publish": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "Which records it takes: each goes by the first rule that matches it. Absent: every record.",
+          "externalDocs": {
+            "description": "10 §1.1",
+            "url": "../../spec/10-policy.md#11-which-records-it-takes"
+          }
+        },
+        "meta": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "integer",
+                  "string",
+                  "boolean",
+                  "timestamp"
+                ],
+                "description": "What the field holds.",
+                "externalDocs": {
+                  "description": "10 §1",
+                  "url": "../../spec/10-policy.md#1-relay-information"
+                }
+              },
+              "description": {
+                "type": "string",
+                "description": "What the field says, for people.",
+                "externalDocs": {
+                  "description": "10 §1",
+                  "url": "../../spec/10-policy.md#1-relay-information"
+                }
+              },
+              "sort": {
+                "type": "boolean",
+                "description": "Whether queries can sort by it.",
+                "externalDocs": {
+                  "description": "02 §4.8",
+                  "url": "../../spec/02-records.md#48-a-relays-own"
+                }
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "description": "A `meta` field of the relay’s own.",
+            "externalDocs": {
+              "description": "10 §1",
+              "url": "../../spec/10-policy.md#1-relay-information"
+            }
+          },
+          "description": "The `meta` fields of its own, by name.",
+          "externalDocs": {
+            "description": "10 §1",
+            "url": "../../spec/10-policy.md#1-relay-information"
+          }
+        },
+        "accept": {
+          "type": "object",
+          "properties": {
+            "did": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "DID methods.",
+              "externalDocs": {
+                "description": "08 §7",
+                "url": "../../spec/08-queries.md#7-accept"
+              }
+            },
+            "root": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Types of root key.",
+              "externalDocs": {
+                "description": "08 §7",
+                "url": "../../spec/08-queries.md#7-accept"
+              }
+            },
+            "signing": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Types of signing key.",
+              "externalDocs": {
+                "description": "08 §7",
+                "url": "../../spec/08-queries.md#7-accept"
+              }
+            },
+            "encryption": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Types of encryption key.",
+              "externalDocs": {
+                "description": "08 §7",
+                "url": "../../spec/08-queries.md#7-accept"
+              }
+            },
+            "cid": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Types of CID.",
+              "externalDocs": {
+                "description": "08 §7",
+                "url": "../../spec/08-queries.md#7-accept"
+              }
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The members a record may have.",
+              "externalDocs": {
+                "description": "02 §2",
+                "url": "../../spec/02-records.md#2-the-envelope"
+              }
+            },
+            "indexModes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The ways it can index a field.",
+              "externalDocs": {
+                "description": "03 §7",
+                "url": "../../spec/03-definitions.md#7-indexes"
+              }
+            }
+          },
+          "description": "The forms it takes, if more than every relay does.",
+          "externalDocs": {
+            "description": "10 §1",
+            "url": "../../spec/10-policy.md#1-relay-information"
+          }
+        },
+        "files": {
+          "type": "object",
+          "properties": {
+            "maxBytes": {
+              "type": "integer",
+              "minimum": 16777216,
+              "default": 16777216,
+              "description": "The largest file it takes, in bytes. 16 MiB if absent, which is the least.",
+              "externalDocs": {
+                "description": "14 §7",
+                "url": "../../spec/14-files.md#7-what-it-says-of-itself"
+              }
+            },
+            "types": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The media types it takes, each whole or with `*` after the `/`. Absent: all.",
+              "externalDocs": {
+                "description": "14 §7",
+                "url": "../../spec/14-files.md#7-what-it-says-of-itself"
+              }
+            },
+            "restricted": {
+              "type": "boolean",
+              "description": "Whether only those it lets in may upload.",
+              "externalDocs": {
+                "description": "14 §7",
+                "url": "../../spec/14-files.md#7-what-it-says-of-itself"
+              }
+            },
+            "keep": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "const": "forever"
+                }
+              ],
+              "description": "Days it keeps a file at least, or `\"forever\"`.",
+              "externalDocs": {
+                "description": "14 §7",
+                "url": "../../spec/14-files.md#7-what-it-says-of-itself"
+              }
+            },
+            "resumable": {
+              "type": "boolean",
+              "description": "Whether an upload that broke off can go on.",
+              "externalDocs": {
+                "description": "14 §3",
+                "url": "../../spec/14-files.md#3-uploading"
+              }
+            }
+          },
+          "description": "What files it takes. Absent: it stores none.",
+          "externalDocs": {
+            "description": "14 §7",
+            "url": "../../spec/14-files.md#7-what-it-says-of-itself"
+          }
+        },
+        "live": {
+          "$ref": "#/$defs/live-info",
+          "description": "Its live channels, and how much they take. Absent: it has none.",
+          "externalDocs": {
+            "description": "15 §7",
+            "url": "../../spec/15-live.md#7-joining"
+          }
+        },
+        "nostr": {
+          "type": "object",
+          "properties": {},
+          "description": "It’s on Nostr too, at the same URL with `wss` for `https`. Absent: it isn’t.",
+          "externalDocs": {
+            "description": "07 §5.2",
+            "url": "../../spec/07-relays.md#52-relays-that-are-on-nostr-too"
+          }
+        }
+      },
+      "additionalProperties": {
+        "type": "object",
+        "description": "Something else the relay does, by its name, with settings of its own.",
+        "externalDocs": {
+          "description": "10 §1",
+          "url": "../../spec/10-policy.md#1-relay-information"
+        }
+      },
+      "description": "What a relay does beyond what every relay does, and what it asks.",
+      "externalDocs": {
+        "description": "10 §1",
+        "url": "../../spec/10-policy.md#1-relay-information"
+      }
+    },
+    "rule": {
+      "title": "Rule",
+      "type": "object",
+      "properties": {
+        "where": {
+          "$ref": "#/$defs/filter",
+          "description": "The records it’s for.",
+          "externalDocs": {
+            "description": "10 §1.1",
+            "url": "../../spec/10-policy.md#11-which-records-it-takes"
+          }
+        },
+        "restricted": {
+          "type": "boolean",
+          "description": "Whether it takes them only from authors it lets in.",
+          "externalDocs": {
+            "description": "10 §1.1",
+            "url": "../../spec/10-policy.md#11-which-records-it-takes"
+          }
+        },
+        "work": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The least work by this algorithm, in bits.",
+            "externalDocs": {
+              "description": "02 §7",
+              "url": "../../spec/02-records.md#7-proof-of-work"
+            }
+          },
+          "properties": {
+            "hashwx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "The least work by HashWX, in bits.",
+              "externalDocs": {
+                "description": "02 §7.1",
+                "url": "../../spec/02-records.md#71-hashwx"
+              }
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[a-z][a-zA-Z0-9]{0,63}$"
+          },
+          "minProperties": 1,
+          "description": "The least proof of work a record needs, in bits, by algorithm. Enough by any one of them will do.",
+          "externalDocs": {
+            "description": "10 §1.1",
+            "url": "../../spec/10-policy.md#11-which-records-it-takes"
+          }
+        },
+        "maxBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "default": 65536,
+          "description": "The largest it takes, in bytes. 65,536 if absent.",
+          "externalDocs": {
+            "description": "10 §1.1",
+            "url": "../../spec/10-policy.md#11-which-records-it-takes"
+          }
+        },
+        "keep": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "const": "forever"
+            }
+          ],
+          "description": "Days it keeps them at least, or `\"forever\"`.",
+          "externalDocs": {
+            "description": "10 §1.1",
+            "url": "../../spec/10-policy.md#11-which-records-it-takes"
+          }
+        },
+        "history": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "const": "forever"
+            }
+          ],
+          "description": "Days it keeps old versions, at least 30, or `\"forever\"`.",
+          "externalDocs": {
+            "description": "10 §1.1",
+            "url": "../../spec/10-policy.md#11-which-records-it-takes"
+          }
+        }
+      },
+      "required": [
+        "where"
+      ],
+      "description": "Which records a relay takes, and on what terms.",
+      "externalDocs": {
+        "description": "10 §1.1",
+        "url": "../../spec/10-policy.md#11-which-records-it-takes"
+      }
+    },
+    "registration": {
+      "title": "Registration",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "What people know the app and device by.",
+          "externalDocs": {
+            "description": "13 §1.1",
+            "url": "../../spec/13-push.md#11-registering"
+          }
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "queries": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "where": {
+                "$ref": "#/$defs/filter",
+                "description": "The filter: which records to send. `{}` matches all.",
+                "externalDocs": {
+                  "description": "08 §2",
+                  "url": "../../spec/08-queries.md#2-filters"
+                }
+              },
+              "accept": {
+                "$ref": "#/$defs/accept"
+              }
+            },
+            "required": [
+              "where"
+            ],
+            "additionalProperties": false,
+            "description": "One of the app’s queries, under a name it chose.",
+            "externalDocs": {
+              "description": "13 §1.1",
+              "url": "../../spec/13-push.md#11-registering"
+            }
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_-]{1,32}$"
+          },
+          "description": "What to push, as queries by names of the app’s choice.",
+          "externalDocs": {
+            "description": "13 §1.1",
+            "url": "../../spec/13-push.md#11-registering"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "target",
+        "queries"
+      ],
+      "additionalProperties": false,
+      "description": "What an app wants to hear of while it isn’t running, and where to push it.",
+      "externalDocs": {
+        "description": "13 §1.1",
+        "url": "../../spec/13-push.md#11-registering"
+      }
+    },
+    "target": {
+      "title": "Target",
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^https://[^#]+$",
+          "maxLength": 2048,
+          "description": "Where to push.",
+          "externalDocs": {
+            "description": "13 §2",
+            "url": "../../spec/13-push.md#2-targets"
+          }
+        },
+        "p256dh": {
+          "$ref": "#/$defs/base64url",
+          "description": "The app’s public key for encryption.",
+          "externalDocs": {
+            "description": "13 §2",
+            "url": "../../spec/13-push.md#2-targets"
+          }
+        },
+        "auth": {
+          "$ref": "#/$defs/base64url",
+          "description": "The secret that goes with it.",
+          "externalDocs": {
+            "description": "13 §2",
+            "url": "../../spec/13-push.md#2-targets"
+          }
+        },
+        "vapid": {
+          "$ref": "#/$defs/base64url",
+          "description": "The private key that the relay signs pushes with.",
+          "externalDocs": {
+            "description": "13 §2",
+            "url": "../../spec/13-push.md#2-targets"
+          }
+        }
+      },
+      "required": [
+        "url",
+        "p256dh",
+        "auth",
+        "vapid"
+      ],
+      "additionalProperties": false,
+      "description": "Where to push, and the keys to do it with: a Web Push subscription.",
+      "externalDocs": {
+        "description": "13 §2",
+        "url": "../../spec/13-push.md#2-targets"
+      }
+    },
+    "push-queries": {
+      "title": "Queries to push",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "where": {
+            "$ref": "#/$defs/filter",
+            "description": "The filter: which records to send. `{}` matches all.",
+            "externalDocs": {
+              "description": "08 §2",
+              "url": "../../spec/08-queries.md#2-filters"
+            }
+          },
+          "accept": {
+            "$ref": "#/$defs/accept"
+          }
+        },
+        "required": [
+          "where"
+        ],
+        "additionalProperties": false,
+        "description": "One of the app’s queries, under a name it chose.",
+        "externalDocs": {
+          "description": "13 §1.1",
+          "url": "../../spec/13-push.md#11-registering"
+        }
+      },
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9_-]{1,32}$"
+      },
+      "description": "What to push, as queries by names of the app’s choice.",
+      "externalDocs": {
+        "description": "13 §1.1",
+        "url": "../../spec/13-push.md#11-registering"
+      }
+    },
+    "registered": {
+      "title": "Answer to registering",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/cid",
+          "description": "The registration’s id: the CID of `target.url`.",
+          "externalDocs": {
+            "description": "13 §1.1",
+            "url": "../../spec/13-push.md#11-registering"
+          }
+        },
+        "expires": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When the registration ends, unless it’s renewed.",
+          "externalDocs": {
+            "description": "13 §1.1",
+            "url": "../../spec/13-push.md#11-registering"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "expires"
+      ],
+      "additionalProperties": false,
+      "description": "The registration, as the relay holds it.",
+      "externalDocs": {
+        "description": "13 §1.1",
+        "url": "../../spec/13-push.md#11-registering"
+      }
+    },
+    "registrations": {
+      "title": "Registrations",
+      "type": "object",
+      "properties": {
+        "registrations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/cid",
+                "description": "The registration’s id, to remove it by.",
+                "externalDocs": {
+                  "description": "13 §1.3",
+                  "url": "../../spec/13-push.md#13-removing"
+                }
+              },
+              "name": {
+                "type": "string",
+                "description": "What people know the app and device by.",
+                "externalDocs": {
+                  "description": "13 §1.1",
+                  "url": "../../spec/13-push.md#11-registering"
+                }
+              },
+              "host": {
+                "type": "string",
+                "description": "The host of `target.url`. The relay gives nothing else of it.",
+                "externalDocs": {
+                  "description": "13 §1.2",
+                  "url": "../../spec/13-push.md#12-listing"
+                }
+              },
+              "key": {
+                "$ref": "#/$defs/cid",
+                "description": "The name of the signing key that registered it last.",
+                "externalDocs": {
+                  "description": "13 §1.2",
+                  "url": "../../spec/13-push.md#12-listing"
+                }
+              },
+              "queries": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "where": {
+                      "$ref": "#/$defs/filter",
+                      "description": "The filter: which records to send. `{}` matches all.",
+                      "externalDocs": {
+                        "description": "08 §2",
+                        "url": "../../spec/08-queries.md#2-filters"
+                      }
+                    },
+                    "accept": {
+                      "$ref": "#/$defs/accept"
+                    }
+                  },
+                  "required": [
+                    "where"
+                  ],
+                  "additionalProperties": false,
+                  "description": "One of the app’s queries, under a name it chose.",
+                  "externalDocs": {
+                    "description": "13 §1.1",
+                    "url": "../../spec/13-push.md#11-registering"
+                  }
+                },
+                "minProperties": 1,
+                "propertyNames": {
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                },
+                "description": "What to push, as queries by names of the app’s choice.",
+                "externalDocs": {
+                  "description": "13 §1.1",
+                  "url": "../../spec/13-push.md#11-registering"
+                }
+              },
+              "created": {
+                "$ref": "#/$defs/timestamp",
+                "description": "When it was first registered.",
+                "externalDocs": {
+                  "description": "13 §1.2",
+                  "url": "../../spec/13-push.md#12-listing"
+                }
+              },
+              "expires": {
+                "$ref": "#/$defs/timestamp",
+                "description": "When the registration ends, unless it’s renewed.",
+                "externalDocs": {
+                  "description": "13 §1.1",
+                  "url": "../../spec/13-push.md#11-registering"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "host",
+              "key",
+              "queries",
+              "created",
+              "expires"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The identity’s registrations, the latest first.",
+          "externalDocs": {
+            "description": "13 §1.2",
+            "url": "../../spec/13-push.md#12-listing"
+          }
+        }
+      },
+      "required": [
+        "registrations"
+      ],
+      "additionalProperties": false,
+      "description": "What an identity has registered.",
+      "externalDocs": {
+        "description": "13 §1.2",
+        "url": "../../spec/13-push.md#12-listing"
+      }
+    },
+    "push-message": {
+      "title": "Pushed message",
+      "type": "object",
+      "properties": {
+        "relay": {
+          "$ref": "#/$defs/relay-url",
+          "description": "The relay that sent it.",
+          "externalDocs": {
+            "description": "13 §3.3",
+            "url": "../../spec/13-push.md#33-the-message"
+          }
+        },
+        "identity": {
+          "$ref": "#/$defs/identity",
+          "description": "Whose registration it is.",
+          "externalDocs": {
+            "description": "13 §3.3",
+            "url": "../../spec/13-push.md#33-the-message"
+          }
+        },
+        "queries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The names of the queries that matched.",
+          "externalDocs": {
+            "description": "13 §3.3",
+            "url": "../../spec/13-push.md#33-the-message"
+          }
+        },
+        "record": {
+          "$ref": "#/$defs/record",
+          "description": "The record, whole, if it fits.",
+          "externalDocs": {
+            "description": "13 §3.3",
+            "url": "../../spec/13-push.md#33-the-message"
+          }
+        },
+        "id": {
+          "$ref": "#/$defs/cid",
+          "description": "Otherwise its id, to query it by.",
+          "externalDocs": {
+            "description": "13 §3.3",
+            "url": "../../spec/13-push.md#33-the-message"
+          }
+        }
+      },
+      "required": [
+        "relay",
+        "identity",
+        "queries"
+      ],
+      "additionalProperties": false,
+      "description": "What a push says, once decrypted.",
+      "externalDocs": {
+        "description": "13 §3.3",
+        "url": "../../spec/13-push.md#33-the-message"
+      }
+    },
+    "file": {
+      "title": "Kept file",
+      "type": "object",
+      "properties": {
+        "cid": {
+          "$ref": "#/$defs/cid",
+          "description": "The CID of its bytes, which is its name.",
+          "externalDocs": {
+            "description": "14 §1",
+            "url": "../../spec/14-files.md#1-relays-that-store-files"
+          }
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many bytes it has.",
+          "externalDocs": {
+            "description": "14 §3",
+            "url": "../../spec/14-files.md#3-uploading"
+          }
+        },
+        "type": {
+          "type": "string",
+          "description": "The media type it’s read as without an extension.",
+          "externalDocs": {
+            "description": "14 §3",
+            "url": "../../spec/14-files.md#3-uploading"
+          }
+        },
+        "uploaded": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When it was first kept for the identity.",
+          "externalDocs": {
+            "description": "14 §3",
+            "url": "../../spec/14-files.md#3-uploading"
+          }
+        }
+      },
+      "required": [
+        "cid",
+        "size",
+        "type",
+        "uploaded"
+      ],
+      "additionalProperties": false,
+      "description": "A file that a relay keeps for an identity.",
+      "externalDocs": {
+        "description": "14 §3",
+        "url": "../../spec/14-files.md#3-uploading"
+      }
+    },
+    "keep-request": {
+      "title": "Request to keep files",
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "cid": {
+                "$ref": "#/$defs/cid",
+                "description": "The file’s CID.",
+                "externalDocs": {
+                  "description": "14 §4",
+                  "url": "../../spec/14-files.md#4-keeping-files-without-sending-them"
+                }
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "How many bytes it has, exactly.",
+                "externalDocs": {
+                  "description": "14 §4",
+                  "url": "../../spec/14-files.md#4-keeping-files-without-sending-them"
+                }
+              }
+            },
+            "required": [
+              "cid",
+              "size"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 1000,
+          "description": "The files, each once.",
+          "externalDocs": {
+            "description": "14 §4",
+            "url": "../../spec/14-files.md#4-keeping-files-without-sending-them"
+          }
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "description": "Where the relay may get those it lacks: URLs to put a hash in, for `{cid}` or `{sha256}`.",
+          "externalDocs": {
+            "description": "14 §4",
+            "url": "../../spec/14-files.md#4-keeping-files-without-sending-them"
+          }
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "additionalProperties": false,
+      "description": "Files for a relay to keep, by their CIDs, without sending them.",
+      "externalDocs": {
+        "description": "14 §4",
+        "url": "../../spec/14-files.md#4-keeping-files-without-sending-them"
+      }
+    },
+    "kept": {
+      "title": "Answer to keeping files",
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "cid": {
+                "$ref": "#/$defs/cid",
+                "description": "The file’s CID.",
+                "externalDocs": {
+                  "description": "14 §4",
+                  "url": "../../spec/14-files.md#4-keeping-files-without-sending-them"
+                }
+              },
+              "state": {
+                "type": "string",
+                "oneOf": [
+                  {
+                    "const": "kept",
+                    "description": "The relay has it, and keeps it for the identity now."
+                  },
+                  {
+                    "const": "fetching",
+                    "description": "The relay is getting it: ask again in a few seconds."
+                  },
+                  {
+                    "const": "missing",
+                    "description": "The relay doesn’t have it: upload it."
+                  },
+                  {
+                    "const": "refused",
+                    "description": "The relay wouldn’t take it."
+                  }
+                ],
+                "description": "What became of it.",
+                "externalDocs": {
+                  "description": "14 §4",
+                  "url": "../../spec/14-files.md#4-keeping-files-without-sending-them"
+                }
+              },
+              "error": {
+                "$ref": "#/$defs/failure",
+                "description": "With `refused`: why.",
+                "externalDocs": {
+                  "description": "14 §4",
+                  "url": "../../spec/14-files.md#4-keeping-files-without-sending-them"
+                }
+              }
+            },
+            "required": [
+              "cid",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Every file asked for, in the same order.",
+          "externalDocs": {
+            "description": "14 §4",
+            "url": "../../spec/14-files.md#4-keeping-files-without-sending-them"
+          }
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "additionalProperties": false,
+      "description": "Which files the relay keeps now, and which have to be sent.",
+      "externalDocs": {
+        "description": "14 §4",
+        "url": "../../spec/14-files.md#4-keeping-files-without-sending-them"
+      }
+    },
+    "file-list": {
+      "title": "List of files",
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          },
+          "description": "A page of them, the latest first.",
+          "externalDocs": {
+            "description": "14 §5",
+            "url": "../../spec/14-files.md#5-listing"
+          }
+        },
+        "next": {
+          "type": "string",
+          "description": "Where the next page starts, for `after`. Absent: this was the last.",
+          "externalDocs": {
+            "description": "14 §5",
+            "url": "../../spec/14-files.md#5-listing"
+          }
+        },
+        "used": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Bytes of all that’s kept for the identity.",
+          "externalDocs": {
+            "description": "14 §5",
+            "url": "../../spec/14-files.md#5-listing"
+          }
+        },
+        "quota": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The most the relay keeps for it.",
+          "externalDocs": {
+            "description": "14 §5",
+            "url": "../../spec/14-files.md#5-listing"
+          }
+        }
+      },
+      "required": [
+        "files",
+        "used"
+      ],
+      "additionalProperties": false,
+      "description": "What a relay keeps for the identity that asks.",
+      "externalDocs": {
+        "description": "14 §5",
+        "url": "../../spec/14-files.md#5-listing"
+      }
+    },
+    "live-info": {
+      "title": "Live channels of a relay",
+      "type": "object",
+      "properties": {
+        "transports": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The ways to connect that it has: `websocket`, and maybe `webtransport`.",
+          "externalDocs": {
+            "description": "15 §8.2",
+            "url": "../../spec/15-live.md#82-transports"
+          }
+        },
+        "maxPeople": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The most in a channel.",
+          "externalDocs": {
+            "description": "15 §7",
+            "url": "../../spec/15-live.md#7-joining"
+          }
+        },
+        "maxBitsPerSecond": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The most that each may send.",
+          "externalDocs": {
+            "description": "15 §7",
+            "url": "../../spec/15-live.md#7-joining"
+          }
+        },
+        "maxMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How long a channel may last.",
+          "externalDocs": {
+            "description": "15 §7",
+            "url": "../../spec/15-live.md#7-joining"
+          }
+        }
+      },
+      "required": [
+        "transports",
+        "maxPeople",
+        "maxBitsPerSecond",
+        "maxMinutes"
+      ],
+      "description": "What a relay’s live channels go over, and how much they take.",
+      "externalDocs": {
+        "description": "15 §7",
+        "url": "../../spec/15-live.md#7-joining"
+      }
+    },
+    "live-request": {
+      "title": "Request for a ticket",
+      "type": "object",
+      "properties": {
+        "locator": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$",
+          "description": "Which channel to open or join. It comes from the channel’s secret.",
+          "externalDocs": {
+            "description": "15 §2",
+            "url": "../../spec/15-live.md#2-channels"
+          }
+        }
+      },
+      "required": [
+        "locator"
+      ],
+      "additionalProperties": false,
+      "description": "What an app sends to open a live channel, or to join it.",
+      "externalDocs": {
+        "description": "15 §7",
+        "url": "../../spec/15-live.md#7-joining"
+      }
+    },
+    "live-ticket": {
+      "title": "Ticket to a live channel",
+      "type": "object",
+      "properties": {
+        "sender": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The participant’s number in this channel.",
+          "externalDocs": {
+            "description": "15 §7",
+            "url": "../../spec/15-live.md#7-joining"
+          }
+        },
+        "expires": {
+          "$ref": "#/$defs/timestamp",
+          "description": "Until when the ticket is good.",
+          "externalDocs": {
+            "description": "15 §7",
+            "url": "../../spec/15-live.md#7-joining"
+          }
+        },
+        "websocket": {
+          "type": "string",
+          "description": "Where to connect with a WebSocket.",
+          "externalDocs": {
+            "description": "15 §8.2",
+            "url": "../../spec/15-live.md#82-transports"
+          }
+        },
+        "webtransport": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "description": "Where to connect with WebTransport.",
+              "externalDocs": {
+                "description": "15 §8.2",
+                "url": "../../spec/15-live.md#82-transports"
+              }
+            },
+            "certificates": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/base64url"
+              },
+              "description": "SHA-256 hashes of the relay’s certificate, if no authority signed it.",
+              "externalDocs": {
+                "description": "15 §7",
+                "url": "../../spec/15-live.md#7-joining"
+              }
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "description": "How to connect with WebTransport. Absent: the relay hasn’t got it.",
+          "externalDocs": {
+            "description": "15 §8.2",
+            "url": "../../spec/15-live.md#82-transports"
+          }
+        }
+      },
+      "required": [
+        "sender",
+        "expires",
+        "websocket"
+      ],
+      "description": "Lets one participant connect to a live channel, once.",
+      "externalDocs": {
+        "description": "15 §7",
+        "url": "../../spec/15-live.md#7-joining"
+      }
+    },
+    "live-tracks": {
+      "title": "Tracks of a participant",
+      "type": "object",
+      "properties": {
+        "tracks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Its number, which its packets have.",
+                "externalDocs": {
+                  "description": "15 §6",
+                  "url": "../../spec/15-live.md#6-tracks"
+                }
+              },
+              "kind": {
+                "$ref": "#/$defs/kind",
+                "description": "The format of its packets.",
+                "externalDocs": {
+                  "description": "15 §6",
+                  "url": "../../spec/15-live.md#6-tracks"
+                }
+              },
+              "delivery": {
+                "type": "string",
+                "oneOf": [
+                  {
+                    "const": "datagram",
+                    "description": "What’s lost is skipped."
+                  },
+                  {
+                    "const": "group",
+                    "description": "What’s lost ends its group, and the next goes on."
+                  },
+                  {
+                    "const": "reliable",
+                    "description": "All of it arrives, in order."
+                  }
+                ],
+                "description": "What becomes of packets that are lost.",
+                "externalDocs": {
+                  "description": "15 §6.1",
+                  "url": "../../spec/15-live.md#61-delivery"
+                }
+              }
+            },
+            "required": [
+              "track",
+              "kind",
+              "delivery"
+            ],
+            "additionalProperties": {
+              "description": "What the track’s format says there is.",
+              "externalDocs": {
+                "description": "15 §6",
+                "url": "../../spec/15-live.md#6-tracks"
+              }
+            }
+          },
+          "maxItems": 64,
+          "description": "All that the participant sends now, but for this list.",
+          "externalDocs": {
+            "description": "15 §6",
+            "url": "../../spec/15-live.md#6-tracks"
+          }
+        }
+      },
+      "required": [
+        "tracks"
+      ],
+      "description": "What a participant says on track 0, encrypted: what else they send.",
+      "externalDocs": {
+        "description": "15 §6",
+        "url": "../../spec/15-live.md#6-tracks"
+      }
+    },
+    "signer-request": {
+      "title": "Request to a signer",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Which request it is, for the response to name.",
+              "externalDocs": {
+                "description": "12 §2.1",
+                "url": "../../spec/12-signers.md#21-messages"
+              }
+            },
+            "method": {
+              "const": "connect",
+              "description": "Asks for an identity.",
+              "externalDocs": {
+                "description": "12 §3.1",
+                "url": "../../spec/12-signers.md#31-connect"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "permissions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/permission"
+                  },
+                  "description": "What the client would like to do without asking each time.",
+                  "externalDocs": {
+                    "description": "12 §4",
+                    "url": "../../spec/12-signers.md#4-permissions"
+                  }
+                },
+                "definitions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/definition"
+                  },
+                  "description": "The definitions of the kinds the request takes.",
+                  "externalDocs": {
+                    "description": "12 §2.3",
+                    "url": "../../spec/12-signers.md#23-definitions"
+                  }
+                },
+                "client": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Its name.",
+                      "externalDocs": {
+                        "description": "12 §3.1",
+                        "url": "../../spec/12-signers.md#31-connect"
+                      }
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Its site.",
+                      "externalDocs": {
+                        "description": "12 §3.1",
+                        "url": "../../spec/12-signers.md#31-connect"
+                      }
+                    },
+                    "image": {
+                      "type": "string",
+                      "description": "Its picture.",
+                      "externalDocs": {
+                        "description": "12 §3.1",
+                        "url": "../../spec/12-signers.md#31-connect"
+                      }
+                    }
+                  },
+                  "description": "What the client says it is.",
+                  "externalDocs": {
+                    "description": "12 §3.1",
+                    "url": "../../spec/12-signers.md#31-connect"
+                  }
+                }
+              },
+              "description": "What the method takes.",
+              "externalDocs": {
+                "description": "12 §3.1",
+                "url": "../../spec/12-signers.md#31-connect"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Which request it is, for the response to name.",
+              "externalDocs": {
+                "description": "12 §2.1",
+                "url": "../../spec/12-signers.md#21-messages"
+              }
+            },
+            "method": {
+              "const": "disconnect",
+              "description": "Lets go of an identity.",
+              "externalDocs": {
+                "description": "12 §3.2",
+                "url": "../../spec/12-signers.md#32-disconnect"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "$ref": "#/$defs/identity",
+                  "description": "Which of the identities the client holds to use.",
+                  "externalDocs": {
+                    "description": "12 §1",
+                    "url": "../../spec/12-signers.md#1-how-it-works"
+                  }
+                }
+              },
+              "required": [
+                "identity"
+              ],
+              "description": "What the method takes.",
+              "externalDocs": {
+                "description": "12 §3.2",
+                "url": "../../spec/12-signers.md#32-disconnect"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Which request it is, for the response to name.",
+              "externalDocs": {
+                "description": "12 §2.1",
+                "url": "../../spec/12-signers.md#21-messages"
+              }
+            },
+            "method": {
+              "const": "sign",
+              "description": "Signs a record.",
+              "externalDocs": {
+                "description": "12 §3.3",
+                "url": "../../spec/12-signers.md#33-sign"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "$ref": "#/$defs/identity",
+                  "description": "Which of the identities the client holds to use.",
+                  "externalDocs": {
+                    "description": "12 §1",
+                    "url": "../../spec/12-signers.md#1-how-it-works"
+                  }
+                },
+                "record": {
+                  "$ref": "#/$defs/template",
+                  "description": "The record to sign.",
+                  "externalDocs": {
+                    "description": "12 §3.3",
+                    "url": "../../spec/12-signers.md#33-sign"
+                  }
+                },
+                "definitions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/definition"
+                  },
+                  "description": "The definitions of the kinds the request takes.",
+                  "externalDocs": {
+                    "description": "12 §2.3",
+                    "url": "../../spec/12-signers.md#23-definitions"
+                  }
+                }
+              },
+              "required": [
+                "identity",
+                "record",
+                "definitions"
+              ],
+              "description": "What the method takes.",
+              "externalDocs": {
+                "description": "12 §3.3",
+                "url": "../../spec/12-signers.md#33-sign"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Which request it is, for the response to name.",
+              "externalDocs": {
+                "description": "12 §2.1",
+                "url": "../../spec/12-signers.md#21-messages"
+              }
+            },
+            "method": {
+              "const": "derive",
+              "description": "Gives a secret of the app’s own.",
+              "externalDocs": {
+                "description": "12 §3.5",
+                "url": "../../spec/12-signers.md#35-derive"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "$ref": "#/$defs/identity",
+                  "description": "Which of the identities the client holds to use.",
+                  "externalDocs": {
+                    "description": "12 §1",
+                    "url": "../../spec/12-signers.md#1-how-it-works"
+                  }
+                },
+                "info": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "description": "Which of the app’s secrets.",
+                  "externalDocs": {
+                    "description": "12 §3.5",
+                    "url": "../../spec/12-signers.md#35-derive"
+                  }
+                }
+              },
+              "required": [
+                "identity",
+                "info"
+              ],
+              "description": "What the method takes.",
+              "externalDocs": {
+                "description": "12 §3.5",
+                "url": "../../spec/12-signers.md#35-derive"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Which request it is, for the response to name.",
+              "externalDocs": {
+                "description": "12 §2.1",
+                "url": "../../spec/12-signers.md#21-messages"
+              }
+            },
+            "method": {
+              "const": "decrypt",
+              "description": "Opens a record’s encrypted and sealed fields.",
+              "externalDocs": {
+                "description": "12 §3.4",
+                "url": "../../spec/12-signers.md#34-decrypt"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "$ref": "#/$defs/identity",
+                  "description": "Which of the identities the client holds to use.",
+                  "externalDocs": {
+                    "description": "12 §1",
+                    "url": "../../spec/12-signers.md#1-how-it-works"
+                  }
+                },
+                "record": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/cid",
+                      "description": "Its hash: the CID of everything in it but `id`, `work` and `sig`.",
+                      "externalDocs": {
+                        "description": "02 §2.1",
+                        "url": "../../spec/02-records.md#21-id"
+                      }
+                    },
+                    "author": {
+                      "$ref": "#/$defs/identity",
+                      "description": "Whose record it is.",
+                      "externalDocs": {
+                        "description": "02 §2.2",
+                        "url": "../../spec/02-records.md#22-author"
+                      }
+                    },
+                    "key": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/cid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The name of the key that signed it. `null` only in a record by nobody.",
+                      "externalDocs": {
+                        "description": "02 §2.3",
+                        "url": "../../spec/02-records.md#23-key"
+                      }
+                    },
+                    "kind": {
+                      "$ref": "#/$defs/kind",
+                      "description": "What kind of record it is: the hash of its definition.",
+                      "externalDocs": {
+                        "description": "02 §2.4",
+                        "url": "../../spec/02-records.md#24-kind"
+                      }
+                    },
+                    "slot": {
+                      "type": "string",
+                      "maxLength": 512,
+                      "description": "Which of its author’s records of the kind it is, in at most 512 bytes of UTF-8. Only addressable records have one.",
+                      "externalDocs": {
+                        "description": "02 §2.5",
+                        "url": "../../spec/02-records.md#25-slot"
+                      }
+                    },
+                    "published": {
+                      "$ref": "#/$defs/timestamp",
+                      "description": "When it was first published. Every version of an address has the same.",
+                      "externalDocs": {
+                        "description": "02 §2.6",
+                        "url": "../../spec/02-records.md#26-published"
+                      }
+                    },
+                    "updated": {
+                      "$ref": "#/$defs/timestamp",
+                      "description": "When this version was made. Only addressable records have it.",
+                      "externalDocs": {
+                        "description": "02 §2.7",
+                        "url": "../../spec/02-records.md#27-updated"
+                      }
+                    },
+                    "expires": {
+                      "$ref": "#/$defs/timestamp",
+                      "description": "When it ends.",
+                      "externalDocs": {
+                        "description": "02 §2.8",
+                        "url": "../../spec/02-records.md#28-expires"
+                      }
+                    },
+                    "client": {
+                      "$ref": "#/$defs/address",
+                      "description": "The app that made it, by the address of a record about it. It’s the app’s own claim.",
+                      "externalDocs": {
+                        "description": "02 §2.9",
+                        "url": "../../spec/02-records.md#29-client"
+                      }
+                    },
+                    "source": {
+                      "type": "string",
+                      "format": "uri",
+                      "maxLength": 2048,
+                      "description": "What it’s a copy of, by its URI: a post on another network, say. It’s the author’s own claim.",
+                      "externalDocs": {
+                        "description": "02 §2.10",
+                        "url": "../../spec/02-records.md#210-source"
+                      }
+                    },
+                    "work": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 1024
+                          }
+                        ],
+                        "description": "A proof by another algorithm, which whoever doesn’t have it ignores.",
+                        "externalDocs": {
+                          "description": "02 §2.11",
+                          "url": "../../spec/02-records.md#211-work"
+                        }
+                      },
+                      "properties": {
+                        "hashwx": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "The nonce that proves work by HashWX.",
+                          "externalDocs": {
+                            "description": "02 §7.1",
+                            "url": "../../spec/02-records.md#71-hashwx"
+                          }
+                        }
+                      },
+                      "propertyNames": {
+                        "pattern": "^[a-z][a-zA-Z0-9]{0,63}$"
+                      },
+                      "minProperties": 1,
+                      "maxProperties": 8,
+                      "description": "Proofs of work done on it, by algorithm. Nothing else depends on them: the `id` and `sig` leave them out.",
+                      "externalDocs": {
+                        "description": "02 §2.11",
+                        "url": "../../spec/02-records.md#211-work"
+                      }
+                    },
+                    "body": {
+                      "type": "object",
+                      "description": "What it says. Its kind’s definition is its schema.",
+                      "externalDocs": {
+                        "description": "02 §3",
+                        "url": "../../spec/02-records.md#3-the-body"
+                      }
+                    },
+                    "sig": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/base64url"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The signature of its `id`, by `key`. `null` only in a record by nobody.",
+                      "externalDocs": {
+                        "description": "02 §2.12",
+                        "url": "../../spec/02-records.md#212-sig"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/$defs/meta"
+                    }
+                  },
+                  "required": [
+                    "author",
+                    "kind",
+                    "body"
+                  ],
+                  "description": "A record to open, or any object with its `author`, `kind` and `body`.",
+                  "externalDocs": {
+                    "description": "12 §3.4",
+                    "url": "../../spec/12-signers.md#34-decrypt"
+                  }
+                },
+                "definitions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/definition"
+                  },
+                  "description": "The definitions of the kinds the request takes.",
+                  "externalDocs": {
+                    "description": "12 §2.3",
+                    "url": "../../spec/12-signers.md#23-definitions"
+                  }
+                }
+              },
+              "required": [
+                "identity",
+                "record",
+                "definitions"
+              ],
+              "description": "What the method takes.",
+              "externalDocs": {
+                "description": "12 §3.4",
+                "url": "../../spec/12-signers.md#34-decrypt"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Which request it is, for the response to name.",
+              "externalDocs": {
+                "description": "12 §2.1",
+                "url": "../../spec/12-signers.md#21-messages"
+              }
+            },
+            "method": {
+              "const": "issue",
+              "description": "Issues a signing key.",
+              "externalDocs": {
+                "description": "12 §3.6",
+                "url": "../../spec/12-signers.md#36-issue"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "$ref": "#/$defs/identity",
+                  "description": "Which of the identities the client holds to use.",
+                  "externalDocs": {
+                    "description": "12 §1",
+                    "url": "../../spec/12-signers.md#1-how-it-works"
+                  }
+                },
+                "publicKey": {
+                  "$ref": "#/$defs/key",
+                  "description": "The signing key.",
+                  "externalDocs": {
+                    "description": "12 §3.6",
+                    "url": "../../spec/12-signers.md#36-issue"
+                  }
+                },
+                "allow": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/filter"
+                  },
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "description": "What the key may sign, as filters.",
+                  "externalDocs": {
+                    "description": "01 §4.1",
+                    "url": "../../spec/01-keys.md#41-limited-keys"
+                  }
+                },
+                "definitions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/definition"
+                  },
+                  "description": "The definitions of the kinds the request takes.",
+                  "externalDocs": {
+                    "description": "12 §2.3",
+                    "url": "../../spec/12-signers.md#23-definitions"
+                  }
+                },
+                "until": {
+                  "$ref": "#/$defs/timestamp",
+                  "description": "After when the key signs nothing.",
+                  "externalDocs": {
+                    "description": "01 §4",
+                    "url": "../../spec/01-keys.md#4-key-records"
+                  }
+                }
+              },
+              "required": [
+                "identity",
+                "publicKey"
+              ],
+              "description": "What the method takes.",
+              "externalDocs": {
+                "description": "12 §3.6",
+                "url": "../../spec/12-signers.md#36-issue"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Which request it is, for the response to name.",
+              "externalDocs": {
+                "description": "12 §2.1",
+                "url": "../../spec/12-signers.md#21-messages"
+              }
+            },
+            "method": {
+              "const": "revoke",
+              "description": "Revokes a signing key.",
+              "externalDocs": {
+                "description": "12 §3.7",
+                "url": "../../spec/12-signers.md#37-revoke"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "$ref": "#/$defs/identity",
+                  "description": "Which of the identities the client holds to use.",
+                  "externalDocs": {
+                    "description": "12 §1",
+                    "url": "../../spec/12-signers.md#1-how-it-works"
+                  }
+                },
+                "publicKey": {
+                  "$ref": "#/$defs/key",
+                  "description": "The signing key.",
+                  "externalDocs": {
+                    "description": "12 §3.6",
+                    "url": "../../spec/12-signers.md#36-issue"
+                  }
+                },
+                "allow": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/filter"
+                  },
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "description": "What the key may sign, as filters.",
+                  "externalDocs": {
+                    "description": "01 §4.1",
+                    "url": "../../spec/01-keys.md#41-limited-keys"
+                  }
+                },
+                "since": {
+                  "$ref": "#/$defs/timestamp",
+                  "description": "When it leaked: what relays received from it later is undone.",
+                  "externalDocs": {
+                    "description": "01 §8.1",
+                    "url": "../../spec/01-keys.md#81-undoing-what-a-stolen-key-did"
+                  }
+                }
+              },
+              "required": [
+                "identity",
+                "publicKey"
+              ],
+              "description": "What the method takes.",
+              "externalDocs": {
+                "description": "12 §3.7",
+                "url": "../../spec/12-signers.md#37-revoke"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Which request it is, for the response to name.",
+              "externalDocs": {
+                "description": "12 §2.1",
+                "url": "../../spec/12-signers.md#21-messages"
+              }
+            },
+            "method": {
+              "const": "nostr-key",
+              "description": "Gives the identity’s Nostr key.",
+              "externalDocs": {
+                "description": "12 §3.8",
+                "url": "../../spec/12-signers.md#38-nostr-key"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "$ref": "#/$defs/identity",
+                  "description": "Which of the identities the client holds to use.",
+                  "externalDocs": {
+                    "description": "12 §1",
+                    "url": "../../spec/12-signers.md#1-how-it-works"
+                  }
+                }
+              },
+              "required": [
+                "identity"
+              ],
+              "description": "What the method takes.",
+              "externalDocs": {
+                "description": "12 §3.8",
+                "url": "../../spec/12-signers.md#38-nostr-key"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Which request it is, for the response to name.",
+              "externalDocs": {
+                "description": "12 §2.1",
+                "url": "../../spec/12-signers.md#21-messages"
+              }
+            },
+            "method": {
+              "const": "nostr-sign",
+              "description": "Signs a Nostr event.",
+              "externalDocs": {
+                "description": "12 §3.9",
+                "url": "../../spec/12-signers.md#39-nostr-sign"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "$ref": "#/$defs/identity",
+                  "description": "Which of the identities the client holds to use.",
+                  "externalDocs": {
+                    "description": "12 §1",
+                    "url": "../../spec/12-signers.md#1-how-it-works"
+                  }
+                },
+                "event": {
+                  "$ref": "#/$defs/nostr-event",
+                  "description": "The Nostr event to sign.",
+                  "externalDocs": {
+                    "description": "12 §3.9",
+                    "url": "../../spec/12-signers.md#39-nostr-sign"
+                  }
+                }
+              },
+              "required": [
+                "identity",
+                "event"
+              ],
+              "description": "What the method takes.",
+              "externalDocs": {
+                "description": "12 §3.9",
+                "url": "../../spec/12-signers.md#39-nostr-sign"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Which request it is, for the response to name.",
+              "externalDocs": {
+                "description": "12 §2.1",
+                "url": "../../spec/12-signers.md#21-messages"
+              }
+            },
+            "method": {
+              "const": "nostr-nip44-encrypt",
+              "description": "Encrypts by NIP-44.",
+              "externalDocs": {
+                "description": "12 §3.10",
+                "url": "../../spec/12-signers.md#310-nostr-nip44-encrypt"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "$ref": "#/$defs/identity",
+                  "description": "Which of the identities the client holds to use.",
+                  "externalDocs": {
+                    "description": "12 §1",
+                    "url": "../../spec/12-signers.md#1-how-it-works"
+                  }
+                },
+                "publicKey": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "description": "The other side’s Nostr public key, in hex.",
+                  "externalDocs": {
+                    "description": "12 §3.10",
+                    "url": "../../spec/12-signers.md#310-nostr-nip44-encrypt"
+                  }
+                },
+                "plaintext": {
+                  "type": "string",
+                  "description": "What to encrypt.",
+                  "externalDocs": {
+                    "description": "12 §3.10",
+                    "url": "../../spec/12-signers.md#310-nostr-nip44-encrypt"
+                  }
+                }
+              },
+              "required": [
+                "identity",
+                "publicKey",
+                "plaintext"
+              ],
+              "description": "What the method takes.",
+              "externalDocs": {
+                "description": "12 §3.10",
+                "url": "../../spec/12-signers.md#310-nostr-nip44-encrypt"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Which request it is, for the response to name.",
+              "externalDocs": {
+                "description": "12 §2.1",
+                "url": "../../spec/12-signers.md#21-messages"
+              }
+            },
+            "method": {
+              "const": "nostr-nip44-decrypt",
+              "description": "Decrypts by NIP-44.",
+              "externalDocs": {
+                "description": "12 §3.11",
+                "url": "../../spec/12-signers.md#311-nostr-nip44-decrypt"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "$ref": "#/$defs/identity",
+                  "description": "Which of the identities the client holds to use.",
+                  "externalDocs": {
+                    "description": "12 §1",
+                    "url": "../../spec/12-signers.md#1-how-it-works"
+                  }
+                },
+                "publicKey": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "description": "The other side’s Nostr public key, in hex.",
+                  "externalDocs": {
+                    "description": "12 §3.10",
+                    "url": "../../spec/12-signers.md#310-nostr-nip44-encrypt"
+                  }
+                },
+                "ciphertext": {
+                  "type": "string",
+                  "description": "What to decrypt.",
+                  "externalDocs": {
+                    "description": "12 §3.11",
+                    "url": "../../spec/12-signers.md#311-nostr-nip44-decrypt"
+                  }
+                }
+              },
+              "required": [
+                "identity",
+                "publicKey",
+                "ciphertext"
+              ],
+              "description": "What the method takes.",
+              "externalDocs": {
+                "description": "12 §3.11",
+                "url": "../../spec/12-signers.md#311-nostr-nip44-decrypt"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Which request it is, for the response to name.",
+              "externalDocs": {
+                "description": "12 §2.1",
+                "url": "../../spec/12-signers.md#21-messages"
+              }
+            },
+            "method": {
+              "const": "nostr-nip04-encrypt",
+              "description": "Encrypts by NIP-04.",
+              "externalDocs": {
+                "description": "12 §3.12",
+                "url": "../../spec/12-signers.md#312-nostr-nip04-encrypt"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "$ref": "#/$defs/identity",
+                  "description": "Which of the identities the client holds to use.",
+                  "externalDocs": {
+                    "description": "12 §1",
+                    "url": "../../spec/12-signers.md#1-how-it-works"
+                  }
+                },
+                "publicKey": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "description": "The other side’s Nostr public key, in hex.",
+                  "externalDocs": {
+                    "description": "12 §3.10",
+                    "url": "../../spec/12-signers.md#310-nostr-nip44-encrypt"
+                  }
+                },
+                "plaintext": {
+                  "type": "string",
+                  "description": "What to encrypt.",
+                  "externalDocs": {
+                    "description": "12 §3.12",
+                    "url": "../../spec/12-signers.md#312-nostr-nip04-encrypt"
+                  }
+                }
+              },
+              "required": [
+                "identity",
+                "publicKey",
+                "plaintext"
+              ],
+              "description": "What the method takes.",
+              "externalDocs": {
+                "description": "12 §3.12",
+                "url": "../../spec/12-signers.md#312-nostr-nip04-encrypt"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Which request it is, for the response to name.",
+              "externalDocs": {
+                "description": "12 §2.1",
+                "url": "../../spec/12-signers.md#21-messages"
+              }
+            },
+            "method": {
+              "const": "nostr-nip04-decrypt",
+              "description": "Decrypts by NIP-04.",
+              "externalDocs": {
+                "description": "12 §3.13",
+                "url": "../../spec/12-signers.md#313-nostr-nip04-decrypt"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "$ref": "#/$defs/identity",
+                  "description": "Which of the identities the client holds to use.",
+                  "externalDocs": {
+                    "description": "12 §1",
+                    "url": "../../spec/12-signers.md#1-how-it-works"
+                  }
+                },
+                "publicKey": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "description": "The other side’s Nostr public key, in hex.",
+                  "externalDocs": {
+                    "description": "12 §3.10",
+                    "url": "../../spec/12-signers.md#310-nostr-nip44-encrypt"
+                  }
+                },
+                "ciphertext": {
+                  "type": "string",
+                  "description": "What to decrypt.",
+                  "externalDocs": {
+                    "description": "12 §3.13",
+                    "url": "../../spec/12-signers.md#313-nostr-nip04-decrypt"
+                  }
+                }
+              },
+              "required": [
+                "identity",
+                "publicKey",
+                "ciphertext"
+              ],
+              "description": "What the method takes.",
+              "externalDocs": {
+                "description": "12 §3.13",
+                "url": "../../spec/12-signers.md#313-nostr-nip04-decrypt"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "What a client asks a signer.",
+      "externalDocs": {
+        "description": "12 §2.1",
+        "url": "../../spec/12-signers.md#21-messages"
+      }
+    },
+    "opened": {
+      "title": "Opened fields",
+      "type": "object",
+      "properties": {
+        "fields": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "What was in each field that the signer opened, by the field’s name.",
+          "externalDocs": {
+            "description": "12 §3.4",
+            "url": "../../spec/12-signers.md#34-decrypt"
+          }
+        }
+      },
+      "required": [
+        "fields"
+      ],
+      "additionalProperties": false,
+      "description": "What a signer opened of a record.",
+      "externalDocs": {
+        "description": "12 §3.4",
+        "url": "../../spec/12-signers.md#34-decrypt"
+      }
+    },
+    "signer-response": {
+      "title": "Response of a signer",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The request it answers, or `null` if that had none.",
+          "externalDocs": {
+            "description": "12 §2.1",
+            "url": "../../spec/12-signers.md#21-messages"
+          }
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "identity": {
+                  "$ref": "#/$defs/identity",
+                  "description": "The identity the user picked.",
+                  "externalDocs": {
+                    "description": "12 §3.1",
+                    "url": "../../spec/12-signers.md#31-connect"
+                  }
+                },
+                "keyRecord": {
+                  "$ref": "#/$defs/record",
+                  "description": "The record of the key the signer will use.",
+                  "externalDocs": {
+                    "description": "12 §3.1",
+                    "url": "../../spec/12-signers.md#31-connect"
+                  }
+                },
+                "methods": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The optional methods it has for the identity.",
+                  "externalDocs": {
+                    "description": "12 §3.1",
+                    "url": "../../spec/12-signers.md#31-connect"
+                  }
+                }
+              },
+              "required": [
+                "identity",
+                "keyRecord",
+                "methods"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "$ref": "#/$defs/record"
+            },
+            {
+              "$ref": "#/$defs/opened"
+            },
+            {
+              "$ref": "#/$defs/nostr-event"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "const": true
+            }
+          ],
+          "description": "What the method gives.",
+          "externalDocs": {
+            "description": "12 §3",
+            "url": "../../spec/12-signers.md#3-methods"
+          }
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "oneOf": [
+                {
+                  "const": "invalid",
+                  "description": "Malformed: fix the call."
+                },
+                {
+                  "const": "key-changed",
+                  "description": "The wrong key: `key` gives the right one."
+                },
+                {
+                  "const": "not-found",
+                  "description": "The client doesn’t hold the identity."
+                },
+                {
+                  "const": "not-allowed",
+                  "description": "The user declined, or didn’t answer."
+                },
+                {
+                  "const": "unsupported",
+                  "description": "The signer can’t do this."
+                },
+                {
+                  "const": "unavailable",
+                  "description": "It’s locked, or failed: try later."
+                }
+              ],
+              "description": "What went wrong, as a code to act on.",
+              "externalDocs": {
+                "description": "12 §2.2",
+                "url": "../../spec/12-signers.md#22-errors"
+              }
+            },
+            "message": {
+              "type": "string",
+              "description": "The same, for people.",
+              "externalDocs": {
+                "description": "12 §2.2",
+                "url": "../../spec/12-signers.md#22-errors"
+              }
+            },
+            "key": {
+              "type": "string",
+              "description": "With `key-changed`: the right key.",
+              "externalDocs": {
+                "description": "12 §2.2",
+                "url": "../../spec/12-signers.md#22-errors"
+              }
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "description": "Why it failed.",
+          "externalDocs": {
+            "description": "12 §2.2",
+            "url": "../../spec/12-signers.md#22-errors"
+          }
+        },
+        "secret": {
+          "$ref": "#/$defs/base64url",
+          "description": "With `connect`’s result: on a Unix socket, the client’s secret from now on; over a connection, that of the client’s pairing URI.",
+          "externalDocs": {
+            "description": "12 §2.1",
+            "url": "../../spec/12-signers.md#21-messages"
+          }
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "description": "What a signer answers.",
+      "externalDocs": {
+        "description": "12 §2.1",
+        "url": "../../spec/12-signers.md#21-messages"
+      }
+    },
+    "notification": {
+      "title": "Notification",
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "description": "What happened.",
+          "externalDocs": {
+            "description": "connection-message#messages",
+            "url": "../../kinds/connection-message.md#messages"
+          }
+        },
+        "params": {
+          "type": "object",
+          "description": "What the protocol says of it.",
+          "externalDocs": {
+            "description": "connection-message#messages",
+            "url": "../../kinds/connection-message.md#messages"
+          }
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "additionalProperties": false,
+      "description": "A message over a connection that takes no answer.",
+      "externalDocs": {
+        "description": "connection-message#messages",
+        "url": "../../kinds/connection-message.md#messages"
+      }
+    },
+    "signer-hello": {
+      "title": "Hello, on a Unix socket",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "signer": {
+              "type": "string",
+              "description": "The signer’s name: it greets first.",
+              "externalDocs": {
+                "description": "12 §5.3",
+                "url": "../../spec/12-signers.md#53-unix-sockets"
+              }
+            }
+          },
+          "required": [
+            "signer"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "secret": {
+              "$ref": "#/$defs/base64url",
+              "description": "The client’s secret from its first connection.",
+              "externalDocs": {
+                "description": "12 §5.3",
+                "url": "../../spec/12-signers.md#53-unix-sockets"
+              }
+            }
+          },
+          "required": [
+            "secret"
+          ]
+        }
+      ],
+      "description": "What each side says first on a Unix socket.",
+      "externalDocs": {
+        "description": "12 §5.3",
+        "url": "../../spec/12-signers.md#53-unix-sockets"
+      }
+    },
+    "permission": {
+      "title": "Permission",
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "description": "The method it allows.",
+          "externalDocs": {
+            "description": "12 §4",
+            "url": "../../spec/12-signers.md#4-permissions"
+          }
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/kind"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          ],
+          "description": "The kind it allows it for. A number for a Nostr event’s.",
+          "externalDocs": {
+            "description": "12 §4",
+            "url": "../../spec/12-signers.md#4-permissions"
+          }
+        },
+        "body": {
+          "type": "object",
+          "description": "Only with these values, of paths in the kind’s `scope`.",
+          "externalDocs": {
+            "description": "12 §4",
+            "url": "../../spec/12-signers.md#4-permissions"
+          }
+        },
+        "slot": {
+          "type": "string",
+          "description": "Only at this slot, if it’s in the kind’s `scope`.",
+          "externalDocs": {
+            "description": "12 §4",
+            "url": "../../spec/12-signers.md#4-permissions"
+          }
+        },
+        "info": {
+          "type": "string",
+          "description": "For `derive`: only this secret.",
+          "externalDocs": {
+            "description": "12 §4",
+            "url": "../../spec/12-signers.md#4-permissions"
+          }
+        }
+      },
+      "required": [
+        "method"
+      ],
+      "description": "Something a client may do without asking.",
+      "externalDocs": {
+        "description": "12 §4",
+        "url": "../../spec/12-signers.md#4-permissions"
+      }
+    },
+    "nostr-event": {
+      "title": "Nostr event",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Its hash, in hex.",
+          "externalDocs": {
+            "description": "12 §3.9",
+            "url": "../../spec/12-signers.md#39-nostr-sign"
+          }
+        },
+        "pubkey": {
+          "type": "string",
+          "description": "Its author: their public key, in hex.",
+          "externalDocs": {
+            "description": "12 §3.9",
+            "url": "../../spec/12-signers.md#39-nostr-sign"
+          }
+        },
+        "created_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was made, in seconds since 1970.",
+          "externalDocs": {
+            "description": "12 §3.9",
+            "url": "../../spec/12-signers.md#39-nostr-sign"
+          }
+        },
+        "kind": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "What kind of event it is, as a number.",
+          "externalDocs": {
+            "description": "12 §3.9",
+            "url": "../../spec/12-signers.md#39-nostr-sign"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "What it refers to, and what it can be found by.",
+          "externalDocs": {
+            "description": "12 §3.9",
+            "url": "../../spec/12-signers.md#39-nostr-sign"
+          }
+        },
+        "content": {
+          "type": "string",
+          "description": "What it says.",
+          "externalDocs": {
+            "description": "12 §3.9",
+            "url": "../../spec/12-signers.md#39-nostr-sign"
+          }
+        },
+        "sig": {
+          "type": "string",
+          "description": "The signature of its `id`.",
+          "externalDocs": {
+            "description": "12 §3.9",
+            "url": "../../spec/12-signers.md#39-nostr-sign"
+          }
+        }
+      },
+      "required": [
+        "created_at",
+        "kind",
+        "tags",
+        "content"
+      ],
+      "description": "Nostr’s signed object, as NIP-01 defines it.",
+      "externalDocs": {
+        "description": "12 §3.9",
+        "url": "../../spec/12-signers.md#39-nostr-sign"
+      }
+    },
+    "site-manifest": {
+      "title": "Site manifest",
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "cid": {
+                "$ref": "#/$defs/cid",
+                "description": "The CID of its bytes.",
+                "externalDocs": {
+                  "description": "site#the-manifest",
+                  "url": "../../kinds/site.md#the-manifest"
+                }
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "How many bytes it has, exactly.",
+                "externalDocs": {
+                  "description": "site#the-manifest",
+                  "url": "../../kinds/site.md#the-manifest"
+                }
+              },
+              "type": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "Its media type.",
+                "externalDocs": {
+                  "description": "site#the-manifest",
+                  "url": "../../kinds/site.md#the-manifest"
+                }
+              }
+            },
+            "required": [
+              "cid",
+              "size",
+              "type"
+            ],
+            "description": "A file, by its path on the site.",
+            "externalDocs": {
+              "description": "site#the-manifest",
+              "url": "../../kinds/site.md#the-manifest"
+            }
+          },
+          "minProperties": 1,
+          "description": "The site’s files, by path.",
+          "externalDocs": {
+            "description": "site#the-manifest",
+            "url": "../../kinds/site.md#the-manifest"
+          }
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "description": "Every file of a website, which a `site` record names by its hash.",
+      "externalDocs": {
+        "description": "site#the-manifest",
+        "url": "../../kinds/site.md#the-manifest"
+      }
+    },
+    "repository-manifest": {
+      "title": "Repository manifest",
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": "string",
+          "pattern": "^refs/heads/",
+          "description": "The main branch, which a clone checks out.",
+          "externalDocs": {
+            "description": "repository-state#the-manifest",
+            "url": "../../kinds/repository-state.md#the-manifest"
+          }
+        },
+        "refs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+          },
+          "propertyNames": {
+            "pattern": "^refs/"
+          },
+          "description": "The object that each branch and tag names.",
+          "externalDocs": {
+            "description": "repository-state#the-manifest",
+            "url": "../../kinds/repository-state.md#the-manifest"
+          }
+        },
+        "packs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "cid": {
+                "$ref": "#/$defs/cid",
+                "description": "The CID of its bytes, as a server has them.",
+                "externalDocs": {
+                  "description": "repository-state#packs",
+                  "url": "../../kinds/repository-state.md#packs"
+                }
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+                "description": "How many bytes it has, exactly.",
+                "externalDocs": {
+                  "description": "repository-state#packs",
+                  "url": "../../kinds/repository-state.md#packs"
+                }
+              },
+              "tips": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                },
+                "minItems": 1,
+                "description": "Objects from which all in the pack can be reached: whoever has them, and all they lead to, needs none of it.",
+                "externalDocs": {
+                  "description": "repository-state#packs",
+                  "url": "../../kinds/repository-state.md#packs"
+                }
+              }
+            },
+            "required": [
+              "cid",
+              "size",
+              "tips"
+            ],
+            "description": "A packfile, which may need those before it.",
+            "externalDocs": {
+              "description": "repository-state#packs",
+              "url": "../../kinds/repository-state.md#packs"
+            }
+          },
+          "description": "Files with every object that `refs` lead to, in the order to unpack them.",
+          "externalDocs": {
+            "description": "repository-state#the-manifest",
+            "url": "../../kinds/repository-state.md#the-manifest"
+          }
+        }
+      },
+      "required": [
+        "refs",
+        "packs"
+      ],
+      "description": "A Git repository’s branches, tags and packs, which a `repository-state` record names by its hash.",
+      "externalDocs": {
+        "description": "repository-state#the-manifest",
+        "url": "../../kinds/repository-state.md#the-manifest"
+      }
+    },
+    "names-file": {
+      "title": "Names file",
+      "type": "object",
+      "properties": {
+        "names": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/identity"
+          },
+          "description": "Whose each name on the domain is, by what’s before its `@`.",
+          "externalDocs": {
+            "description": "linked-account#names",
+            "url": "../../kinds/linked-account.md#names"
+          }
+        },
+        "relays": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/relay-url"
+            }
+          },
+          "description": "Relays to look for their records on, by identity.",
+          "externalDocs": {
+            "description": "linked-account#names",
+            "url": "../../kinds/linked-account.md#names"
+          }
+        }
+      },
+      "required": [
+        "names"
+      ],
+      "description": "Whose the names on a domain are, at `/.well-known/ankh.json`.",
+      "externalDocs": {
+        "description": "linked-account#names",
+        "url": "../../kinds/linked-account.md#names"
+      }
+    },
+    "identity": {
+      "title": "identity",
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^did:[a-z0-9]+:(?:[A-Za-z0-9._-]|%[0-9A-Fa-f]{2})*(?::(?:[A-Za-z0-9._-]|%[0-9A-Fa-f]{2})*)*$",
+      "description": "A DID: `did:key:` and a root key, or `did:null:null`, which is nobody.",
+      "externalDocs": {
+        "description": "01 §1",
+        "url": "../../spec/01-keys.md#1-the-identity"
+      }
+    },
+    "cid": {
+      "title": "CID",
+      "type": "string",
+      "pattern": "^b[a-z2-7]+$",
+      "description": "The hash of some bytes, and how it was made: a CIDv1 in base32. One of SHA-256 starts `bafkrei` and has 59 characters.",
+      "externalDocs": {
+        "description": "05 §2",
+        "url": "../../spec/05-encoding.md#2-hashing"
+      }
+    },
+    "kind": {
+      "title": "kind",
+      "type": "string",
+      "pattern": "^b[a-z2-7]+$",
+      "description": "A kind’s id: the CID of its definition. `<post>` stands for that of the kind named `post`.",
+      "externalDocs": {
+        "description": "03 §2",
+        "url": "../../spec/03-definitions.md#2-kind-ids"
+      }
+    },
+    "key": {
+      "title": "key",
+      "type": "string",
+      "pattern": "^[uz][A-Za-z0-9_-]+$",
+      "description": "A key, with its type inside it, in base64url after a `u`.",
+      "externalDocs": {
+        "description": "05 §5",
+        "url": "../../spec/05-encoding.md#5-keys"
+      }
+    },
+    "address": {
+      "title": "address",
+      "type": "string",
+      "pattern": "^ankh:did:[^/?#]+/b[a-z2-7]+/[^/?#]*(?:/did:[^/?#]+/b[a-z2-7]+/[^/?#]*)?$",
+      "description": "The `ankh:` URI of an addressable record: `ankh:<identity>/<kind>/<slot>`.",
+      "externalDocs": {
+        "description": "02 §5.1",
+        "url": "../../spec/02-records.md#51-a-records-uri"
+      }
+    },
+    "uri": {
+      "title": "record URI",
+      "type": "string",
+      "pattern": "^ankh:did:[^?#]+$",
+      "description": "A record’s one URI: its address if it’s addressable, otherwise `ankh:<identity>/<id>`.",
+      "externalDocs": {
+        "description": "02 §5.1",
+        "url": "../../spec/02-records.md#51-a-records-uri"
+      }
+    },
+    "timestamp": {
+      "title": "timestamp",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$",
+      "description": "A time in UTC, always `YYYY-MM-DDTHH:MM:SS.sssZ`, so that string order is time order.",
+      "externalDocs": {
+        "description": "05 §7",
+        "url": "../../spec/05-encoding.md#7-timestamps"
+      }
+    },
+    "base64url": {
+      "title": "base64url",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]*$",
+      "description": "Bytes in base64url, without padding.",
+      "externalDocs": {
+        "description": "05 §3",
+        "url": "../../spec/05-encoding.md#3-binary-values"
+      }
+    },
+    "relay-url": {
+      "title": "base URL",
+      "type": "string",
+      "pattern": "^https?://",
+      "description": "A base URL: `https`, in one form, with no user info, query, fragment or `/` at the end.",
+      "externalDocs": {
+        "description": "07 §1.1",
+        "url": "../../spec/07-relays.md#11-relay-urls"
+      }
+    },
+    "path": {
+      "title": "path",
+      "type": "string",
+      "description": "A path from the top of a record: `author`, `slot`, `body.<field>`.",
+      "externalDocs": {
+        "description": "03 §4",
+        "url": "../../spec/03-definitions.md#4-paths"
+      }
+    }
+  }
+}

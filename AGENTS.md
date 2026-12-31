@@ -11,6 +11,20 @@
   `reads::limit_command_reads()` first, which stops it if a read lasts a
   minute; don't add a way around it.
 
+## Ankh
+
+`crates/ankh` has the protocol's rules, `src/ankh` the relay's side of it. The
+library is maintained here first, and ported to `ankh-rs` later, so:
+
+- It knows nothing of the relay, and keeps its own license (Unlicense),
+  README and layout. Fix a rule there, not around it in `src/ankh`.
+- Its formatting is its own: `rustfmt.toml` there keeps `cargo fmt` out of it.
+- Its `vendor/` is Falcon, unchanged from upstream: see `vendor/README.md`.
+- To follow a later draft, run `crates/ankh/scripts/update-vectors.sh`, copy
+  the specification's `ref/schemas` to `src/ankh/schemas`, and change `SPEC`
+  in `src/ankh/store.rs`, which makes the relay refuse older databases.
+- Run `cargo test --workspace` after changing either.
+
 ## Releasing
 
 A tag `vX.Y.Z` runs `.ngit/act/workflows/release.yml` on ngit-ci, which tests,

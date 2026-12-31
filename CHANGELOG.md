@@ -4,6 +4,16 @@ Release notes, one section per version. `ngit release publish` takes the
 section matching the tag it publishes, so every release needs one here before
 it is tagged.
 
+## [Unreleased]
+
+- The relay can be an [Ankh](docs/ankh.md) relay too, at the same URL, with
+  `enabled = true` under `[ankh]`. It's off by default and experimental:
+  Ankh is a draft, and its database can't be moved from one draft to the
+  next. With it on, the relay speaks HTTP/2 as well as HTTP/1.1.
+- The landing page and the NIP-11 document, which are at one URL, are sent
+  with `Vary: Accept`, so that a cache in front of the relay doesn't mix
+  them up.
+
 ## [2.5.3]
 
 - One client can no longer slow the relay down for everyone, or run it out

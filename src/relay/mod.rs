@@ -20,6 +20,10 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use crate::ankh::http::{Ankh, Settings};
+use crate::ankh::push::Deliver;
+use crate::ankh::query::Bounds;
+use crate::ankh::store::Clock;
 use crate::auth::{self, Access, Authed, Refusal, Viewer};
 use crate::config::{Config, Image};
 use crate::event::{self, Event, KindClass};
@@ -39,11 +43,11 @@ use queue::Queue;
 use throttle::{Client, Throttle, Verdict as Allowance};
 
 mod counts;
-mod monitors;
+pub mod monitors;
 mod preparers;
 mod queue;
 mod stats;
-mod throttle;
+pub mod throttle;
 mod ws;
 
 #[derive(Clone)]
@@ -90,6 +94,8 @@ pub struct AppState {
     stats: Arc<stats::Stats>,
     /// What each client may download in REQ results, if that's limited.
     throttle: Option<Arc<Throttle>>,
+    /// The Ankh relay at the same URL, if there's one.
+    ankh: Option<Arc<Ankh>>,
 }
 
 /// The NIP-11 information document, and the landing page made from it.
@@ -181,7 +187,53 @@ impl AppState {
             counts: Counts::default(),
             quick_budget: query::QUICK_BUDGET,
             stats: Arc::default(),
+            ankh: None,
         }
+    }
+
+    /// Open the Ankh relay that the config has at the same URL, if it has
+    /// one, which pushes with `deliver`.
+    pub fn with_ankh(mut self, clock: Clock, deliver: Deliver) -> anyhow::Result<Self> {
+        let Some(config) = &self.config.ankh else {
+            return Ok(self);
+        };
+        let rules = config.rules.clone();
+        let store =
+            crate::ankh::store::Store::open(&config.dir, self.config.map_size, rules, clock)?;
+        store.start()?;
+        let url = self.config.public_url.trim_end_matches('/').to_owned();
+        let settings = Settings {
+            name: self.config.name.clone(),
+            description: self.config.description.clone(),
+            icon: match &self.config.icon {
+                Image::Builtin => Some(landing::asset_url(&self.config.public_url, "/icon.png")),
+                Image::Url(url) => Some(url.clone()),
+                Image::None => None,
+            },
+            // Its contact is a URL, which NIP-11's needn't be.
+            contact: self.config.contact.as_ref().and_then(|contact| {
+                match url::Url::parse(contact) {
+                    Ok(_) => Some(contact.clone()),
+                    Err(_) if contact.contains('@') => Some(format!("mailto:{contact}")),
+                    Err(_) => None,
+                }
+            }),
+            max_subscriptions: config.max_subscriptions,
+            bounds: Bounds::default(),
+            url,
+        };
+        let (queries, throttle) = (self.queries.clone(), self.throttle.clone());
+        let ankh = Ankh::new(
+            store,
+            settings,
+            queries,
+            throttle,
+            deliver,
+            self.shutdown.clone(),
+        )?;
+        ankh.start();
+        self.ankh = Some(ankh);
+        Ok(self)
     }
 
     /// Shut down: close every connection, each once it's done with the
@@ -198,8 +250,14 @@ impl AppState {
                 self.connections.len()
             );
         }
-        let writer = self.writer.clone();
-        let _ = tokio::task::spawn_blocking(move || writer.stop()).await;
+        let (writer, ankh) = (self.writer.clone(), self.ankh.clone());
+        let _ = tokio::task::spawn_blocking(move || {
+            writer.stop();
+            if let Some(ankh) = ankh {
+                ankh.store.stop();
+            }
+        })
+        .await;
     }
 
     /// Store an event of the relay's own, which the writer sends to live
@@ -217,6 +275,27 @@ fn cores() -> usize {
 
 /// What serves clients that reach the relay at its URL.
 pub fn router(state: AppState) -> Router {
+    let router = nostr_router();
+    match &state.ankh {
+        Some(_) => router.fallback(ankh).with_state(Arc::new(state)),
+        None => router.with_state(Arc::new(state)),
+    }
+}
+
+/// An Ankh relay's endpoints, which are all paths but Nostr's.
+async fn ankh(
+    State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    request: axum::extract::Request,
+) -> Response {
+    let ip = client_ip(&state.config, request.headers(), peer);
+    match &state.ankh {
+        Some(ankh) => ankh.clone().handle(ip, request).await,
+        None => axum::http::StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+fn nostr_router() -> Router<Arc<AppState>> {
     let asset = |content_type: &'static str, body: &'static [u8]| {
         get(move || async move { ([(header::CONTENT_TYPE, content_type)], body) })
     };
@@ -227,13 +306,14 @@ pub fn router(state: AppState) -> Router {
         .route("/icon.png", asset("image/png", landing::ICON))
         .route("/banner.jpg", asset("image/jpeg", landing::BANNER))
         .route("/og.jpg", asset("image/jpeg", landing::OG_IMAGE))
-        .with_state(Arc::new(state))
 }
 
 /// What serves clients that reach the relay at its onion, which have no
 /// address to give.
 pub fn onion_router(state: AppState) -> Router {
-    router(state).layer(Extension(OverTor))
+    nostr_router()
+        .with_state(Arc::new(state))
+        .layer(Extension(OverTor))
 }
 
 /// Marks a request that came over Tor.
@@ -303,7 +383,10 @@ async fn root(
     if wants_nip11 {
         return (
             CORS,
-            [(header::CONTENT_TYPE, "application/nostr+json")],
+            [
+                (header::CONTENT_TYPE, "application/nostr+json"),
+                (header::VARY, "Accept"),
+            ],
             pages.nip11.to_string(),
         )
             .into_response();
@@ -311,7 +394,10 @@ async fn root(
 
     let mut response = (
         CORS,
-        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::VARY, "Accept"),
+        ],
         pages.landing.to_string(),
     )
         .into_response();
@@ -404,6 +490,10 @@ fn nip11(config: &Config, keypair: &Keypair, public_url: &str) -> Value {
             "max_filter_values": config.max_filter_values,
         },
     });
+    // Says that there's an Ankh relay at the same URL (Ankh's 07 §5.2).
+    if config.ankh.is_some() {
+        info["ankh"] = json!({});
+    }
     if let Some(pubkey) = &config.pubkey {
         info["pubkey"] = pubkey.as_str().into();
     }

@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, anyhow, bail};
 use serde::Deserialize;
 
+use crate::ankh::rules::{MAX_RECORD_BYTES, Rule, Rules};
 use crate::event::decode_hex;
 use crate::{facets, landing, search};
 
@@ -140,6 +141,8 @@ pub struct Config {
     pub tls: Option<Tls>,
     /// Serving the relay as a Tor onion service too. None turns it off.
     pub tor: Option<Tor>,
+    /// Being an Ankh relay too, at the same URL. None turns it off.
+    pub ankh: Option<Ankh>,
 }
 
 /// A client let off the REQ allowance.
@@ -283,6 +286,24 @@ pub struct Tor {
     pub service_table: toml::Table,
 }
 
+/// Being an Ankh relay too, at `public_url`: see [`crate::ankh`].
+#[derive(Debug, Clone)]
+pub struct Ankh {
+    /// Where its records are kept, apart from Nostr's events.
+    pub dir: PathBuf,
+    /// Which records it takes, and what for.
+    pub rules: Rules,
+    /// The live queries a client may have open.
+    pub max_subscriptions: usize,
+    /// The `[[ankh.rules]]` as written, or the one there is without them,
+    /// to show.
+    pub rules_table: Vec<toml::Table>,
+}
+
+/// The work that `[ankh] work` asks for unless told otherwise: what a phone
+/// does in a blink, and a flood of records doesn't.
+const ANKH_WORK: u8 = 8;
+
 /// The file as written. Every key is optional but `url`, and a key the
 /// relay doesn't know is refused rather than ignored, since it's a typo.
 #[derive(Debug, Default, Deserialize)]
@@ -346,6 +367,57 @@ struct File {
     log: Option<String>,
     tls: Option<TlsFile>,
     tor: Option<TorFile>,
+    ankh: Option<AnkhFile>,
+}
+
+/// The `[ankh]` table as written.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnkhFile {
+    enabled: Option<bool>,
+    dir: Option<PathBuf>,
+    work: Option<u8>,
+    auth_work: Option<u8>,
+    max_subscriptions: Option<usize>,
+    rules: Option<Vec<AnkhRuleFile>>,
+}
+
+/// One of `[[ankh.rules]]` as written.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnkhRuleFile {
+    #[serde(rename = "where")]
+    filter: Option<toml::Table>,
+    work: Option<u8>,
+    authors: Option<Vec<String>>,
+    max_bytes: Option<usize>,
+}
+
+impl AnkhRuleFile {
+    /// The rule, for which `work` is asked if it doesn't say.
+    fn resolve(self, work: u8) -> anyhow::Result<(Rule, toml::Table)> {
+        let filter = self.filter.unwrap_or_default();
+        let text = serde_json::to_string(&filter)?;
+        let given = ankh::json::Value::parse(&text).map_err(|e| anyhow!("where: {}", e.message))?;
+        let mut rule = Rule::new(given).map_err(|e| anyhow!("where: {}", e.message))?;
+        rule.work = i64::from(self.work.unwrap_or(work));
+        rule.max_bytes = self.max_bytes.unwrap_or(MAX_RECORD_BYTES);
+        let mut table = toml::Table::new();
+        table.insert("where".into(), filter.into());
+        table.insert("work".into(), rule.work.into());
+        table.insert("max_bytes".into(), i64::try_from(rule.max_bytes)?.into());
+        if let Some(authors) = self.authors {
+            if let Some(bad) = authors
+                .iter()
+                .find(|a| !ankh::key::Identity::parse(a).is_some_and(|i| i.is_supported()))
+            {
+                bail!("authors: {bad:?} is not a DID");
+            }
+            table.insert("authors".into(), authors.clone().into());
+            rule.authors = Some(authors.into_iter().collect());
+        }
+        Ok((rule, table))
+    }
 }
 
 /// The `[tls]` table as written.
@@ -528,6 +600,37 @@ impl Config {
             port: tor_port,
             onion_location: tor.onion_location.unwrap_or(true),
         };
+        let ankh = file.ankh.unwrap_or_default();
+        let ankh_enabled = ankh.enabled.unwrap_or(false);
+        let work = ankh.work.unwrap_or(ANKH_WORK);
+        let rules = ankh
+            .rules
+            .unwrap_or_else(|| vec![AnkhRuleFile::default()])
+            .into_iter()
+            .enumerate()
+            .map(|(i, rule)| {
+                rule.resolve(work)
+                    .with_context(|| format!("the [[ankh.rules]] numbered {}", i + 1))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        let (publish, rules_table) = rules.into_iter().unzip();
+        let ankh = Ankh {
+            dir: match ankh.dir {
+                Some(dir) => resolve(dir),
+                None => data_dir.join("ankh"),
+            },
+            rules: Rules {
+                publish,
+                auth_work: ankh.auth_work.unwrap_or(0).into(),
+                ..Rules::default()
+            },
+            max_subscriptions: ankh.max_subscriptions.unwrap_or(50),
+            rules_table,
+        };
+        anyhow::ensure!(
+            ankh.max_subscriptions >= 20,
+            "ankh.max_subscriptions must be at least 20, which the protocol promises clients"
+        );
         // Checked when it's off too, as [tor] is, but for the domain, which
         // only matters with it on.
         let tls = file.tls.unwrap_or_default();
@@ -665,11 +768,12 @@ impl Config {
             log: file.log.unwrap_or_else(|| DEFAULT_LOG.into()),
             tls,
             tor: enabled.then_some(tor),
+            ankh: ankh_enabled.then_some(ankh),
         })
     }
 
     /// The settings in effect, defaults filled in, as a file would set
-    /// them. Those of `[tls]` and `[tor]` are only there when they're on.
+    /// them. Those of `[tls]`, `[tor]` and `[ankh]` are only there when they're on.
     pub fn to_toml(&self) -> String {
         use toml::Value;
         let text = |text: &str| Value::String(text.into());
@@ -805,6 +909,16 @@ impl Config {
             }
         }
         file.insert("tor".into(), Value::Table(tor));
+        let mut ankh = toml::Table::new();
+        ankh.insert("enabled".into(), Value::Boolean(self.ankh.is_some()));
+        if let Some(a) = &self.ankh {
+            ankh.insert("dir".into(), path(&a.dir));
+            ankh.insert("auth_work".into(), Value::Integer(a.rules.auth_work));
+            ankh.insert("max_subscriptions".into(), int(a.max_subscriptions as u64));
+            let rules = a.rules_table.iter().cloned().map(Value::Table).collect();
+            ankh.insert("rules".into(), Value::Array(rules));
+        }
+        file.insert("ankh".into(), Value::Table(ankh));
         toml::to_string(&file).expect("a table serializes")
     }
 }
@@ -954,6 +1068,45 @@ mod tests {
         assert_eq!(tor.dir, Path::new("/etc/ditto-relay/tor"));
         assert_eq!(tor.key_file, Path::new("/k"));
         assert!(config("url = \"ws://x\"\n[tor]\nenabled = true\nonion = true").is_err());
+    }
+
+    #[test]
+    fn ankh_is_off_until_enabled() {
+        let c = config("url = \"ws://x\"\n[ankh]\nwork = 1").unwrap();
+        assert!(c.ankh.is_none());
+        // Checked all the same.
+        for bad in [
+            "max_subscriptions = 1",
+            "nope = 1",
+            "[[ankh.rules]]\nwhere = { \"$no\" = 1 }",
+            "[[ankh.rules]]\nauthors = [\"someone\"]",
+        ] {
+            let text = format!("url = \"ws://x\"\n[ankh]\n{bad}");
+            assert!(config(&text).is_err(), "{bad}");
+        }
+
+        let c = config("url = \"ws://x\"\n[ankh]\nenabled = true").unwrap();
+        let ankh = c.ankh.unwrap();
+        assert_eq!(
+            ankh.dir,
+            Path::new("/home/someone/.local/share/ditto-relay/ankh")
+        );
+        assert_eq!(ankh.rules.publish.len(), 1);
+        assert_eq!(ankh.rules.publish[0].work, i64::from(ANKH_WORK));
+
+        let c = config(
+            "url = \"ws://x\"\n[ankh]\nenabled = true\nwork = 0\n\
+             [[ankh.rules]]\nwhere = { \"body.text\" = { \"$exists\" = true } }\nwork = 12\n\
+             [[ankh.rules]]\nauthors = [\"did:null:null\"]",
+        )
+        .unwrap();
+        let shown = c.to_toml();
+        let rules = &c.ankh.as_ref().unwrap().rules.publish;
+        assert_eq!((rules[0].work, rules[1].work), (12, 0));
+        assert!(rules[1].authors.is_some());
+        // What's shown can be put in a file.
+        let again = config(&shown).unwrap();
+        assert_eq!(again.to_toml(), shown);
     }
 
     #[test]

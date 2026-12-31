@@ -59,7 +59,7 @@ fn with_certificate(issued: &Issued) -> Arc<State> {
 
 /// HTTPS on `listener`, with `issued`'s certificate.
 pub fn listener(issued: &Issued, listener: TcpListener) -> TlsListener {
-    TlsListener::new(listener, server_config(with_certificate(issued))).unwrap()
+    TlsListener::new(listener, server_config(with_certificate(issued), false)).unwrap()
 }
 
 /// `router` served over HTTPS on a port of its own, with `state`'s
@@ -67,7 +67,7 @@ pub fn listener(issued: &Issued, listener: TcpListener) -> TlsListener {
 async fn serve(state: Arc<State>, router: Router) -> SocketAddr {
     let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = tcp.local_addr().unwrap();
-    let listener = TlsListener::new(tcp, server_config(state)).unwrap();
+    let listener = TlsListener::new(tcp, server_config(state, false)).unwrap();
     let app = router.into_make_service_with_connect_info::<SocketAddr>();
     tokio::spawn(async move {
         axum::serve(axum::serve::ListenerExt::tap_io(listener, |_| {}), app).await
@@ -175,6 +175,37 @@ async fn serves_the_certificate_and_knows_who_connected() {
 
     // Without ALPN too.
     let stream = connect(address, trusting(&issued.ca, &[])).await;
+    assert!(get(stream).await.starts_with("HTTP/1.1 200"));
+}
+
+/// With Ankh on, clients that can use HTTP/2 do, and WebSockets, which offer
+/// HTTP/1.1 alone, get that.
+#[tokio::test]
+async fn offers_http2_if_told_to() {
+    let issued = issue(None);
+    let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = tcp.local_addr().unwrap();
+    let config = server_config(with_certificate(&issued), true);
+    let listener = TlsListener::new(tcp, config).unwrap();
+    let router = Router::new().fallback(|| async { "hello" });
+    let stop = std::future::pending();
+    tokio::spawn(async move { crate::serve::serve(listener, router, stop).await });
+
+    let stream = connect(address, trusting(&issued.ca, &[b"h2", b"http/1.1"])).await;
+    assert_eq!(stream.get_ref().1.alpn_protocol(), Some(&b"h2"[..]));
+    let io = hyper_util::rt::TokioIo::new(stream);
+    let executor = hyper_util::rt::TokioExecutor::new();
+    let (mut sender, connection) = hyper::client::conn::http2::handshake(executor, io)
+        .await
+        .unwrap();
+    tokio::spawn(connection);
+    let request = hyper::Request::get("https://localhost/")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    assert_eq!(sender.send_request(request).await.unwrap().status(), 200);
+
+    let stream = connect(address, trusting(&issued.ca, &[b"http/1.1"])).await;
+    assert_eq!(stream.get_ref().1.alpn_protocol(), Some(&b"http/1.1"[..]));
     assert!(get(stream).await.starts_with("HTTP/1.1 200"));
 }
 
@@ -378,7 +409,7 @@ async fn pebble() {
     };
 
     let tls = TcpListener::bind("127.0.0.1:5001").await.unwrap();
-    let tls = TlsListener::new(tls, server_config(state.clone())).unwrap();
+    let tls = TlsListener::new(tls, server_config(state.clone(), false)).unwrap();
     tokio::spawn(async move { axum::serve(tls, Router::new()).await });
     let http = TcpListener::bind("127.0.0.1:5002").await.unwrap();
     let redirect = redirect_router("relay.test".into(), state.clone());

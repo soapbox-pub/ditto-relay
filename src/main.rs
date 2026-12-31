@@ -21,7 +21,9 @@ use ditto_relay::store::{BODIES_DIR, History, IndexedTags, Store, Writer, Writte
 use ditto_relay::tls::{self, Tls};
 use ditto_relay::tor::{self, OnionKey, Tor};
 use ditto_relay::wot::Wot;
-use ditto_relay::{compact, control, delete, facets, key, metrics, relay, repack, trends};
+use ditto_relay::{
+    ankh, compact, control, delete, facets, key, metrics, relay, repack, serve as http, trends,
+};
 
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -215,6 +217,10 @@ fn check(config: &Config, json: bool) -> anyhow::Result<()> {
                 "url": key.as_ref().map(|key| tor::url(&key.address, tor.port)),
                 "key_file": tor.key_file,
             })),
+            "ankh": config.ankh.as_ref().map(|ankh| serde_json::json!({
+                "url": config.public_url.trim_end_matches('/'),
+                "database": ankh.dir,
+            })),
         });
         println!("{}", serde_json::to_string_pretty(&report)?);
         return Ok(());
@@ -264,6 +270,14 @@ fn check(config: &Config, json: bool) -> anyhow::Result<()> {
             tor.key_file.display()
         ),
         None => println!("tor: off"),
+    }
+    match &config.ankh {
+        Some(ankh) => println!(
+            "ankh: {}, with its records in {}",
+            config.public_url.trim_end_matches('/'),
+            ankh.dir.display()
+        ),
+        None => println!("ankh: off"),
     }
     println!("the configuration is valid");
     Ok(())
@@ -740,7 +754,7 @@ async fn serve(config: Config, store: Arc<Store>) -> anyhow::Result<()> {
     // anything is served.
     let tls = match &config.tls {
         Some(tls_config) => {
-            let tls = Tls::open(tls_config)?;
+            let tls = Tls::open(tls_config, config.ankh.is_some())?;
             let redirect = match &tls_config.http_bind {
                 Some(http_bind) => Some(bind(http_bind).await?),
                 None => None,
@@ -782,7 +796,17 @@ async fn serve(config: Config, store: Arc<Store>) -> anyhow::Result<()> {
     let onion_url = onion
         .as_ref()
         .map(|(tor_config, key)| tor::url(&key.address, tor_config.port));
-    let state = AppState::new(config, keypair, store, search, onion_url);
+    let mut state = AppState::new(config, keypair, store, search, onion_url);
+    if state.config.ankh.is_some() {
+        state = state.with_ankh(ankh::store::system_clock(), ankh::push::over_https()?)?;
+    }
+    if let Some(ankh) = &state.config.ankh {
+        tracing::info!(
+            "an Ankh relay too, at {}, with its records in {}: this is experimental",
+            state.config.public_url.trim_end_matches('/'),
+            ankh.dir.display()
+        );
+    }
     let socket = control::socket_path(&state.config.db_path);
     let control = control::serve(
         &socket,
@@ -822,9 +846,17 @@ async fn serve(config: Config, store: Arc<Store>) -> anyhow::Result<()> {
                 .listener(listener)?
                 .tap_io(|tls| nodelay(tls.get_ref().0));
             tls.start(state.shutdown.clone());
-            axum::serve(listener, app)
-                .with_graceful_shutdown(shutdown)
-                .await?;
+            if state.config.ankh.is_some() {
+                http::serve(listener, relay::router(state.clone()), shutdown).await;
+            } else {
+                axum::serve(listener, app)
+                    .with_graceful_shutdown(shutdown)
+                    .await?;
+            }
+        }
+        None if state.config.ankh.is_some() => {
+            let listener = listener.tap_io(|tcp| nodelay(tcp));
+            http::serve(listener, relay::router(state.clone()), shutdown).await;
         }
         None => {
             axum::serve(listener.tap_io(|tcp| nodelay(tcp)), app)

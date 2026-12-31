@@ -50,6 +50,7 @@ pub struct Tls {
     domain: String,
     state: Arc<State>,
     acme: acme::Acme,
+    http2: bool,
 }
 
 /// What the HTTPS listener, the HTTP listener, and the ACME client share.
@@ -66,7 +67,9 @@ struct State {
 impl Tls {
     /// TLS for the domain `config` names, with any certificate already kept
     /// loaded and ready to serve.
-    pub fn open(config: &config::Tls) -> anyhow::Result<Tls> {
+    ///
+    /// `http2` offers it beside HTTP/1.1.
+    pub fn open(config: &config::Tls, http2: bool) -> anyhow::Result<Tls> {
         let store = Store::new(&config.dir, &config.directory)?;
         let state = Arc::new(State::default());
         match store.load_certificate(&config.domain) {
@@ -99,13 +102,14 @@ impl Tls {
             domain: config.domain.clone(),
             state,
             acme,
+            http2,
         })
     }
 
     /// Accept HTTPS connections on `listener`, with the certificate as it's
     /// renewed.
     pub fn listener(&self, listener: TcpListener) -> std::io::Result<TlsListener> {
-        TlsListener::new(listener, server_config(self.state.clone()))
+        TlsListener::new(listener, server_config(self.state.clone(), self.http2))
     }
 
     /// What serves plain HTTP: the CA's HTTP-01 challenges, and a redirect
@@ -129,15 +133,20 @@ pub fn stored(config: &config::Tls) -> anyhow::Result<Option<Certificate>> {
     Store::new(&config.dir, &config.directory)?.load_certificate(&config.domain)
 }
 
-fn server_config(state: Arc<State>) -> Arc<rustls::ServerConfig> {
+fn server_config(state: Arc<State>, http2: bool) -> Arc<rustls::ServerConfig> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .expect("aws-lc-rs supports the default protocol versions")
         .with_no_client_auth()
         .with_cert_resolver(state);
-    // HTTP/1.1 alone, which WebSockets are upgraded from.
-    config.alpn_protocols = vec![b"http/1.1".to_vec(), ACME_TLS_ALPN.to_vec()];
+    // WebSockets are upgraded from HTTP/1.1, which clients that open one
+    // offer alone. HTTP/2 is for Ankh, with many requests at once.
+    let http2 = http2.then(|| b"h2".to_vec());
+    config.alpn_protocols = http2
+        .into_iter()
+        .chain([b"http/1.1".to_vec(), ACME_TLS_ALPN.to_vec()])
+        .collect();
     Arc::new(config)
 }
 

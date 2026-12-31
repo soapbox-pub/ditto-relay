@@ -151,6 +151,15 @@ pub struct Metrics {
     pub dropped_stalled: Counter,
     /// Clients dropped for going silent without closing.
     pub dropped_silent: Counter,
+    /// Ankh's requests to publish that were taken, queries and counts, each
+    /// from when it came to when it was answered.
+    pub ankh_publishes: Timer,
+    pub ankh_queries: Timer,
+    pub ankh_counts: Timer,
+    /// Ankh's live queries open.
+    pub ankh_streams: Gauge,
+    /// Ankh requests that failed on the relay's side.
+    pub ankh_failed: Counter,
 }
 
 pub static METRICS: Metrics = Metrics {
@@ -189,6 +198,11 @@ pub static METRICS: Metrics = Metrics {
     dropped_behind: Counter::new(),
     dropped_stalled: Counter::new(),
     dropped_silent: Counter::new(),
+    ankh_publishes: Timer::new(),
+    ankh_queries: Timer::new(),
+    ankh_counts: Timer::new(),
+    ankh_streams: Gauge::new(),
+    ankh_failed: Counter::new(),
 };
 
 /// Counts a connection open for as long as it's held.
@@ -696,6 +710,21 @@ pub fn render(store: &Store, search: Option<&SearchIndex>) -> anyhow::Result<Str
             (r#"reason="stalled""#, m.dropped_stalled.get() as f64),
             (r#"reason="silent""#, m.dropped_silent.get() as f64),
         ],
+    );
+    out.timer("ankh_record", "Ankh records taken", &m.ankh_publishes);
+    out.timer("ankh_page", "Pages of Ankh queries", &m.ankh_queries);
+    out.timer("ankh_count", "Ankh counts", &m.ankh_counts);
+    out.one(
+        "ankh_streams",
+        "gauge",
+        "Open live queries of Ankh's.",
+        m.ankh_streams.get() as f64,
+    );
+    out.one(
+        "ankh_failed_total",
+        "counter",
+        "Ankh requests that failed on the relay's side.",
+        m.ankh_failed.get() as f64,
     );
 
     let usage = store.usage()?;

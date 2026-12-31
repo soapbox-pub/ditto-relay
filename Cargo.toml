@@ -5,7 +5,12 @@ edition = "2024"
 description = "High-performance Nostr relay on LMDB, with search and a web of trust"
 license = "AGPL-3.0-or-later"
 
+[workspace]
+members = ["crates/ankh", "crates/ankh/vendor/*"]
+
 [dependencies]
+# The rules of the Ankh protocol, which the relay also speaks: see src/ankh.
+ankh-protocol = { path = "crates/ankh" }
 anyhow = "1.0.104"
 # The certificate served with [tls] on, swapped in as it's renewed.
 arc-swap = "1"
@@ -20,14 +25,17 @@ base64-simd = "0.8"
 bytes = "1"
 clap = { version = "4.6.7", features = ["derive", "wrap_help"] }
 crc32fast = "1.5"
+# Ankh's answers and streams, compressed.
+flate2 = "1"
 foldhash = "0.2"
 futures-util = "0.3.34"
 getrandom = "0.4"
 hashbrown = "0.16"
 hex = "0.4.3"
 # The WebSocket upgrade, done by hand: see src/relay/ws.rs.
-hyper = "1"
-hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1", "http2", "server"] }
+hyper-util = { version = "0.1", features = ["server-auto", "service", "tokio"] }
 # Certificates from Let's Encrypt, or any ACME CA, for [tls].
 instant-acme = { version = "0.8", default-features = false, features = ["aws-lc-rs", "hyper-rustls", "rcgen"] }
 libc = "0.2.190"
@@ -48,6 +56,8 @@ ring = "0.17.14"
 # The TLS clients connect with when [tls] is on, and Arti speaks to Tor
 # relays with, which leaves choosing its cryptography to the application.
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+# Who push services are vouched for by, as the ACME client goes by too.
+rustls-platform-verifier = "0.7"
 safelog = "0.10"
 secp256k1 = { version = "0.33.1", features = ["global-context"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -73,11 +83,13 @@ tor-proto = "=0.49.0"
 tor-rtcompat = "=0.49.0"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tower-service = "0.3"
 url = "2"
 vader-parity = "0.1.0"
 whatlang = "0.18.0"
 # When a certificate is due for renewal.
 x509-parser = "0.18"
+zstd = { version = "0.13", default-features = false }
 
 # Soapbox's fork of Arti, a branch per release it patches: each onion service
 # descriptor upload gets at least 120 seconds, where upstream gave up on slow
@@ -166,4 +178,29 @@ codegen-units = 1
 # libsecp256k1 optimised in debug builds too: the tests sign and check
 # thousands of events, many times slower unoptimised.
 [profile.dev.package.secp256k1-sys]
+opt-level = 3
+
+# Ankh's signatures and hashes are too slow to test without.
+[profile.dev.package.fn-dsa-comm]
+opt-level = 3
+
+[profile.dev.package.fn-dsa-kgen]
+opt-level = 3
+
+[profile.dev.package.fn-dsa-sign]
+opt-level = 3
+
+[profile.dev.package.fn-dsa-vrfy]
+opt-level = 3
+
+[profile.dev.package.keccak]
+opt-level = 3
+
+[profile.dev.package.ml-kem]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.slh-dsa]
 opt-level = 3
