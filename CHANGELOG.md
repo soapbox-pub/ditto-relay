@@ -21,6 +21,10 @@ it is tagged.
   `[ankh.files]`, which also says how large they may be, of which types, how
   much each person may keep, and who may upload. `ditto-relay block-file`
   removes one for good.
+- An Ankh relay can follow whom its users follow, with `enabled = true` under
+  `[ankh.follows]`: it gets what those people publish from their own homes,
+  and keeps it for 30 days. It's off by default, as anyone can name a relay
+  as their home; `users` says who it's for.
 - The landing page and the NIP-11 document, which are at one URL, are sent
   with `Vary: Accept`, so that a cache in front of the relay doesn't mix
   them up.

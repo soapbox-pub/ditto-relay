@@ -2,6 +2,7 @@
 //! protocol's own tests of a relay can't see.
 
 mod files;
+mod follows;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -25,7 +26,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 
 use super::answer::object;
-use super::internet::{Get, Outside, Remote};
+use super::internet::{Ask, Get, Outside, Remote, Talk, Told};
 use super::push::{Deliver, Delivered};
 use super::rules::Rules;
 use super::store::system_clock;
@@ -76,16 +77,26 @@ impl Person {
     }
 
     fn sign(&mut self, kind: &str, body: Object, expires: Option<Value>) -> Value {
+        let more = expires.map(|at| ("expires", at));
+        self.sign_at(0, kind, body, more)
+    }
+
+    /// Signed so many milliseconds from now.
+    fn sign_at<'a>(
+        &mut self,
+        ahead: i64,
+        kind: &str,
+        body: Object,
+        more: impl IntoIterator<Item = (&'a str, Value)>,
+    ) -> Value {
         let mut record = object([
             ("author", self.root.identity().into()),
             ("key", self.slot.clone().into()),
             ("kind", kind.into()),
-            ("published", now(0)),
+            ("published", now(ahead)),
             ("body", body.into()),
         ]);
-        if let Some(expires) = expires {
-            record.insert("expires".into(), expires);
-        }
+        record.extend(more.into_iter().map(|(name, v)| (name.to_owned(), v)));
         id_of(record, |id| self.key.sign(id, RECORD))
     }
 
@@ -109,13 +120,26 @@ fn note() -> Value {
 fn request(record: Value) -> String {
     let kind = record.get("kind").and_then(Value::as_str).unwrap();
     let own = ankh::kind::protocol().iter().find(|k| k.id() == kind);
-    let definition = own.map_or_else(note, |k| Value::parse(k.canonical()).unwrap());
+    let definition = match own {
+        Some(kind) => Value::parse(kind.canonical()).unwrap(),
+        None if kind == super::follows::FOLLOW => follows::follow_kind(),
+        None => note(),
+    };
+    // What's deleted here by its address is a follow.
+    let addresses = record.get("body").and_then(|b| b.get("addresses"));
+    let more = addresses.map(|_| follows::follow_kind());
     Value::from(object([
         ("record", record),
-        ("definitions", Value::Array(vec![definition])),
+        (
+            "definitions",
+            Value::Array([definition].into_iter().chain(more).collect()),
+        ),
     ]))
     .canonical()
 }
+
+/// Where each relay is, by its host: they reach each other there.
+type Hosts = Arc<Mutex<HashMap<String, SocketAddr>>>;
 
 type Others = Arc<Mutex<HashMap<String, (Vec<u8>, usize)>>>;
 
@@ -129,7 +153,7 @@ struct Relay {
     others: Others,
     /// How far ahead the relay's clock is.
     ahead: Arc<AtomicI64>,
-    _dirs: [tempfile::TempDir; 2],
+    dirs: [tempfile::TempDir; 2],
 }
 
 impl Relay {
@@ -142,10 +166,20 @@ impl Relay {
     }
 
     async fn start_at(path: &str, change: impl FnOnce(&mut config::Ankh)) -> Relay {
-        let (dir, store) = crate::store::tests::open();
         let ankh = tempfile::tempdir().unwrap();
+        Relay::open(format!("{URL}{path}"), ankh, Hosts::default(), change).await
+    }
+
+    /// One whose Ankh database is in a folder, which may be there already.
+    async fn open(
+        url: String,
+        ankh: tempfile::TempDir,
+        hosts: Hosts,
+        change: impl FnOnce(&mut config::Ankh),
+    ) -> Relay {
+        let (dir, store) = crate::store::tests::open();
         let mut config = tests_config();
-        config.public_url = format!("{URL}{path}");
+        config.public_url = url;
         let mut ankh_config = config::Ankh {
             dir: ankh.path().join("ankh"),
             files_dir: ankh.path().join("files"),
@@ -157,6 +191,7 @@ impl Relay {
                 quota: None,
                 fetch: true,
             }),
+            follows: None,
             rules: Rules::default(),
             max_subscriptions: 50,
             rules_table: vec![],
@@ -198,7 +233,14 @@ impl Relay {
         let (clock, by) = (system_clock(), ahead.clone());
         let clock = Arc::new(move || clock() + by.load(Ordering::Relaxed));
         let state = AppState::new(config, keypair, Arc::new(store), None, None)
-            .with_ankh(clock, Outside { deliver, get })
+            .with_ankh(
+                clock,
+                Outside {
+                    deliver,
+                    get,
+                    talk: between(hosts),
+                },
+            )
             .unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -213,7 +255,7 @@ impl Relay {
             answers,
             others,
             ahead,
-            _dirs: [dir, ankh],
+            dirs: [dir, ankh],
         }
     }
 
@@ -297,6 +339,42 @@ impl Relay {
             .unwrap()
             .len()
     }
+}
+
+/// Asks a relay over HTTP/1.1, by what its host is in the test.
+fn between(hosts: Hosts) -> Talk {
+    Arc::new(move |ask: Ask| {
+        let url = url::Url::parse(&ask.url).unwrap();
+        let host = url.host_str().unwrap().to_owned();
+        let addr = hosts.lock().unwrap().get(&host).copied();
+        Box::pin(async move {
+            let addr = addr.ok_or_else(|| anyhow::anyhow!("{host} isn't there"))?;
+            let tcp = TcpStream::connect(addr).await?;
+            let (mut sender, connection) =
+                hyper::client::conn::http1::handshake(TokioIo::new(tcp)).await?;
+            let connection = tokio_util::task::AbortOnDropHandle::new(tokio::spawn(connection));
+            let request = Request::builder()
+                .method(if ask.post.is_some() { "POST" } else { "GET" })
+                .uri(&url[url::Position::BeforePath..])
+                .header("host", host)
+                .header("accept", ask.accept)
+                .body(Full::<Bytes>::from(ask.post.unwrap_or_default()))?;
+            let answer = sender.send_request(request).await?;
+            let wait = answer.headers().get("retry-after");
+            Ok(Told {
+                status: answer.status().as_u16(),
+                retry_after: wait.map(|v| v.to_str().unwrap().parse().unwrap()),
+                body: answer
+                    .into_body()
+                    .into_data_stream()
+                    .map(move |chunk| {
+                        let _ = &connection;
+                        Ok(chunk?)
+                    })
+                    .boxed(),
+            })
+        })
+    })
 }
 
 const REGISTRATION: &str = r#"{"name":"phone","target":{"url":"https://push.example.com/push/1",

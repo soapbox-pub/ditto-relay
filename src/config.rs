@@ -298,6 +298,8 @@ pub struct Ankh {
     /// Where people's files are, and what it takes of them, if it does.
     pub files_dir: PathBuf,
     pub files: Option<crate::ankh::files::Settings>,
+    /// How it gets what those whom its users follow publish, if it does.
+    pub follows: Option<crate::ankh::follows::Settings>,
     /// The `[[ankh.rules]]` as written, or the one there is without them,
     /// to show.
     pub rules_table: Vec<toml::Table>,
@@ -384,6 +386,80 @@ struct AnkhFile {
     max_subscriptions: Option<usize>,
     rules: Option<Vec<AnkhRuleFile>>,
     files: Option<AnkhFilesFile>,
+    follows: Option<AnkhFollowsFile>,
+}
+
+/// The `[ankh.follows]` table as written.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnkhFollowsFile {
+    enabled: Option<bool>,
+    users: Option<Vec<String>>,
+    max: Option<usize>,
+    keep: Option<Days>,
+    by: Option<Vec<AnkhByFile>>,
+}
+
+/// A number of days, or `"forever"`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+enum Days {
+    Number(i64),
+    Word(String),
+}
+
+/// One of `[[ankh.follows.by]]` as written.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnkhByFile {
+    from: toml::Table,
+    select: String,
+}
+
+impl AnkhFollowsFile {
+    /// The settings, for the users that the rules let in unless it says.
+    fn resolve(
+        self,
+        let_in: Option<std::collections::HashSet<String>>,
+    ) -> anyhow::Result<crate::ankh::follows::Settings> {
+        let given = crate::ankh::follows::Settings::default();
+        let by = match self.by {
+            None => given.by,
+            Some(by) => by
+                .into_iter()
+                .map(|by| {
+                    let text = serde_json::to_string(&by.from)?;
+                    let from = match ankh::json::Value::parse(&text) {
+                        Ok(ankh::json::Value::Object(from)) => from,
+                        _ => bail!("by: from isn't a filter"),
+                    };
+                    crate::ankh::follows::By::new(from, &by.select)
+                        .map_err(|e| anyhow!("by: {}", e.message))
+                })
+                .collect::<anyhow::Result<_>>()?,
+        };
+        let max = self.max.unwrap_or(given.max);
+        let keep = match self.keep {
+            None => given.keep,
+            Some(Days::Number(days)) if (1..=36_500).contains(&days) => Some(days),
+            Some(Days::Word(word)) if word == "forever" => None,
+            Some(_) => bail!("keep is a number of days, or \"forever\""),
+        };
+        anyhow::ensure!(
+            !by.is_empty(),
+            "by says whom a user follows, at least one way"
+        );
+        anyhow::ensure!((1..=1_000_000).contains(&max), "max is at least 1");
+        Ok(crate::ankh::follows::Settings {
+            by,
+            max,
+            keep,
+            users: match self.users {
+                Some(users) => Some(identities(users)?),
+                None => let_in,
+            },
+        })
+    }
 }
 
 /// The `[ankh.files]` table as written.
@@ -638,6 +714,13 @@ impl Config {
             .collect::<anyhow::Result<Vec<_>>>()?;
         let (publish, rules_table): (Vec<Rule>, _) = rules.into_iter().unzip();
         let ankh_dir = ankh.dir.map_or_else(|| data_dir.join("ankh"), resolve);
+        let let_in = publish
+            .iter()
+            .filter_map(|rule| rule.authors.clone())
+            .reduce(|mut all, more| {
+                all.extend(more);
+                all
+            });
         let files = ankh.files.unwrap_or_default();
         let files_dir = files.dir.map_or_else(|| ankh_dir.join("files"), resolve);
         let settings = crate::ankh::files::Settings {
@@ -647,13 +730,7 @@ impl Config {
             // Unless it's said, those whose records are taken by name.
             authors: match files.authors {
                 Some(authors) => Some(identities(authors).context("[ankh.files]")?),
-                None => publish
-                    .iter()
-                    .filter_map(|rule| rule.authors.clone())
-                    .reduce(|mut all, more| {
-                        all.extend(more);
-                        all
-                    }),
+                None => let_in.clone(),
             },
             quota: files.quota,
             fetch: files.fetch.unwrap_or(true),
@@ -673,6 +750,9 @@ impl Config {
                 "ankh.files.types: {media_type:?} is not a media type, such as \"image/png\" or \"image/*\""
             );
         }
+        let follows = ankh.follows.unwrap_or_default();
+        let follows_enabled = follows.enabled.unwrap_or(false);
+        let follows = follows.resolve(let_in).context("[ankh.follows]")?;
         if ankh_enabled {
             crate::ankh::Place::parse(&public_url).context("[ankh]")?;
         }
@@ -680,6 +760,7 @@ impl Config {
             dir: ankh_dir,
             files_dir,
             files: files.enabled.unwrap_or(true).then_some(settings),
+            follows: follows_enabled.then_some(follows),
             rules: Rules {
                 publish,
                 auth_work: ankh.auth_work.unwrap_or(0).into(),
@@ -997,6 +1078,29 @@ impl Config {
                 files.insert("fetch".into(), Value::Boolean(f.fetch));
             }
             ankh.insert("files".into(), Value::Table(files));
+            let mut follows = toml::Table::new();
+            follows.insert("enabled".into(), Value::Boolean(a.follows.is_some()));
+            if let Some(f) = &a.follows {
+                follows.insert("max".into(), int(f.max as u64));
+                let keep = f.keep.map_or("forever".into(), Value::Integer);
+                follows.insert("keep".into(), keep);
+                if let Some(users) = &f.users {
+                    let mut users: Vec<String> = users.iter().cloned().collect();
+                    users.sort();
+                    follows.insert("users".into(), users.into());
+                }
+                let by = f.by.iter().map(|by| {
+                    let from = ankh::json::Value::from(by.from().clone()).canonical();
+                    let from: toml::Table =
+                        serde_json::from_str(&from).expect("it was a table to begin with");
+                    let mut out = toml::Table::new();
+                    out.insert("from".into(), Value::Table(from));
+                    out.insert("select".into(), by.select().into());
+                    Value::Table(out)
+                });
+                follows.insert("by".into(), Value::Array(by.collect()));
+            }
+            ankh.insert("follows".into(), Value::Table(follows));
         }
         file.insert("ankh".into(), Value::Table(ankh));
         toml::to_string(&file).expect("a table serializes")
@@ -1163,6 +1267,11 @@ mod tests {
             "[ankh.files]\nmax_bytes = 1000",
             "[ankh.files]\ntypes = [\"image\"]",
             "[ankh.files]\nauthors = [\"someone\"]",
+            "[ankh.follows]\nkeep = \"long\"",
+            "[ankh.follows]\nkeep = 0",
+            "[ankh.follows]\nusers = [\"someone\"]",
+            "[ankh.follows]\nby = []",
+            "[ankh.follows]\nby = [{ from = { author = \"x\" }, select = \"body.subject\" }]",
         ] {
             let text = format!("url = \"ws://x\"\n[ankh]\n{bad}");
             assert!(config(&text).is_err(), "{bad}");
@@ -1190,13 +1299,15 @@ mod tests {
         assert_eq!((files.max_bytes, files.fetch), (100 << 20, true));
         assert!(files.authors.is_none() && files.types.is_none() && files.quota.is_none());
         let c = config("url = \"ws://x\"\n[ankh]\nenabled = true\nfiles.enabled = false").unwrap();
-        assert!(c.ankh.unwrap().files.is_none());
+        let ankh = c.ankh.unwrap();
+        assert!(ankh.files.is_none() && ankh.follows.is_none());
 
         let c = config(
             "url = \"ws://x\"\n[ankh]\nenabled = true\nwork = 0\n\
              [[ankh.rules]]\nwhere = { \"body.text\" = { \"$exists\" = true } }\nwork = 12\n\
              [[ankh.rules]]\nauthors = [\"did:null:null\"]\n\
-             [ankh.files]\ntypes = [\"image/*\"]\nquota = 5",
+             [ankh.files]\ntypes = [\"image/*\"]\nquota = 5\n\
+             [ankh.follows]\nenabled = true\nkeep = \"forever\"",
         )
         .unwrap();
         let shown = c.to_toml();
@@ -1206,6 +1317,9 @@ mod tests {
         // Whose records are taken by name are who may upload.
         let files = c.ankh.as_ref().unwrap().files.as_ref().unwrap();
         assert_eq!(files.authors, rules[1].authors);
+        let follows = c.ankh.as_ref().unwrap().follows.as_ref().unwrap();
+        assert_eq!((follows.max, follows.keep), (2_000, None));
+        assert_eq!(follows.users, rules[1].authors);
         // What's shown can be put in a file.
         let again = config(&shown).unwrap();
         assert_eq!(again.to_toml(), shown);

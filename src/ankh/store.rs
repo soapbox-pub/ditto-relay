@@ -20,6 +20,8 @@
 //! | `rollbacks` | key                                     | how far it is  |
 //! | `erasures`  | identity                                | how far it is  |
 //! | `files`     | see [`super::files`]                    |                |
+//! | `copies`    | id                                      | its author     |
+//! | `followed`  | author                                  | up to which `meta.seq`, at which home |
 //! | `waiting`   | see [`super::schedule`] and [`super::push`] |     |
 //!
 //! `terms` has each term three times, to be read by `published`, `updated`
@@ -28,6 +30,10 @@
 //! for what terms are, and [`super::query`] for how they're read.
 //!
 //! What's deleted or undone (04 §5.2) moves to `bin`, which no query reads.
+//!
+//! `copies` names the records that the relay got from other relays for its
+//! users (11 §4.1), which it drops once they're old, or nobody follows their
+//! author: see [`super::follows`].
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -36,14 +42,14 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
 use ankh::json::Value;
-use ankh::kind::{self, Deleted, Kind, SIGNING_KEY};
+use ankh::kind::{self, Deleted, HOMES, Kind, SIGNING_KEY};
 use ankh::record::{KeyState, Record, is_ahead};
 use ankh::{time, uri};
 use anyhow::Context;
 use tokio::sync::{broadcast, oneshot};
 
 use super::keys::{self, Hash, IdKey, TAIL, Terms, id_key, id_of, tail, time_key};
-use super::rules::Rules;
+use super::rules::{self, Copied, Rules};
 use crate::checkpoint;
 use crate::lmdb::{self, Cursor, Db, DbFlags, Env, RwTxn, Txn};
 
@@ -286,8 +292,8 @@ pub struct Arrived {
     pub current: bool,
     /// The version that was current before it.
     pub before: Option<Held>,
-    /// Whether it came back, as what a stolen key did was undone: that's no
-    /// news to who is pushed what arrives.
+    /// Whether it came back, as what a stolen key did was undone, or came
+    /// late from another relay: that's no news to who is pushed what arrives.
     pub back: bool,
 }
 
@@ -345,6 +351,8 @@ pub struct Tables {
     pub erasures: Db,
     pub waiting: Db,
     pub files: Db,
+    pub copies: Db,
+    pub followed: Db,
 }
 
 /// The order that a term's entries are read in, which starts their keys,
@@ -504,6 +512,8 @@ impl Store {
             erasures: db("erasures")?,
             waiting: db("waiting")?,
             files: db("files")?,
+            copies: db("copies")?,
+            followed: db("followed")?,
         };
         let version = format!("{SPEC} {LAYOUT}");
         let mut txn = env.write_txn()?;
@@ -1090,6 +1100,96 @@ impl<'a> View<'a, '_> {
         }
     }
 
+    /// Whether the relay has a record only as a copy (11 §4.1).
+    pub fn is_copy(&self, id: &IdKey) -> lmdb::Result<bool> {
+        Ok(self.txn.get(self.t().copies, id)?.is_some())
+    }
+
+    /// Of the copies after one, up to `most`, those to drop, and the last one
+    /// looked at unless that was all: copies of authors that aren't
+    /// `followed`, and those that came before `since`. What has an empty slot
+    /// stays as long as its author is followed, and key records, homes and
+    /// what deletes others always do, as do old versions as long as the
+    /// current one.
+    pub fn copies_to_drop(
+        &self,
+        after: Option<&IdKey>,
+        most: usize,
+        followed: &dyn Fn(&str) -> bool,
+        since: i64,
+    ) -> lmdb::Result<(Vec<IdKey>, Option<IdKey>)> {
+        let t = self.t();
+        let (mut out, mut last) = (Vec::new(), None);
+        let mut cursor = self.txn.cursor(t.copies)?;
+        let mut entry = match after {
+            None => cursor.first()?,
+            Some(id) => match cursor.set_range(id)? {
+                Some((key, _)) if key == id => cursor.next()?,
+                entry => entry,
+            },
+        };
+        for _ in 0..most {
+            let Some((key, author)) = entry else {
+                return Ok((out, None));
+            };
+            let id: IdKey = key.try_into().map_err(|_| lmdb::Error::corrupted())?;
+            last = Some(id);
+            entry = cursor.next()?;
+            let Some(seq) = self.txn.get(t.ids, &id)?.map(keys::seq_at_end) else {
+                // What's hidden may come back, and is a copy still.
+                if self.txn.get(t.bin, &id)?.is_none() {
+                    out.push(id);
+                }
+                continue;
+            };
+            let author = std::str::from_utf8(author).map_err(|_| lmdb::Error::corrupted())?;
+            let is_followed = followed(author);
+            let Some(header) = self.header(seq)? else {
+                continue;
+            };
+            if header.replaced.is_some() || (is_followed && header.received >= since) {
+                continue;
+            }
+            let Some(held) = self.load(seq)? else {
+                continue;
+            };
+            let stays = matches!(held.kind.id(), SIGNING_KEY | HOMES)
+                || (is_followed && held.record.slot() == Some(""))
+                || !held.kind.deleted(&held.record).is_empty();
+            if !stays {
+                out.push(id);
+            }
+        }
+        Ok((out, last))
+    }
+
+    /// Up to which `meta.seq` authors were followed, and at which home, up to
+    /// so many of those after one.
+    pub fn followed(
+        &self,
+        after: Option<&str>,
+        most: usize,
+    ) -> lmdb::Result<Vec<(String, String, u64)>> {
+        let mut out = Vec::new();
+        let mut cursor = self.txn.cursor(self.t().followed)?;
+        let mut entry = match after {
+            None => cursor.first()?,
+            Some(who) => match cursor.set_range(who.as_bytes())? {
+                Some((key, _)) if key == who.as_bytes() => cursor.next()?,
+                entry => entry,
+            },
+        };
+        while let Some((who, value)) = entry.filter(|_| out.len() < most) {
+            let (seq, home) = value
+                .split_first_chunk()
+                .ok_or_else(lmdb::Error::corrupted)?;
+            let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+            out.push((text(who), text(home), u64::from_be_bytes(*seq)));
+            entry = cursor.next()?;
+        }
+        Ok(out)
+    }
+
     /// Whether something is still to be undone or erased.
     fn is_unfinished(&self) -> lmdb::Result<bool> {
         Ok(self.txn.len(self.t().rollbacks)? > 0 || self.txn.len(self.t().erasures)? > 0)
@@ -1476,8 +1576,15 @@ impl<'a, 'e> Write<'a, 'e> {
 
     pub(super) fn publish_one(&mut self, sent: &super::rules::Sent) -> Result<Taken> {
         let (record, kind) = (&sent.record, &sent.kind);
-        if self.view().has(record)?.is_some() {
+        if let Some(held) = self.view().has(record)? {
             self.keep_work(record)?;
+            let id = held.header.id;
+            if sent.copy.is_none()
+                && self.view().is_copy(&id)?
+                && rules::is_admitted(&self.view(), sent)
+            {
+                self.delete(self.t().copies, &id)?;
+            }
             return Ok(Taken::Duplicate);
         }
         self.view().check_gone(record, kind)?;
@@ -1528,7 +1635,15 @@ impl<'a, 'e> Write<'a, 'e> {
         for kind in sent.kinds.values() {
             self.learn(kind)?;
         }
-        let current = self.keep(record.clone(), kind, self.now, false)?;
+        let id =
+            id_key(record.id()).ok_or_else(|| anyhow::anyhow!("a record by an unsupported CID"))?;
+        if sent.copy.is_some() {
+            self.put(self.t().copies, &id, record.author().as_bytes())?;
+        } else {
+            self.delete(self.t().copies, &id)?;
+        }
+        let late = sent.copy == Some(Copied::Late);
+        let current = self.keep(record.clone(), kind, self.now, late)?;
         self.waits_no_more(record, kind)?;
         if !current {
             // Which versions an address has is for those who may read them (08 §12).
@@ -2079,6 +2194,63 @@ impl<'a, 'e> Write<'a, 'e> {
             held.header.received,
             true,
         )?;
+        Ok(())
+    }
+
+    // Copies from other relays (11 §4.1).
+
+    /// Drop some copies, unless they were published here meanwhile. An
+    /// address goes with all its versions, and only if they're all copies.
+    pub fn drop_copies(&mut self, ids: &[IdKey]) -> Result<()> {
+        let t = self.t();
+        for id in ids {
+            if !self.view().is_copy(id)? {
+                continue;
+            }
+            let Some(held) = self.view().get(&id_of(id))? else {
+                if self.txn.get(t.bin, id)?.is_none() {
+                    self.delete(t.copies, id)?;
+                }
+                continue;
+            };
+            let mut versions = Vec::new();
+            match held.address() {
+                None => versions.push(held),
+                Some(address) => {
+                    for seq in self.view().versions(&address)? {
+                        versions.extend(self.view().load(seq)?);
+                    }
+                }
+            }
+            let mut are_copies = true;
+            for held in &versions {
+                are_copies &= self.view().is_copy(&held.header.id)?;
+            }
+            if !are_copies {
+                continue;
+            }
+            // The old ones first, so that none becomes current in between.
+            for held in versions.iter().rev() {
+                self.remove(held)?;
+                self.delete(t.copies, &held.header.id)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Remember how far authors were followed, and at which home, or forget
+    /// those who aren't.
+    pub fn set_followed(&mut self, of: &[(String, Option<(String, u64)>)]) -> Result<()> {
+        let followed = self.t().followed;
+        for (who, at) in of {
+            match at {
+                Some((home, seq)) => {
+                    let value = [&seq.to_be_bytes()[..], home.as_bytes()].concat();
+                    self.put(followed, who.as_bytes(), &value)?;
+                }
+                None => drop(self.delete(followed, who.as_bytes())?),
+            }
+        }
         Ok(())
     }
 

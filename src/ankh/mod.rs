@@ -1,9 +1,11 @@
 //! Ankh, served at the same host as Nostr: see `docs/ankh.md`.
 
 pub mod answer;
+pub mod client;
 #[cfg(test)]
 mod e2e;
 pub mod files;
+pub mod follows;
 pub mod http;
 pub mod internet;
 pub mod keys;

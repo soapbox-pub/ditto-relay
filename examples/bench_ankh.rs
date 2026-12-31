@@ -172,6 +172,7 @@ impl Kinds {
             kinds: [(kind.id().to_owned(), kind.clone())].into(),
             replaces: None,
             viewer: None,
+            copy: None,
         }
     }
 }

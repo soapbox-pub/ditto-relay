@@ -371,3 +371,21 @@ url = "wss://relay.example.com/"
 # Get files from where people say they are, as when they move here from another
 # relay: only over HTTPS, and never from private addresses.
 #fetch = true
+
+# Follow whom the relay's users follow: get what those people publish from their
+# own homes, so that a user's feed is all here. The users are those whose list
+# of homes names this relay, which anyone's may: on a relay that others can
+# reach, set users too.
+#[ankh.follows]
+#enabled = false
+
+# The users it does so for. Without it, those in the authors of any of the rules
+# above, or anyone if none has them.
+#users = ["did:key:u…"]
+
+# The most people followed for each user, the latest follows first.
+#max = 2000
+
+# Days that what it gets is kept, or "forever". Profiles and the like are kept
+# as long as their author is followed.
+#keep = 30

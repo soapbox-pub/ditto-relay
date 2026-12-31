@@ -28,6 +28,7 @@ use tokio_util::sync::CancellationToken;
 use super::Place;
 use super::answer::{self, object};
 use super::files::Files;
+use super::follows::{self, Follower};
 use super::internet::Outside;
 use super::live::{Live, Message};
 use super::push::Pusher;
@@ -84,6 +85,8 @@ pub struct Settings {
     pub contact: Option<String>,
     pub max_subscriptions: usize,
     pub bounds: Bounds,
+    /// How it follows whom its users follow, if it does.
+    pub follows: Option<follows::Settings>,
 }
 
 /// A token whose signature was checked, when key records had changed so
@@ -136,6 +139,8 @@ pub struct Ankh {
     push: Arc<Pusher>,
     /// People's files, if it stores any.
     pub files: Option<Arc<Files>>,
+    /// Gets what those whom its users follow publish, if it does.
+    pub follower: Option<Arc<Follower>>,
     scheduled: Arc<Notify>,
     stop: CancellationToken,
 }
@@ -440,8 +445,20 @@ impl Ankh {
         let files = files
             .map(|files| Files::open(files, store.clone(), outside.get, stop.clone()))
             .transpose()?;
+        let info = info(&settings, &store.rules, files.as_deref());
+        let follower = settings.follows.clone().map(|follows| {
+            Follower::new(
+                store.clone(),
+                follows,
+                settings.bounds.clone(),
+                settings.place.url.clone(),
+                outside.talk,
+                queries.clone(),
+                stop.clone(),
+            )
+        });
         Ok(Arc::new(Ankh {
-            info: info(&settings, &store.rules, files.as_deref()),
+            info,
             schemas: linked(SCHEMAS, None, true)?,
             openapi: linked(OPENAPI, Some(&settings.place), files.is_some())?,
             operations: [
@@ -465,6 +482,7 @@ impl Ankh {
             throttle,
             push,
             files,
+            follower,
             scheduled: Arc::default(),
             stop,
         }))
@@ -481,6 +499,18 @@ impl Ankh {
         tokio::spawn(self.push.clone().run(self.stop.clone()));
         if let Some(files) = &self.files {
             tokio::spawn(files.clone().sweep());
+        }
+        match &self.follower {
+            Some(follower) => follower.start(),
+            // One that follows nobody any more keeps nothing of theirs.
+            None => {
+                let store = self.store.clone();
+                tokio::spawn(async move {
+                    if let Err(err) = follows::drop_copies(&store, Arc::default(), None).await {
+                        tracing::error!("dropping copies of Ankh records failed: {err:?}");
+                    }
+                });
+            }
         }
         let (store, stop) = (self.store.clone(), self.stop.clone());
         tokio::spawn(async move {
@@ -1606,6 +1636,9 @@ fn info(settings: &Settings, rules: &rules::Rules, files: Option<&Files>) -> Val
     }
     if let Some(files) = files {
         out.insert("files".into(), files::info(&files.settings));
+    }
+    if let Some(follows) = &settings.follows {
+        out.insert("follows".into(), follows::info(follows));
     }
     let publish = rules.publish.iter().map(|rule| {
         let mut out = object([("where", rule.given.clone())]);

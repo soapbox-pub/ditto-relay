@@ -1508,6 +1508,19 @@ impl<'t> View<'t, '_> {
         })
     }
 
+    /// What a query matches after a place, up to `limit`, and where to go on
+    /// from, if there may be more: for the relay itself.
+    pub fn some_of(
+        &self,
+        q: &Prepared,
+        from: Option<&[u8]>,
+        limit: usize,
+        bounds: &Bounds,
+    ) -> Result<(Vec<Held>, Option<Vec<u8>>)> {
+        let Found { held, next } = self.find(q, false, limit, from, bounds)?;
+        Ok((held.into_iter().map(|(h, _)| h).collect(), next))
+    }
+
     /// The first matches of a prepared query, for a stream, which has no
     /// `next`, so it reads on where a page would be cut short.
     pub fn first_of(&self, q: &Prepared, limit: usize, bounds: &Bounds) -> Result<Vec<Held>> {

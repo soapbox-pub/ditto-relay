@@ -34,7 +34,7 @@ The vectors are of the commit in [`vectors/COMMIT`](vectors/COMMIT).
 | `derive` | What an identity's seed gives |
 | `uri` | URIs of records and addresses, links, and relays' URLs |
 | `query_url` | Queries as URLs |
-| `sync` | Fingerprints |
+| `sync` | Fingerprints, and finding what another relay has that you lack |
 | `time` | Timestamps |
 | `kind` | Definitions of kinds, and checking records against them |
 | `pattern` | I-Regexps, in linear time |

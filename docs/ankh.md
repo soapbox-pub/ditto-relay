@@ -26,6 +26,7 @@ The relay follows the specification at commit `b42e5ed`.
 - Scheduled records, and push notifications to phones and browsers
 - Undoing what a stolen key did, deletion and erasure
 - [Files](#files): pictures, videos and whatever else records name
+- [Following](#following) those whom its users follow, if it's turned on
 
 ## What it leaves out
 
@@ -95,6 +96,52 @@ be there too. `enabled = false` turns files off.
   up what a client may have of records. They never change and can be cached for good, so
   a CDN or a caching proxy in front takes most of them.
 
+## Following
+
+A relay's users are those whose list of homes names it. It can follow whom they follow:
+get what those people publish from their own homes, so that a user's feed is all here.
+That's off unless you turn it on:
+
+```toml
+[ankh.follows]
+enabled = true
+```
+
+**Anyone can name your relay as a home**, and follow up to `max` people, whose records
+then fill your disk. On a relay that others can reach, name its users. Those that the
+rules name in `authors` are, unless you say otherwise:
+
+```toml
+[ankh.follows]
+enabled = true
+users = ["did:key:u…"]    # only for these
+max = 500                 # at most so many people for each
+keep = 90                 # days, or "forever"
+```
+
+- **What it gets** is what anyone may read and the rules take, whoever may publish here
+  and with whatever work: from now on, and what was published in the last 30 days, or in
+  `keep` days if that's fewer. Profiles and the like, of which there's one, come however
+  old. Files don't.
+- **Each author is followed at one of their homes**, picked at random. If it stops
+  answering, another is used. Once a day the relay compares with another of their homes, for what
+  the first left out.
+- **These are copies.** They're dropped `keep` days after they came, 30 unless set, or
+  once no user follows their author, but for key records, lists of homes and deletions.
+  One that's published here too is kept like any other. Turning `[ankh.follows]` off
+  drops them all when the relay next starts.
+- It asks only over HTTPS, and never at a private address. It takes records in turns with what
+  its own clients ask.
+
+A user follows the subjects of their `follow` records. If you use other kinds for that,
+`by` says how to find whom, as subqueries on one record of the user's:
+
+```toml
+[[ankh.follows.by]]
+from = { kind = "bafkrei…" }
+select = "body.subject"
+```
+
 ## Behind a reverse proxy
 
 The relay's URL is the origin of `public_url`, which the tokens that people sign in with
@@ -145,3 +192,5 @@ were taken, how many pages of queries and counts were answered, and how many fil
 uploaded, each with a `…_seconds_total` of how long they took.
 `ditto_relay_ankh_streams` is how many live queries are open, and
 `ditto_relay_ankh_failed_total` how many requests failed on the relay's side.
+`ditto_relay_ankh_followed` is how many authors the relay follows for its users, and
+`ditto_relay_ankh_copies_total` how many of their records it got.

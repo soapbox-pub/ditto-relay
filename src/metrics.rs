@@ -53,6 +53,10 @@ impl Gauge {
         self.0.fetch_add(1, Ordering::Relaxed);
     }
 
+    pub fn set(&self, n: i64) {
+        self.0.store(n, Ordering::Relaxed);
+    }
+
     pub fn dec(&self) {
         self.0.fetch_sub(1, Ordering::Relaxed);
     }
@@ -159,6 +163,9 @@ pub struct Metrics {
     pub ankh_streams: Gauge,
     /// Ankh requests that failed on the relay's side.
     pub ankh_failed: Counter,
+    /// Whom the Ankh relay follows for its users, and what it got of theirs.
+    pub ankh_followed: Gauge,
+    pub ankh_copies: Counter,
 }
 
 pub static METRICS: Metrics = Metrics {
@@ -203,6 +210,8 @@ pub static METRICS: Metrics = Metrics {
     ankh_files: Timer::new(),
     ankh_streams: Gauge::new(),
     ankh_failed: Counter::new(),
+    ankh_followed: Gauge::new(),
+    ankh_copies: Counter::new(),
 };
 
 /// Counts a connection open for as long as it's held.
@@ -743,6 +752,18 @@ pub fn render(store: &Store, search: Option<&SearchIndex>) -> anyhow::Result<Str
         "counter",
         "Ankh requests that failed on the relay's side.",
         m.ankh_failed.get() as f64,
+    );
+    out.one(
+        "ankh_followed",
+        "gauge",
+        "Authors the Ankh relay follows at other relays for its users.",
+        m.ankh_followed.get() as f64,
+    );
+    out.one(
+        "ankh_copies_total",
+        "counter",
+        "Records the Ankh relay got from other relays for its users.",
+        m.ankh_copies.get() as f64,
     );
 
     let usage = store.usage()?;

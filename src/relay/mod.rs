@@ -231,6 +231,7 @@ impl AppState {
             }),
             max_subscriptions: config.max_subscriptions,
             bounds: Bounds::default(),
+            follows: config.follows.clone(),
             place,
         };
         let (queries, throttle) = (self.queries.clone(), self.throttle.clone());
@@ -254,6 +255,11 @@ impl AppState {
     }
 
     #[cfg(test)]
+    pub fn ankh_follower(&self) -> Option<Arc<crate::ankh::follows::Follower>> {
+        self.ankh.as_ref().and_then(|ankh| ankh.follower.clone())
+    }
+
+    #[cfg(test)]
     pub fn ankh_files(&self) -> Option<Arc<crate::ankh::files::Files>> {
         self.ankh.as_ref().and_then(|ankh| ankh.files.clone())
     }
@@ -271,6 +277,13 @@ impl AppState {
                 "{} connections didn't close in time",
                 self.connections.len()
             );
+        }
+        if let Some(follower) = self.ankh.as_ref().and_then(|ankh| ankh.follower.as_ref())
+            && tokio::time::timeout(CLOSE_TIMEOUT, follower.stopped())
+                .await
+                .is_err()
+        {
+            tracing::warn!("following Ankh authors at other relays didn't stop in time");
         }
         let (writer, ankh) = (self.writer.clone(), self.ankh.clone());
         let _ = tokio::task::spawn_blocking(move || {

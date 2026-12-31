@@ -84,6 +84,18 @@ pub struct Sent {
     pub replaces: Option<Option<String>>,
     /// Who the request is authenticated as.
     pub viewer: Option<String>,
+    /// Set if nobody sent it, but the relay got it from its author's home for
+    /// its own users (11 §4.1).
+    pub copy: Option<Copied>,
+}
+
+/// How the relay came by a copy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Copied {
+    /// As it was published.
+    New,
+    /// Later, when it's no news to anyone.
+    Late,
 }
 
 impl Sent {
@@ -105,7 +117,42 @@ impl Sent {
             kinds: request.kinds,
             replaces: request.replaces,
             viewer: viewer.map(str::to_owned),
+            copy: None,
         })
+    }
+
+    /// A record that another relay has, to be taken as a copy, or the kind
+    /// that checking it takes the definition of, if that isn't known.
+    pub fn copied(
+        record: Value,
+        how: Copied,
+        known: ankh::kind::Lookup,
+    ) -> std::result::Result<std::result::Result<Sent, String>, ankh::Error> {
+        let mut record = Record::parse(record)?;
+        let kinds = std::cell::RefCell::new(BTreeMap::new());
+        let missing = std::cell::RefCell::new(None);
+        let lookup = |id: &str| {
+            let kind = known(id);
+            match &kind {
+                Some(kind) => drop(kinds.borrow_mut().insert(id.to_owned(), kind.clone())),
+                None => *missing.borrow_mut() = Some(id.to_owned()),
+            }
+            kind
+        };
+        let checked = record.check_kind(&lookup);
+        if let Some(missing) = missing.take() {
+            return Ok(Err(missing));
+        }
+        let kind = checked?;
+        record.drop_unknown_work();
+        Ok(Ok(Sent {
+            record,
+            kind,
+            kinds: kinds.into_inner(),
+            replaces: None,
+            viewer: None,
+            copy: Some(how),
+        }))
     }
 
     /// What of its kind's indexes the relay leaves out, by path (08 §13).
@@ -153,55 +200,20 @@ pub fn check(view: &View, sent: &Sent, what: What) -> Result<Option<Taken>> {
         let better = record
             .proofs()
             .any(|(a, _)| record.work(a) > i64::from(held.header.work));
+        // Whoever publishes what was a copy makes it one no more.
+        let settles = sent.copy.is_none()
+            && what != What::Schedule
+            && view.is_copy(&held.header.id)?
+            && is_admitted(view, sent);
         // More work is kept with the record, which is for the writer to do.
-        return Ok(if better && what != What::Schedule {
+        return Ok(if settles || (better && what != What::Schedule) {
             None
         } else {
             Some(Taken::Duplicate)
         });
     }
 
-    // The relay's rules.
-    let known = !nobody && view.knows(record.author())?;
-    let always = known && is_always_taken(record);
-    let who = if nobody {
-        viewer.as_deref()
-    } else {
-        Some(record.author())
-    };
-    let open = is_open(view, record, kind)?;
-    let mut work = 0;
-    let mut max_bytes = MAX_RECORD_BYTES;
-    if !always {
-        let Some(rule) = rules
-            .publish
-            .iter()
-            .find(|rule| rule.filter.matches_alone(record, kind) == Some(true))
-        else {
-            return Err(refuse(
-                "refused",
-                "none of this relay's rules takes this record",
-            ));
-        };
-        if !open
-            && rule
-                .authors
-                .as_ref()
-                .is_some_and(|a| who.is_some_and(|who| !a.contains(who)))
-        {
-            return Err(refuse(
-                "restricted",
-                "this relay takes such records only from some authors",
-            ));
-        }
-        (work, max_bytes) = (rule.work, rule.max_bytes);
-    }
-    if record.bytes() > max_bytes {
-        return Err(refuse(
-            "too-large",
-            format!("such records are at most {max_bytes} bytes in canonical form"),
-        ));
-    }
+    let Admitted { open, work } = admit(view, sent)?;
 
     // That it's valid (02 §8). It follows its kind, as reading it checked.
     let state = match (kind.signer(), record.key()) {
@@ -269,7 +281,7 @@ pub fn check(view: &View, sent: &Sent, what: What) -> Result<Option<Taken>> {
             "the record is dated more than ten minutes from now",
         ));
     }
-    if !open && what != What::Release {
+    if what != What::Release {
         check_work(record, work)?;
     }
 
@@ -290,6 +302,77 @@ pub fn check(view: &View, sent: &Sent, what: What) -> Result<Option<Taken>> {
         return Ok(Some(Taken::Fit));
     }
     Ok(None)
+}
+
+/// What the relay's rules say of a record that they take.
+struct Admitted {
+    /// Whether it's for a place that the relay keeps already.
+    open: bool,
+    /// The least work it needs.
+    work: i64,
+}
+
+/// Go by the relay's rules, which refuse a record or take it for some work.
+fn admit(view: &View, sent: &Sent) -> Result<Admitted> {
+    let Sent {
+        record,
+        kind,
+        viewer,
+        ..
+    } = sent;
+    let rules = &view.store.rules;
+    let nobody = record.is_by_nobody();
+    let known = !nobody && view.knows(record.author())?;
+    let always = known && is_always_taken(record);
+    let who = if nobody {
+        viewer.as_deref()
+    } else {
+        Some(record.author())
+    };
+    let open = is_open(view, record, kind)?;
+    let mut work = 0;
+    let mut max_bytes = MAX_RECORD_BYTES;
+    if !always {
+        let Some(rule) = rules
+            .publish
+            .iter()
+            .find(|rule| rule.filter.matches_alone(record, kind) == Some(true))
+        else {
+            return Err(refuse(
+                "refused",
+                "none of this relay's rules takes this record",
+            ));
+        };
+        // Its author asked for nothing here (11 §4.1).
+        if !open
+            && sent.copy.is_none()
+            && rule
+                .authors
+                .as_ref()
+                .is_some_and(|a| who.is_some_and(|who| !a.contains(who)))
+        {
+            return Err(refuse(
+                "restricted",
+                "this relay takes such records only from some authors",
+            ));
+        }
+        max_bytes = rule.max_bytes;
+        if !open && sent.copy.is_none() {
+            work = rule.work;
+        }
+    }
+    if record.bytes() > max_bytes {
+        return Err(refuse(
+            "too-large",
+            format!("such records are at most {max_bytes} bytes in canonical form"),
+        ));
+    }
+    Ok(Admitted { open, work })
+}
+
+/// Whether the rules take a record, with the work it has.
+pub fn is_admitted(view: &View, sent: &Sent) -> bool {
+    admit(view, sent).is_ok_and(|a| check_work(&sent.record, a.work).is_ok())
 }
 
 /// Whether relays take the record from its key (01 §8).
