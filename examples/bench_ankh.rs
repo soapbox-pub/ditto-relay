@@ -14,7 +14,7 @@
 //! `data_dir = DIR`.
 //!
 //! What's made has signatures that aren't any, as storing takes them to be
-//! checked: that's timed apart.
+//! checked: how long that takes isn't timed here.
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
