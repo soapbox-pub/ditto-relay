@@ -1,0 +1,25 @@
+[package]
+name = "fn-dsa-vrfy"
+version = "0.3.0"
+authors = ["Thomas Pornin <thomas.pornin@nccgroup.com>"]
+description = "Verifying, for round 3 Falcon. See ../README.md"
+edition = "2021"
+license = "Unlicense"
+repository = "https://github.com/pornin/rust-fn-dsa"
+publish = false
+
+[dependencies]
+fn-dsa-comm = { path = "../fn-dsa-comm" }
+
+[dev-dependencies]
+hex = "0.4.3"
+
+[features]
+no_avx2 = ["fn-dsa-comm/no_avx2"]
+
+# The code is upstream's, and so is its style.
+[lints.clippy]
+all = "allow"
+
+[lints.rust]
+deprecated = "allow"

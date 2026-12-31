@@ -1,0 +1,74 @@
+# Ankh in Rust
+
+The [Ankh protocol](https://github.com/ankh-protocol/ankh) in Rust, written from its
+specification and checked against its test vectors.
+
+> **A draft, of a draft.** Ankh isn't released, and anything in it can change.
+> So can everything here, and it isn't on crates.io.
+
+It's developed here, in Ditto Relay's repository, for now. It came from `ankh-rs` at
+commit `7a7c678`, and changes are to be ported there later: it's laid out as it is
+there, knows nothing of the relay, and has its own license.
+
+## What's here
+
+The vectors are of the commit in [`vectors/COMMIT`](vectors/COMMIT).
+
+| Vectors | |
+| --- | --- |
+| `encoding.json` | All of it |
+| `signers.json` | All but the Nostr public key |
+| `kinds.json`, `keys.json`, `auth.json`, `push.json` | All of them, but for the steps that take a service that keeps keys |
+| `records.json` | All but the facets |
+| `queries.json` | Which queries and requests are refused. What they find takes a store |
+| `encryption.json`, the others | Later |
+
+| Module | |
+| --- | --- |
+| `json` | Strict JSON, and its canonical form |
+| `cid` | Hashes and CIDs |
+| `key` | Keys and identities as strings |
+| `sign` | Making keys, signing and verifying |
+| `derive` | What an identity's seed gives |
+| `uri` | URIs of records and addresses, and links |
+| `query_url` | Queries as URLs |
+| `sync` | Fingerprints |
+| `time` | Timestamps |
+| `kind` | Definitions of kinds, and checking records against them |
+| `pattern` | I-Regexps, in linear time |
+| `record` | Records, their proofs of work and signatures, and requests to publish |
+| `filter`, `query`, `text` | Filters, queries and searches: reading, checking and matching them |
+| `auth` | Who a request is from |
+| `push` | Registering for push notifications, and sending them |
+
+## Falcon
+
+Ankh signs with round 3 Falcon-512. No library on crates.io still maintains one that
+does all this needs, so [`vendor/`](vendor/README.md) has Thomas Pornin's, unchanged.
+
+Signing keys are random, one for each device, and never made from an identity's seed:
+implementations make different keys from the same one. A private key is the same
+everywhere, so keys can be moved from and to other software as `SigningKey::to_bytes`
+gives them.
+
+None of the cryptography this relies on has been audited here.
+
+## Working on it
+
+```sh
+cargo test -p ankh-protocol
+cargo test -p ankh-protocol --features no_avx2
+cargo clippy -p ankh-protocol --all-targets -- -D warnings
+crates/ankh/scripts/update-vectors.sh <the specification's checkout>
+```
+
+The relay's tests read the vectors too, and `SPEC` in `src/ankh/store.rs` is their
+commit: change it with them.
+
+Read the specification, not the reference implementation's code, before writing
+a rule. Where the specification doesn't say, that's a bug in it to report.
+Messages of errors are this library's own; only their codes are the protocol's.
+
+## License
+
+Public domain, under the [Unlicense](LICENSE).

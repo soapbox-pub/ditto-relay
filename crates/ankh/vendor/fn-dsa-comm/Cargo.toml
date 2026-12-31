@@ -1,0 +1,29 @@
+[package]
+name = "fn-dsa-comm"
+version = "0.3.0"
+authors = ["Thomas Pornin <thomas.pornin@nccgroup.com>"]
+description = "What the others share, for round 3 Falcon. See ../README.md"
+edition = "2021"
+license = "Unlicense"
+repository = "https://github.com/pornin/rust-fn-dsa"
+publish = false
+
+[dependencies]
+rand_core = "0.6"
+
+[target.'cfg(any(target_arch = "x86", target_arch = "x86_64"))'.dependencies]
+cpufeatures = "0.2"
+
+[dev-dependencies]
+hex = "0.4.3"
+
+[features]
+no_avx2 = []
+shake256x4 = []
+
+# The code is upstream's, and so is its style.
+[lints.clippy]
+all = "allow"
+
+[lints.rust]
+deprecated = "allow"

@@ -1,0 +1,338 @@
+{
+  "description": "An identity's seed, as text (01 §10.1), and as the signs of a picture, each by its number, from cell 1 to cell 60 (docs/secret-ankh.md): example is the one drawn there. The keys made from it (01 §10): the identity, and its first two encryption keys. And what signers derive from its derivation key, also made from the seed: the secrets derive gives clients, by the namespace the transport gives and the info the client does (12 §3.5), and the default Nostr key, its public key as Nostr writes it, 32 bytes in hex (12 §6.3).",
+  "identities": [
+    {
+      "name": "heidi",
+      "seedHex": "533970c2f98ff2faa9e969a6f53d47f90b155081017644ac",
+      "secret": "ankh-secret:UzlwwvmP8vqp6Wmm9T1H-QsVUIEBdkSsgnCK",
+      "signs": [
+        20,
+        51,
+        37,
+        48,
+        48,
+        47,
+        38,
+        15,
+        60,
+        47,
+        42,
+        41,
+        58,
+        22,
+        38,
+        38,
+        61,
+        19,
+        53,
+        7,
+        62,
+        16,
+        44,
+        21,
+        20,
+        8,
+        4,
+        1,
+        29,
+        36,
+        18,
+        44,
+        32,
+        39,
+        2,
+        10,
+        23,
+        37,
+        3,
+        23,
+        33,
+        33,
+        22,
+        51,
+        10,
+        31,
+        56,
+        22,
+        42,
+        36,
+        50,
+        18,
+        40,
+        0,
+        63,
+        0,
+        36,
+        40,
+        41,
+        36
+      ],
+      "keys": {
+        "identity": "did:key:uoCTZYSAEZts3ealMhloIc3aLPH0Ywk02jpFhFcmyynlaIw",
+        "encryption": [
+          "ujCThFDOG58XhqpQ2dkgEAs9TfGhxtYwT1KSsBqj6gVFsuH0uZIek5sLtBWahljJlGoUuQAj95sij8bHOaKW3BrPU3Epk7HLZJEAZFQTuuCR6GYvqVFPeaRTjhoeqRVlEmy3ilZnWVXW_3CJZ0UYFZjNAmLEmMKhF2WI8m0bC1M4f6mUBQTD2iW4Th0nzWcnKAonpmEnIQl7-AozYVyC1E7WsqJ8QKgr0MAFx9DvhKybY-7YZXHO5py2WSrNWyrddBWY-Zpd5a3Ht5Xqjm3nEYFLB9JFxlbs6Q1AByrabqYh0aGlfuTe83EcS9m2Ag0O6w5CGo8_AeX5YRqBDmA9bp2DwpUGHkXqdDCH-OC5FxGShdjLBBEB7SYW91RaEuc8Xkleucs6FULiKAj_peTea4Ezw07OdIL2pV4irZFKHwyKkZpXRuBVIkRmOfBe3WoBHaDIc4odn08_x_FkmlbyIgTtgQhVpg6p6-RRH8iZmc0Mkk3p99xanVj2CTHQ2aSCqmKhJyZrixHFMaGFscMxR9DtVsTXYojDp8kPHV2fY1lMWmSjkoMbWxn4M4g4YeVd0yjpYFnWGIGIhBSrKU2faGwu2YbPuZ4CyiyUxpgfKeUiXI1PSErSy97xE6AjWdVBFFyupLFmHBaGUoK1QBMgnAYwZdCBDYBeUxnnH9aBy4KraRJVMNGG5y2b6M0-tkkcHp1SdqGwriwbZ0o54-GVSwMXEAAPq3HRRCUZQZMSghZnVBYq01UUXNnF2dw8rdMc2MEYS9X7XArirDGODM0qMmD22cUfUIsGDs3kU3DM2rMv3rFVOl4XjZS-5V2-YK6AAGbGhYJPme2kqgZf0Fsk4SZ9iJb-EYItAYWJknEjPbLrJVClvnM40B5w6jJuOFIWaVmtsVQLiWWVBmsGivMgUS77WI8m43EK6-X6PdzDF43U7AQkvAqF-OXhNxmTlK4fRhhzWUDJ-WqDZekd9sVuwWbdq98xu8VDYkk_3RacOdFXEIYozBsfSaUTC0ZbmGy1WJEORvDjpkDP01lrAbKsy5BcD-CPCSkkLRJBKdTymNsb60lUcOrpGhVAH1wEguBXduWtfQ0KDUJwVZIbPlhbLYqtlwbV7pML01F62sALBwaSmIT3spDPfRydwEyAUZ3rnS6Iayb5lFFpFe0o84hgiHAdMWjIfyr2ZKG_1hFdr6WURo6sKK3pPhrSlNV3ux4qgBHlyJ8-7hQJy2sLYMgJtHFbfywXYma732mLUyXgwJM7ryp2LEVZLhlhsZ7Y7RQ7Go0_tEnZ0I3Vg2JaLIwGNaR1Hg1kJJ2FxereJ0Hdas2y-CHFvs32jphJDB4rYe3J1JUPNJh58ABSnmb7sGbAcIl9nOzRXOCAiNVpMRW2amlARSyj00srN-wh_kZ1CESuyEre1UjHWoHs4gQZFSE_r7CAjyE4a9QI3mpqb021tY8X7PGqW2EqjOgr94409GqFmEbvxqRBAqGQAKXQuDESHiCmYZ8zIcDxh2j8j6KwF5YfhBz32oW0uZawy1ATVZjF8OT14-56Ybf0NXrmGs8ZjfKEPoliqSOsKDaV9WZxN6V84Wg",
+          "ujCRBVidK-otvi29fMqdq0y9fZ7b0yAFwJ3_oelchocfJszQhsJIq3HCt0lpFJbwhQTbI5X_FNAuLURSTgrhU4UIjamspOze6Aga1vLnnlz0KJyWaKbCtsGH81gVDwAc13EepKcAKHLzvx4jBcIB8eTNOtwsncDv9MrniwjrSccfzYDqIuHxuJbfwpxPe5So6jDABbDq3ih6BcDuWhxFF66XTBTHu0B1utIgNN1l8eqEAy4em7Furt5OGAmqgABJwMToP4sGGtrEUPA9idmuXhjF_Wom8dWcz0mBkhxLHaYGBIyOzJqu1SsTIAJAzsD-N8zF8BKRMBl6m_JF72XNteC2CJjN3wnEDF4vqlZkGsl2ahLP0FhOZyBzwV146ZBFdRyqmt1bu2meFiTjHdTGz-i2y6CMJ-kvvCA8TYcCf68m3gGE2kznJ9VfgJATesDbuOTVNtAlsM8DQysOcGwywqxID61kIIG6OknRjvH1fMDfSimmuAmnmg1m34Z99t0wDXAj4LDmYJnEzEU4q9Yxpqh7gpcu8F3cFKLy3p8tyt5s2O4vSmw9vN4dh2I7ZIULAOgeVzLbJVSWdzBNNwRv2tUPZG7e0cZMHY31DK4CEl6J2osQE4S--5HK4DAckqT022MtwIYpb8F2FNIs2y3OFCWMzC58_WL4S9yxTsXWgcnxKka6ddcaHkRFUVQG10BLBMbYCR1-tyRVL6bvhi6DfIkAdmrMKyh4EtL21BJB_sUhLK70vWUSHXJhjcMuPFVx3WHAqE5lQ8zwZdSMQfIzLiWYzEUsvZomym2mKY7_vIwewpbUYwqO4VyPrmwHQqR8IqBElMUNIkHB4ehMupn5aFbvbESDxxEv8GG-TVyayWMpE2COBdHrxe5CjO0eg4zNUgM4F4pWSJko5dxf2wSVw8U_HyIho5Qs3cg6i8mBUUa5ZcLG5CXnOSBvwuj8hhzIalkVqVoICowBKyVQchcac7HSKOphb8ad5kyuKBmLHUrWppH691DMDis_99Fz-4jU6pB0EmIUS5qwsyEiLlYSHdAyp52lVtJlg2EjB-8M_5iRqQ51PaTW8OlJOF4GYRpAIGldrd7Mis1HxHEENp2kT-prhsWOEEy3bw29621CX0LBdwVGTEqG8s176ea4SK2Vvd7neCZdHZLMjR79x2WEtiCkH9KlPUgDEUw215MCsdzjPW1YReQfxOU01JabreUfTiTjW1lCxO0p-oaI5-8BN8xi-NjVrU1A5lAtwUhlbNIO9bCXyaRorUq7At6mP5GufG5uR84zeNjk0WrKMcagCCZ8bKyfeJVsgQ5zfkj2R0SAks0jxOY7Eo7zh-QRj5zqAqJ_20QnhlIUxhkfJS19ZOIUZaFyQSxkjrEeuOBzfSaJcK7IcRwMxxQ5V9yw_1YHxDGHvMToxZ3pZGIk24CGJOoTGTIr4ghNiYlUmdkAoN6m60IQDagiwsWfiiXz6bAFiOjqvbAbw6YbbF6wsqEDPpj6tGpXQG0EuUxx_aQ6H2gsqnDSemKHJ9YhMVE6UmZckKyQawpXwUwHGbzTn76zytLo_a2Dr8_NtnMG_piurYuvwBw"
+        ]
+      },
+      "derivationKeyHex": "da88933a07cd92be7502df6132c7e6d3fbd06ed0cb744ce5c4114bc0a290f68e",
+      "derived": [
+        {
+          "namespace": "https://app.example",
+          "info": "settings",
+          "secretHex": "ab7f17b68a6c42d2d2f8906162fc6d0a1c5c9048ec3baadef986937952c9873c"
+        },
+        {
+          "namespace": "https://app.example",
+          "info": "drafts",
+          "secretHex": "835abc59599b66683ff3c73967fca1736a06420f4784adf05783b0c9ad8f0b77"
+        },
+        {
+          "namespace": "https://app.example:8443",
+          "info": "settings",
+          "secretHex": "4ac2985840707779b892cee445f382eda668e1129841fbc33e07e89ec82076e0"
+        },
+        {
+          "namespace": "android:com.example.app",
+          "info": "settings",
+          "secretHex": "f6b8d6e9e31eaeeb3e3282ec5d418093199366ee373deae05f8370722bb5b57f"
+        },
+        {
+          "namespace": "https://app.example",
+          "info": "é🦀",
+          "secretHex": "f16b148c2a5b3889dd60c8781e66bc31c561b4a3c190cd781eb5787ecd52c9cb"
+        },
+        {
+          "namespace": "https://app.example",
+          "info": "ankh/v1/nostr",
+          "secretHex": "e1b98885cd18707113f9fb77a67deeaa829d881e5c115beedb6e3f56bed2e5a9"
+        }
+      ],
+      "nostr": {
+        "secretKeyHex": "49c735c3211aac04d9ea0cb2943604191fc36fcd22d1be3939fbf7e82f04c7ac",
+        "publicKey": "47b04a8d374cf2b2ec9fc46ea8ac5eea4e3f8b3868532fcfa9e6f0d2afef1793"
+      }
+    },
+    {
+      "name": "ivy",
+      "seedHex": "093440c2b5d680d1d7df92cb994a183e623a6c9410e997ef",
+      "secret": "ankh-secret:CTRAwrXWgNHX35LLmUoYPmI6bJQQ6Zfv7YiD",
+      "signs": [
+        2,
+        19,
+        17,
+        0,
+        48,
+        43,
+        23,
+        22,
+        32,
+        13,
+        7,
+        23,
+        55,
+        57,
+        11,
+        11,
+        38,
+        20,
+        40,
+        24,
+        15,
+        38,
+        8,
+        58,
+        27,
+        9,
+        16,
+        16,
+        58,
+        25,
+        31,
+        47,
+        59,
+        24,
+        34,
+        3,
+        5,
+        51,
+        51,
+        58,
+        5,
+        58,
+        53,
+        2,
+        0,
+        26,
+        36,
+        8,
+        24,
+        44,
+        43,
+        56,
+        48,
+        13,
+        42,
+        51,
+        24,
+        47,
+        53,
+        60
+      ],
+      "keys": {
+        "identity": "did:key:uoCQ17jTzJe2T5BaqTB8Wos4JWm0twv-zf-y0ZL0nrWYrNg",
+        "encryption": [
+          "ujCSF6XNyA4BoxAUCuMiil8iIK8pIJLx58lNGZiGVrI-hNGLlt81ky6P0G75P1IokmBSdo2EfZLVC4L54QRvVTD0sqJSmmQGTUV-5x0bhrKs4WBitaMhMt8JU4GbPLFxgMom2lUNLbI6W9G9V0XXrh5qKxmTglKlk8i1xKmz0aIMHKYiE53lXOUDU50ulazpPdbg9o3n9ymvagKL8NixIapwoCQsgJppa4Vh8JjfOEzWoSlgqtIbf-U3Il3IpQBnvlothrBuCszsCxVFNJBa38mfSSVLLE7LntALVg1LV27xe6yIVR7qkiRhwEAA69mA8ITVLDFQ0jCu-7CF5N8gNtI80EL3ax3NzV0SoxIRYGT0_dAU4-EWArEeNVoVdWBlyu8htK1NQNTuBd6iK-4WPs7fx2WWSw3KZ8KmP93nOQ00Ae0nUiEFFoAFe8ZqKYLBXqYIL-F-Gxsy-sV-h5lMvCK0W7Gs8iHMVs7PYCoekipKss8qBVLB6p2Eap4SkdnEIqrVmOpyARj6lAG1GsnR43LZYwUiKplXfKJpQQYFPdRka8HoPxyIu_BKxYWqKyT0eay7aQaM8Zi-vqYy5ZRxpyaHHBsz-sQkj5hwjsER-gZL3KmWc3MhNvL1rGcEdVy7B1SFvZhKZsgsCSaDbiHwqZ2BjdCQzu4FYkDnr4MBOg8v5JrpnLDsByzXOoiNaVrBG5sGTnK1BlzcKpBlsSYf6tRvK9XTjAVQ-F231-RC15bTlpDu2lK3yhaQV6lGvLKUZU871aR0LBFIsARdaUh4scByX27Vlcmv5mWyLG0pyh5rCcC204MwzUw8iF5AWepxBAaXtQ0dw6UsuhCE_cMSyKWd9dTxRkU8-gC8wUVS4iXIjtCce-luZGIexYLACIz3AZHgo1xUImbvjE61mFmV6TKTf84lhHDhyBV7T5Khqq6Q5JzJqJ8866lEG9zYk90ZPyHr1eQUe0lReMITUoU96_DcD9FxuBo1dqJR_lk_bbA8E6gGbp4t7Yk8RCbccsJ3Ttq4DPLep4hxHelqFmFMNBc6_VVYKU84ArLFah6jVSJ3ccs93ZsStADtGEkAHohuMs5tgeDJTAX-igRflpAa6vMFna1N4MgqI6YUHqpYpDMEJa7yyIFyDhapxgoWq1RkctTh5um8byIb9oWX-ab5YcM0zdxkSyizUGVMpG5X5Qc4LJWvY61x7jB5Hh2KZNz7iQrVx13SHUwg1003JopRP-oD6HAKSFMrwUFnjIiISy1XUFr0y2Gmd41aUQj_i1WLCWw8f7HkIKmicgFSaK5dJ2is9KMxypar01SedERRok65oSKr1syH-s78erDNQnJ8C9nGOtBIiCkEoNBQcUj7ETGnHJg5pKczLxxThmg5LthKXqKP2wy7Q60lLxcOSoKeQIbt8pkOkR7bNQbLN9Ya-kH11aj-f0oCPuYvWObOeQbdW6AICdb0HV2zJ6CVrMgeQZCrgZoQllRmzeYyWzFFTmBtuK8bYu13I6041p2dMc0q2UF4txpfDG3J2s3EEnDZl-XLhPubY9RjLV_boCDlQuUzFYpPsfFl56Nu6290lSB6Yag",
+          "ujCRTsMskVlRx_GgRR1ktEze8p0DsM3fFYhSCg2InwFSXWhVsAcfyaLPSVZWVgRzCMwfPwGOHpSTlZQaVkH-arEKomw_BIQpYNE3UjL3PulMOXChIhRw_xRtFW2UfoRovvGj9d5zAeZa-GrTGQFZrKMQevHepobe3BrcjUSv9epOBM1ke2I5Hs7PrkzAWsRwCs3g0Ra9kCxeZWRfkqZQfq6Pp1nbdmCFguHrYKxEw5JHlIgbBUaG1kIuK6ximlXxyBoxJhjCfWJrPtRZO0GjwecIXRlP7tUA8Z6ScAzsAPIgbZg0HFkcVmnXJgUKARMonh5TluK1fnIi6o4Sw62zApTHMWZZAUDu6yQ3uh3_P6Ucsu7xEEyl9LJKQQLbu8LjsCmK11nArcS50VxcEAlcdoLOEqVXPa0-Nsa48iI8pKG_seTFZFUtnfDpIAYPwOCIVgxbS0KZz6Yo2SHcK4wjtyY__aZxDeyWRog_FGqQqw060doBYs1Vr1T1o2mDRiVJ3yHUilgfIBW4IR8BZiG3ugy_NumeSanxG9KVSsmNuAmhQIkUneGKuE8_U6011KQZBtR1RdHL8vMXvN4vPFHuOcq_7BM5i9zWnMiqcJ2cR4TVmh7fgghLF24r9ZYQh7H3XpU1q-40EOia0eL22t2QXywgHJzXXexlbEBZ6wIHvec49ZqzY_FhtlRQ-GX_UuDqmsSv9-AA_eijaSUQvhRumTK2HkDaP2VAKtX3YJA-0GCVmChgLaQWRDDXCYXevKHoda3A3A7nD1bP6QzQJVJHVq4wWtrmEg3s7-WNlByb8yrJUq21RpJoisSRXoh7U9z8otRiQmsBJkgtUwK8gxihA6wJAx1spAAePlbReHKLh-bw2-DyrlgBHO1ae91Y-sibVmmTxHK8HcCt6tXxx91_bcWY_YIEOgksPqzG61sG4SHyfnKCdNU2SOBsDW3s-QGse-2jhiJW2dI8boBqG1wYd1xmp651-RJJZ9KXUNyMJs3AUZixyyV5D3LHdyUnYgqMqjJ2Otl3xRw3a6YTkeMQksAT3zHCgCwZ418OjB2Vb0x9SpHDO4Sn88MCXGI1jqcjPDFV3ahb6BVpnhm9wIBCroh3D8zMTSXEoaCqiUDcftZqbJUyMFV9hG0vizE1feHHVdq3JlWO1h0_yNSaExz1ASqwY6T156SFXbMfqw27Pw5Hzs1rOx8dow5q-ZKDVACQTILpfpgVHNRWjC7ygyjLNo4qVHJhquhyg_LTyonOBbJ2SxRX8gD8WMQZDmGei-JxmZYsIgIqOIEHRTHxjlVtMIK-KuA_v00VQkWpMqSOcamQ1pBQbo1--KDi5waGZ4xpX-w-zKXuUllQ7tJDlijwtqAAzB14g6AIAhsqz1QYlYsek5JjDQR6O28C2JRZ97AxjHMTT477WOU4cwyMci1UMaF0GMAix5yYPSCG0lqZSWUJNo7YNDGcMUso6GcdekLqjwL16t7oR6J4vaqYMO5-1IlYrRJHk6IS7cUCpYjhZwkZfykRdqnaKBw_GzIOuknh1WLEZN3CGp2yNqwiukuWYZQaQojEDE7DgCqpN0ia6UnC6Yg"
+        ]
+      },
+      "derivationKeyHex": "a7945fbb98a9321ad6dc279bde694f2fccfe788f6d007d0ae2e9180920e92670",
+      "derived": [
+        {
+          "namespace": "https://app.example",
+          "info": "settings",
+          "secretHex": "7fe3ce135389d09222dd40abcbab52076b68a6b30cfd73c4268329a32030ee48"
+        },
+        {
+          "namespace": "https://app.example",
+          "info": "drafts",
+          "secretHex": "44fbc2ffde4566a31fcd7386a3409e8ea0c0bdfec91b991c1761da67b957fc5d"
+        },
+        {
+          "namespace": "https://app.example:8443",
+          "info": "settings",
+          "secretHex": "f6fb2a5a6fde8825ad6a353c3eb9a590882637bca3b8698afdea351c30c1441b"
+        },
+        {
+          "namespace": "android:com.example.app",
+          "info": "settings",
+          "secretHex": "2db4983299b0253c4e9dec851e877bce1ee210b36fba3814d79e265b51a9d09e"
+        },
+        {
+          "namespace": "https://app.example",
+          "info": "é🦀",
+          "secretHex": "6daba2abe409f8930d8bc1bc7d1531e3d368b407fda890a5876b54083bddf229"
+        },
+        {
+          "namespace": "https://app.example",
+          "info": "ankh/v1/nostr",
+          "secretHex": "96f65f965eb7adedba9aeed75c9155eedb05eab5b9ce287dd16dd8a49fb7b281"
+        }
+      ],
+      "nostr": {
+        "secretKeyHex": "b9bbaf48630f7f2122c86626aebe8c2e6d62cab6af38d85870b19917152b0e24",
+        "publicKey": "3b8368742065d927cf834052a864cf041a5f6e173ed7eb8f997280af12da2dcb"
+      }
+    },
+    {
+      "name": "example",
+      "seedHex": "48b123b51e71e18d277ec8caa06e7fe6fd5b632016430e4d",
+      "secret": "ankh-secret:SLEjtR5x4Y0nfsjKoG5_5v1bYyAWQw5NtzwC",
+      "signs": [
+        18,
+        11,
+        4,
+        35,
+        45,
+        17,
+        57,
+        49,
+        56,
+        24,
+        52,
+        39,
+        31,
+        44,
+        35,
+        10,
+        40,
+        6,
+        57,
+        63,
+        57,
+        47,
+        53,
+        27,
+        24,
+        50,
+        0,
+        22,
+        16,
+        48,
+        57,
+        13,
+        45,
+        51,
+        48,
+        2,
+        15,
+        58,
+        0,
+        47,
+        45,
+        62,
+        29,
+        1,
+        9,
+        61,
+        13,
+        61,
+        3,
+        32,
+        56,
+        12,
+        17,
+        31,
+        34,
+        41,
+        20,
+        63,
+        36,
+        12
+      ],
+      "keys": {
+        "identity": "did:key:uoCRQRHCHORCcVU54V-LL5uRQAgmxgQEIF-ZO69MMPLFSjQ",
+        "encryption": [
+          "ujCQXlXF62HRX52YigM30JDrxNpgCm1ZhZl1_4zZKvGl4cpkPN43xGVUddjpK98FoOyITcVdRYn4HDJjGxz_6GHDUS89WjKhMWcmKWWnV1kRqC74EczF2Cb69sD1Lh6dsd1MluQh2yXVw9LU91Ic3Q3PwlHShsVd17LW71lThAxU3S4O29Z-z4hWvCwJD43cHQgEuiK-t-0gO_Fhkc43FPB9_YpAbBFoHsm7SAsjb0wg7yK3siYH1SARJ0wAe5COL6HeU461M2ZESYFecQCnxF37aFWzJdF0kgouzmK-19rTWyC-IxI61giub1qB__G4J1FYVBq1qTKSY9LWydKCdZBYvwiYhgn8lMZoOiE5MVJXGy4blpR2U6a-h5Mdf4BHmFJ_xTKwI-VlON1YKq7uId0G8qsQYVHwGK1fru5vRc5frEMfmU5PpYxcwt38GpnIt4xePI0KYsazOKI0WulvRQqYv1TH3Gyj4hcIRglb7-m0l4rZrpRAFSjOhxh-3tFKVkRm8i2JPcSiVwFSBOSZAurzseh5FGLIa1xj_pRBJqCY2eLTTSwX6OxpK4hD3cJwEECPKlywY6KvZmC98A6XjtSNGCgXZkc7a2ljdgZ972FmIAlHAxLr8IzLd6WkKgWmnbD81s2NzBHMpNU0VJjc2OqfQu678azaCqFHvOoOleztBlogz86g5WzF6x1bzAbG9kHKDVzsNmI_OoW6eMUl2MC5qYKyZEZOJiZ-tOCqjBJurlBRPDLMz_JEfGz_pV7aXGXs9KSct3EiYW4A4VwgNuWmlpBFWdlujNDwEYztU0AbdS5SdaSz8KJ9fRMqoJy8UB09C1ZsSDInRAn9ZeBuwicJf9acb10ttV8hf6YFDiLDbI7XnWkBd5aNPAGBTpyK43COhZ4aYggOQ2xlk4GlhdIp51kep5xAOtCIYKKYttXUzVDmuxg6-VT59wCTkILEwQoS8ianuBqA4G3kI94uPkasv1yHK-lDZtBX784_HMF92WQFyUYkrdz48k5JF288lUk2MZsY20V_xeL_xQ1h_VLNklpuOeZZxq1XD46UcZjogRb1ax0fwB7lWYBqFk7Bx3ItDEmRnewOELA2wU6f_BpaDsEUQ-8wNOhfaxyU7pgDkhkHFUT79dn3J6G26KDu1pZb_Fxy70nuyrFfiVHF3fAzjpRC7yw_Emxc9ChhOJ500MEhNRoDjjAvdADKQqcT0A3Vo9Z1eM3CpOiuKGzIDh4L79Yl7cGtcTHYxJBP7lCUOZsWolLvHRmV5B3BZTHPh6gbMBS9EWL6KwxGBF0WAGEXhFchQg12qCBEYFIRTFn1c6kazomq_B47-LHria1AYppHitpFvXL-TlAZTJHGaXG_UZ4DoAi5VpBKSw6BMh3OMw0ewVZJGNUxxOgYnIldo-IUtCI88GB0_cJ0pEZLdkZqyJZcGl2M8ZRp9FbyfeH1sSJ0_0V0kwQbi85aaZpIWpwvSnGO5ykM5Mo3rjFZoNnqetlBDnJYpfFIvMGB_WGXXhKZTPIvl23sKW1ulDHLcVseqNM0oN7lIloMRGoYPf-8a19Zoz0D4KN_iDZLHCxkETw",
+          "ujCRfbMtJ0pstNlocNjzkC5m9BopQJyBOKYkZ9M_hxz1GaDvkqRjkJS_M656stqGUinKRqIZeEiBQEcH8SJpwp6Ay4nWHtlQu5I-EuSwiAlhIMZYZ2H6iAamTyLP2Ma-w95WkqpS2wYNUAqrSWDDCgXVqhlWxel-aomVhOId01oEnpcwxMzXuhjMe8attU1ZtG22XMLGiMWCks6OnuxgV5VBwaiuqVQ706RHTinXHJa-7BRX7EiKEt1ZwKJEVUQOG1A3bM2uZiSYnyXI9ia1dVAjxZE15mwrJMmxAM5ZozAHLWJQ7TKmNioVp-Zos5iuIi8peNcKIZo3ZFQP6q0MGIsZWdpMOnMCmSw4nvDObrCvoYEMICbGtOiahUIxeIxpgsV5-lWPnupLgNWu48W-zBmgr-m9_aAm3oLkhA4OdKHgk-5Kacn-He67hwQAMZlZX_LU6k4IC9FDY2YZWgIwYWAEh9sbAHLqM4X368wGa4puP0wrnlxzJAFz1-FJ_8jTvxy2YqBjvmT3r6rHpQTsNCbS9vDsFWDVZmF5nEF2P5U8mOnP0Q1wYuX1_mqhBuFD_3CocxoAoMBT3sKB_Msx1VUpQlmVmlSkEY0D9BTxfFpyP7CFiqMvwITqs9CQlUYVDdVIVaKE3xQevF2_CRQb4diVkBRR8eFt-WawfkhEMh7anh61coaGNKs8VdqE5RhBvQXZ2zFBnAJ6bGBhqpk0bUMFQKwCDVnElQLdbPK_eorY98yG-E2CiEx8z_HQNDISPaK6SEo8dPGKwJ2OyO5LsiqbZuRC0qa2ssm_WgbFvGKfoAGPN2g42QYE4uMBX0C04R87VfGI6dR4dlpv-51zJymAimsU3CBJGsDt5TLf-uAVtNh4wtnQdeA5Hy8uQZqWmIDYHNmH6YcycawPJGD0O1IO-y2hUxKpz92NR4FsZYxZZkBNpqm7y-pg2dELrUVmyapov1RFVwbsKUU-XtQdJBYPGIxV21jT46AR_4YvMx4gaMECTOXBYGSMTMR_QIw0Y-aDdAzuQaE2vs8iHa3s30isqEBhK2RbQSwLQKozeXL6aOl-cw7l_0BdHsgwS9SCVBbkNXF055hofXItNlE6n-YzYuafSdVl5WllMQhs2ywtlp4noOzvv2hH7Z6Yc2DySi8SU5iypgi2U2C2vxMqQhCG0EFho4azRSGD9u5_pMjw7WQXEi6kNBUcyF1qgc5GE2bLWmBMeJ6uky1DyTDPMJMPA3FYbgXaLxY-77MrmawA0grVS24SaShb3chZE5LOEp6Mvc05n-xtYM34aCJy1w3Iw6XR9MLt9JVtYQUuO4J3Sq3gdJKMlhLIzplq0e6HMppG8EVTEFIgiEot6JH6gUHbm0mJ2tbQjcZYDU7osu0MNu25PcJTJXH0XVmXtuXze5AJNuUVxDENvc6mYqhkMR0dlecXZmaU5jDDa9z0VCzidqYYleYBg57hhWQMEmXqb4A8BYL_4klrpB3ZS1mSVW4w9omRmw5gz5jJZFXi0w6BaExbga5kjMcvG14daqSpAwqc-zeyDaUCKRKrVLLYeWG1LsmVeSQBgE1YzwlpggReZ1w"
+        ]
+      },
+      "derivationKeyHex": "508183f0f847d4af8cbd5dab98e2835cc77625de1d1c22ed89981aaaae2b4ee4",
+      "derived": [
+        {
+          "namespace": "https://app.example",
+          "info": "settings",
+          "secretHex": "68a5af436981350306b418a83f075dc00aaeb6878178c3dca3dd40f95736aebc"
+        },
+        {
+          "namespace": "https://app.example",
+          "info": "drafts",
+          "secretHex": "c56633b1284b8fa046c106bf119a5acdb581940b13c5ba0ae111747c00252853"
+        },
+        {
+          "namespace": "https://app.example:8443",
+          "info": "settings",
+          "secretHex": "a94e507521cd77b9be0d167f7e7142bf6c811bce1f7674a5d42bcfa043036c5d"
+        },
+        {
+          "namespace": "android:com.example.app",
+          "info": "settings",
+          "secretHex": "16b43bfc01ad0066d7ac9f72b62f466f8959432a700101384047a40fcf551682"
+        },
+        {
+          "namespace": "https://app.example",
+          "info": "é🦀",
+          "secretHex": "7ff05fcbc6cbeacba2ba32520b5802ae3e37111ea123b190f8567db156023a0c"
+        },
+        {
+          "namespace": "https://app.example",
+          "info": "ankh/v1/nostr",
+          "secretHex": "dc5e02956a7568d1b9695fd4a77d58e8304b95bb65e708edbbfa54e25b965b21"
+        }
+      ],
+      "nostr": {
+        "secretKeyHex": "420ddcf5474f2155218dca631c9d2dd25c8dffd58beba986525c79a3a2421b65",
+        "publicKey": "8280e4448eb470e6592e7a8c72c9e70c770f6b1deb1d33b5154ac94ab32c15ad"
+      }
+    }
+  ]
+}

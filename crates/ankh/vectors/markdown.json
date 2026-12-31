@@ -1,0 +1,1111 @@
+{
+  "description": "Texts in Markdown, with what a client shows of them (kinds/fields.md#markdown), as a tree of blocks and what is in them. Of each body there is only what matters: content, mentions, and the variant and url of each of its media, which index counts from 0. A list has a start if it is numbered, and an item is checked, or not, if it is a task. What CommonMark says is in the tests that come with it, and not here.",
+  "cases": [
+    {
+      "name": "all of CommonMark but HTML",
+      "body": {
+        "content": "## Sizes\n\nA *signature* is **small**, `n = 512`.\\\nNext line\n\n3. one\n4. two\n\n> quoted\n\n---\n\n```ts\nlet x = 1;\n```"
+      },
+      "expected": [
+        {
+          "type": "heading",
+          "level": 2,
+          "children": [
+            {
+              "type": "text",
+              "text": "Sizes"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "A "
+            },
+            {
+              "type": "emphasis",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "signature"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " is "
+            },
+            {
+              "type": "strong",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "small"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": ", "
+            },
+            {
+              "type": "code-span",
+              "text": "n = 512"
+            },
+            {
+              "type": "text",
+              "text": "."
+            },
+            {
+              "type": "line-break"
+            },
+            {
+              "type": "text",
+              "text": "Next line"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "start": 3,
+          "children": [
+            {
+              "type": "item",
+              "children": [
+                {
+                  "type": "paragraph",
+                  "children": [
+                    {
+                      "type": "text",
+                      "text": "one"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "item",
+              "children": [
+                {
+                  "type": "paragraph",
+                  "children": [
+                    {
+                      "type": "text",
+                      "text": "two"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "quote",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "quoted"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "rule"
+        },
+        {
+          "type": "code",
+          "language": "ts",
+          "text": "let x = 1;"
+        }
+      ]
+    },
+    {
+      "name": "a table",
+      "body": {
+        "content": "| Key | Bytes |\n| --- | ---: |\n| Falcon | 666 |"
+      },
+      "expected": [
+        {
+          "type": "table",
+          "align": [
+            null,
+            "right"
+          ],
+          "children": [
+            {
+              "type": "row",
+              "children": [
+                {
+                  "type": "cell",
+                  "children": [
+                    {
+                      "type": "text",
+                      "text": "Key"
+                    }
+                  ]
+                },
+                {
+                  "type": "cell",
+                  "children": [
+                    {
+                      "type": "text",
+                      "text": "Bytes"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "children": [
+                {
+                  "type": "cell",
+                  "children": [
+                    {
+                      "type": "text",
+                      "text": "Falcon"
+                    }
+                  ]
+                },
+                {
+                  "type": "cell",
+                  "children": [
+                    {
+                      "type": "text",
+                      "text": "666"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "strikethrough, by one tilde or two",
+      "body": {
+        "content": "~one~ ~~two~~ ~~~three~~~"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "strikethrough",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "one"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "strikethrough",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "two"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " ~~~three~~~"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tasks",
+      "body": {
+        "content": "- [x] done\n- [ ] to do\n- neither"
+      },
+      "expected": [
+        {
+          "type": "list",
+          "children": [
+            {
+              "type": "item",
+              "checked": true,
+              "children": [
+                {
+                  "type": "paragraph",
+                  "children": [
+                    {
+                      "type": "text",
+                      "text": "done"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "item",
+              "checked": false,
+              "children": [
+                {
+                  "type": "paragraph",
+                  "children": [
+                    {
+                      "type": "text",
+                      "text": "to do"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "item",
+              "children": [
+                {
+                  "type": "paragraph",
+                  "children": [
+                    {
+                      "type": "text",
+                      "text": "neither"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "links that are only written out",
+      "body": {
+        "content": "See https://ankh.dev/why, www.example.com and heidi@example.com."
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "See "
+            },
+            {
+              "type": "link",
+              "url": "https://ankh.dev/why",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "https://ankh.dev/why"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": ", "
+            },
+            {
+              "type": "link",
+              "url": "http://www.example.com",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "www.example.com"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "link",
+              "url": "mailto:heidi@example.com",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "heidi@example.com"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": "."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a line break alone is a space",
+      "body": {
+        "content": "one\ntwo"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "one two"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "HTML in a line is text, and what is between tags is still Markdown",
+      "body": {
+        "content": "a <b>*bold*</b><br>and <!-- a note --> all"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "a <b>"
+            },
+            {
+              "type": "emphasis",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "bold"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": "</b><br>and <!-- a note --> all"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a block of HTML is text, and Markdown in it is not read",
+      "body": {
+        "content": "<div onclick=\"alert(1)\">\n  *not read*\n</div>\n\n*read*"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "<div onclick=\"alert(1)\">"
+            },
+            {
+              "type": "line-break"
+            },
+            {
+              "type": "text",
+              "text": "  *not read*"
+            },
+            {
+              "type": "line-break"
+            },
+            {
+              "type": "text",
+              "text": "</div>"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "emphasis",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "read"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a script",
+      "body": {
+        "content": "<script>\nalert(1)\n\nalert(2)\n</script>"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "<script>"
+            },
+            {
+              "type": "line-break"
+            },
+            {
+              "type": "text",
+              "text": "alert(1)"
+            },
+            {
+              "type": "line-break"
+            },
+            {
+              "type": "line-break"
+            },
+            {
+              "type": "text",
+              "text": "alert(2)"
+            },
+            {
+              "type": "line-break"
+            },
+            {
+              "type": "text",
+              "text": "</script>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a comment",
+      "body": {
+        "content": "<!-- Describe the bug -->\n\nIt broke."
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "<!-- Describe the bug -->"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "It broke."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "HTML in a quote and an item",
+      "body": {
+        "content": "> <p>quoted</p>\n\n- <hr>"
+      },
+      "expected": [
+        {
+          "type": "quote",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "<p>quoted</p>"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "children": [
+            {
+              "type": "item",
+              "children": [
+                {
+                  "type": "paragraph",
+                  "children": [
+                    {
+                      "type": "text",
+                      "text": "<hr>"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a picture in HTML is text too, even if it is in media",
+      "body": {
+        "media": [
+          {
+            "variant": "image",
+            "url": "https://files.example.com/a.webp"
+          }
+        ],
+        "content": "<img src=\"https://files.example.com/a.webp\">"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "<img src=\"https://files.example.com/a.webp\">"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "what looks like HTML but is Markdown: characters by name, and a link in brackets",
+      "body": {
+        "content": "&lt;b&gt; &amp; &copy; <https://ankh.dev/why>"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "<b> & © "
+            },
+            {
+              "type": "link",
+              "url": "https://ankh.dev/why",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "https://ankh.dev/why"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "footnotes are text",
+      "body": {
+        "content": "Small.[^1]\n\n[^1]: By 90 %."
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "Small.[^1]"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "[^1]: By 90 %."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "alerts are quotes, and formulas, emoji, names and numbers are text",
+      "body": {
+        "content": "> [!NOTE]\n> Read this.\n\n$x^2$ :tada: @ivy #123"
+      },
+      "expected": [
+        {
+          "type": "quote",
+          "children": [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "[!NOTE] Read this."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "$x^2$ :tada: @ivy #123"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "front matter is what Markdown makes of it",
+      "body": {
+        "content": "---\ntitle: No\n---"
+      },
+      "expected": [
+        {
+          "type": "rule"
+        },
+        {
+          "type": "heading",
+          "level": 2,
+          "children": [
+            {
+              "type": "text",
+              "text": "title: No"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "links by each scheme that may be one",
+      "body": {
+        "content": "[a](https://ankh.dev) [b](http://ankh.dev/) [c](mailto:heidi@example.com) [d](ankh:did:key:uoCRrZD34I0-5cCKMW0A40naGpTQpeVoEeilbPZnnzMmLzw/bafkreibc6qwivcfl25jqic3ry6jg2knkm3ryrwln3feorej3qmsacupjpe/why-ankh) [e](did:key:uoCRrZD34I0-5cCKMW0A40naGpTQpeVoEeilbPZnnzMmLzw) [f](nostr:npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6) [g](acct:ivy@ivy.example)"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "link",
+              "url": "https://ankh.dev",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "a"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "link",
+              "url": "http://ankh.dev",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "b"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "link",
+              "url": "mailto:heidi@example.com",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "c"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "link",
+              "url": "ankh:did:key:uoCRrZD34I0-5cCKMW0A40naGpTQpeVoEeilbPZnnzMmLzw/bafkreibc6qwivcfl25jqic3ry6jg2knkm3ryrwln3feorej3qmsacupjpe/why-ankh",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "d"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "link",
+              "url": "did:key:uoCRrZD34I0-5cCKMW0A40naGpTQpeVoEeilbPZnnzMmLzw",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "e"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "link",
+              "url": "nostr:npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "f"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "link",
+              "url": "acct:ivy@ivy.example",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "g"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "links that are only their text",
+      "body": {
+        "content": "[a](javascript:alert(1)) [b](JavaScript:alert(1)) [c](data:text/html,hi) [d](file:///etc/passwd) [e](/about) [f](#sizes) [g](about.md) [h](//example.com) [*i*]()"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "a b c d e f g h "
+            },
+            {
+              "type": "emphasis",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "i"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a link is written as a url is",
+      "body": {
+        "content": "[a](HTTPS://Example.com:443/ü?a=1&amp;b=2)"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "link",
+              "url": "https://example.com/%C3%BC?a=1&b=2",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "a"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a link by a definition, of which the first counts",
+      "body": {
+        "content": "[a][x]\n\n[x]: https://example.com/1\n[x]: https://example.com/2"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "link",
+              "url": "https://example.com/1",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "a"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "people in mentions, and one who is not",
+      "body": {
+        "mentions": [
+          "did:key:uoCRrZD34I0-5cCKMW0A40naGpTQpeVoEeilbPZnnzMmLzw"
+        ],
+        "content": "[Ivy](did:key:uoCRrZD34I0-5cCKMW0A40naGpTQpeVoEeilbPZnnzMmLzw) and [Alex](nostr:npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6)"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "mention",
+              "uri": "did:key:uoCRrZD34I0-5cCKMW0A40naGpTQpeVoEeilbPZnnzMmLzw",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "Ivy"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "link",
+              "url": "nostr:npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "Alex"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a person in mentions, by a link that says where to find them",
+      "body": {
+        "mentions": [
+          "did:key:uoCRrZD34I0-5cCKMW0A40naGpTQpeVoEeilbPZnnzMmLzw"
+        ],
+        "content": "[Ivy](ankh:did:key:uoCRrZD34I0-5cCKMW0A40naGpTQpeVoEeilbPZnnzMmLzw?relay=https://relay.example.com)"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "mention",
+              "uri": "did:key:uoCRrZD34I0-5cCKMW0A40naGpTQpeVoEeilbPZnnzMmLzw",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "Ivy"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a person in mentions, by a web address written in another way",
+      "body": {
+        "mentions": [
+          "https://mastodon.social/users/Gargron"
+        ],
+        "content": "[Gargron](https://Mastodon.social/users/Gargron)"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "mention",
+              "uri": "https://mastodon.social/users/Gargron",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "Gargron"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "files in media, whatever they are",
+      "body": {
+        "media": [
+          {
+            "variant": "image",
+            "url": "https://files.example.com/a.webp"
+          },
+          {
+            "variant": "video",
+            "url": "https://files.example.com/b.mp4"
+          }
+        ],
+        "content": "![A chart](https://files.example.com/a.webp) ![A talk](https://files.example.com/b.mp4)"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "media",
+              "index": 0,
+              "alt": "A chart"
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "media",
+              "index": 1,
+              "alt": "A talk"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a file in media, written in another way",
+      "body": {
+        "media": [
+          {
+            "variant": "image",
+            "url": "https://files.example.com/a%20b_c.webp"
+          }
+        ],
+        "content": "![A chart](HTTPS://files.example.com/a%20b\\_c.webp)"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "media",
+              "index": 0,
+              "alt": "A chart"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a picture that is not in media is a link",
+      "body": {
+        "media": [
+          {
+            "variant": "image",
+            "url": "https://files.example.com/a.webp"
+          }
+        ],
+        "content": "![A chart](https://tracker.example/a.webp) ![](https://tracker.example/b.webp)"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "link",
+              "url": "https://tracker.example/a.webp",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "A chart"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "link",
+              "url": "https://tracker.example/b.webp",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "https://tracker.example/b.webp"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a picture that is not in media and may not be a link is text",
+      "body": {
+        "content": "![A chart](data:image/png;base64,AAAA) ![](a.webp)"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "text": "A chart a.webp"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a picture in a link: in media, and not",
+      "body": {
+        "media": [
+          {
+            "variant": "image",
+            "url": "https://files.example.com/a.webp"
+          }
+        ],
+        "content": "[![A chart](https://files.example.com/a.webp)](https://ankh.dev/why) [![A badge](https://tracker.example/b.svg)](https://ankh.dev/why)"
+      },
+      "expected": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "link",
+              "url": "https://ankh.dev/why",
+              "children": [
+                {
+                  "type": "media",
+                  "index": 0,
+                  "alt": "A chart"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "link",
+              "url": "https://ankh.dev/why",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "A badge"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

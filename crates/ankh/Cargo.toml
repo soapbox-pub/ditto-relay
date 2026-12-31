@@ -1,0 +1,40 @@
+[package]
+name = "ankh-protocol"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+description = "The Ankh protocol (draft 0)"
+license = "Unlicense"
+publish = false
+
+[lib]
+name = "ankh"
+
+[dependencies]
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
+bs58 = "0.5"
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
+data-encoding = "2"
+# Round 3 Falcon, kept here: see vendor/README.md.
+fn-dsa-comm = { path = "vendor/fn-dsa-comm" }
+fn-dsa-kgen = { path = "vendor/fn-dsa-kgen" }
+fn-dsa-sign = { path = "vendor/fn-dsa-sign" }
+fn-dsa-vrfy = { path = "vendor/fn-dsa-vrfy" }
+getrandom = "0.4"
+hkdf = "0.13"
+ml-kem = { version = "0.3", features = ["zeroize"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa"] }
+sha2 = "0.11"
+slh-dsa = { version = "0.2", features = ["zeroize"] }
+url = "2"
+zeroize = "1"
+
+[features]
+# Falcon in plain Rust alone, without AVX2.
+no_avx2 = ["fn-dsa-comm/no_avx2", "fn-dsa-kgen/no_avx2", "fn-dsa-sign/no_avx2", "fn-dsa-vrfy/no_avx2"]
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "forbid"

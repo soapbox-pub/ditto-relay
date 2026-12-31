@@ -1,0 +1,2 @@
+# Its formatting is its own, so that changes can be taken to ankh-rs as they are.
+disable_all_formatting = true
