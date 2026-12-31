@@ -35,6 +35,14 @@ pub struct Rule {
 impl Rule {
     pub fn new(given: Value) -> std::result::Result<Rule, ankh::Error> {
         let filter = Filter::parse_alone(&given)?;
+        // Of someone else's rule it could be something newer, but in the
+        // relay's own it's a mistake (03 §5.17).
+        if let Some(name) = filter.unknown() {
+            return Err(ankh::Error::new(
+                "unsupported",
+                format!("there's no {name} in a filter of records that this version has"),
+            ));
+        }
         Ok(Rule {
             given,
             filter,
@@ -168,7 +176,7 @@ pub fn check(view: &View, sent: &Sent, what: What) -> Result<Option<Taken>> {
         let Some(rule) = rules
             .publish
             .iter()
-            .find(|rule| rule.filter.matches_alone(record, kind))
+            .find(|rule| rule.filter.matches_alone(record, kind) == Some(true))
         else {
             return Err(refuse(
                 "refused",

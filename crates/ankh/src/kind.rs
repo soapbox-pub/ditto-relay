@@ -12,7 +12,7 @@ use crate::uri::{self, Address};
 use crate::{Error, ciphertext, cid, filter, time};
 
 /// The kind `signing-key` (01 §4).
-pub const SIGNING_KEY: &str = "bafkreic6n44bdyrchxr5jbcxpucik3wb4tff2g7pm3ptwg4amaxerntney";
+pub const SIGNING_KEY: &str = "bafkreico4g46vb6ztzacsfy62ayizioz2ehsza367bqdo2newyfsjdwjvu";
 /// The kind `encryption-key` (06 §1).
 pub const ENCRYPTION_KEY: &str = "bafkreieffoytjruasbrkgxuontsnrdzfl25zhvsggk2ywvljmese7pyhfa";
 /// The kind `deletion` (04 §5).

@@ -276,10 +276,11 @@ impl Record {
                 if !sign::verify(&key.public_key, sig, &id, RECORD) {
                     return Err(bad());
                 }
-                if !key.allows(self, kind) {
-                    return Err(Error::invalid("its key's limits don't allow it"));
+                match key.allows(self, kind) {
+                    Some(true) => Ok(()),
+                    Some(false) => Err(Error::invalid("its key's limits don't allow it")),
+                    None => Err(Error::new("unsupported", "whether its key's limits allow it depends on something that this version doesn't know")),
                 }
-                Ok(())
             }
         }
     }
@@ -326,7 +327,7 @@ fn check_body(value: &Value, depth: usize) -> Result<(), Error> {
 pub struct KeyState {
     pub public_key: String,
     /// What it may sign, if it's limited (01 §4.1).
-    pub allow: Option<Vec<Filter>>,
+    pub allow: Option<Filter>,
     pub until: Option<String>,
     pub compromised: bool,
     /// Since when it was compromised, if it's that, and known (01 §8.1).
@@ -341,13 +342,14 @@ impl KeyState {
         }
         let text = |name: &str| record.body().get(name).and_then(Value::as_str).map(str::to_owned);
         let compromised = record.body().contains_key("revoked");
-        let allow = record.body().get("allow").and_then(Value::as_array).map(|a| a.iter().filter_map(|f| Filter::parse_alone(f).ok()).collect());
+        let allow = record.body().get("allow").map(Filter::parse_alone).transpose().ok()?;
         Some(KeyState { public_key: text("publicKey")?, allow, until: text("until"), compromised, since: text("since").filter(|_| compromised) })
     }
 
-    /// Whether its limits allow it to sign a record (01 §4.1).
-    pub fn allows(&self, record: &Record, kind: &Kind) -> bool {
-        self.allow.as_ref().is_none_or(|filters| filters.iter().any(|f| f.matches_alone(record, kind)))
+    /// Whether its limits allow it to sign a record (01 §4.1). `None` if that depends on something in them that
+    /// this version doesn't know.
+    pub fn allows(&self, record: &Record, kind: &Kind) -> Option<bool> {
+        self.allow.as_ref().map_or(Some(true), |filter| filter.matches_alone(record, kind))
     }
 
     /// Whether a relay takes a record that it doesn't have, of this time, from the key (01 §8).

@@ -26,13 +26,8 @@
               ]
             },
             "allow": {
-              "type": "array",
-              "of": {
-                "type": "filter",
-                "max": 1024
-              },
-              "min": 1,
-              "max": 8
+              "type": "filter",
+              "max": 8192
             },
             "until": {
               "type": "timestamp"
@@ -53,7 +48,7 @@
           ]
         }
       },
-      "id": "bafkreic6n44bdyrchxr5jbcxpucik3wb4tff2g7pm3ptwg4amaxerntney",
+      "id": "bafkreico4g46vb6ztzacsfy62ayizioz2ehsza367bqdo2newyfsjdwjvu",
       "indexes": {}
     },
     {

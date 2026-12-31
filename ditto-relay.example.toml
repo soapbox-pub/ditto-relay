@@ -333,8 +333,8 @@ url = "wss://relay.example.com/"
 # The live queries a client may have open: at least 20.
 #max_subscriptions = 50
 
-# Which records are taken. Each goes by the first rule whose where, a filter as
-# in Ankh's queries, matches it, and is refused if none does. A rule asks for
+# Which records are taken. Each goes by the first rule whose where, a filter on
+# one record, matches it, and is refused if none does. A rule asks for
 # the work above, and takes records of up to 65536 bytes, unless it says. With
 # authors, it takes only theirs. Without rules, any record is taken. For
 # example:

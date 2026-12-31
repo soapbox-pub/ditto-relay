@@ -1,4 +1,5 @@
-//! Filters (08 §2), of queries and of one record by itself (03 §5.17).
+//! Filters: of queries (08 §2), and conditions on one record by itself (03 §5.17), which are written the same way
+//! with fewer names, and mean the same whatever becomes of queries.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -7,7 +8,7 @@ use crate::Error;
 use crate::json::{self, Object, Value};
 use crate::kind::Kind;
 use crate::query::{Limits, Subquery};
-use crate::record::{Record, WORK};
+use crate::record::{MEMBERS, Record, WORK};
 use crate::text::{self, Search};
 use crate::time;
 
@@ -162,6 +163,8 @@ pub enum Clause {
     Or(Vec<Filter>),
     Text(Search),
     On(Field, Vec<Op>),
+    /// Something, by its name, that a later version may define for a filter of one record.
+    Unknown(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -182,6 +185,8 @@ pub enum Op {
     ElementIs(Vec<Op>),
     /// Words.
     Autocomplete(Vec<String>),
+    /// An operator, by its name, that a later version may define for a filter of one record.
+    Unknown(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -221,6 +226,19 @@ impl List {
     }
 }
 
+/// The operators that a filter of one record has (03 §5.17).
+const ALONE: [&str; 11] = ["$eq", "$ne", "$in", "$nin", "$all", "$only", "$gt", "$gte", "$lt", "$lte", "$exists"];
+
+/// Whether a name in a filter of one record is one that a later version may define: an operator, or a path that
+/// doesn't start with a member that records have.
+fn is_later(name: &str) -> bool {
+    if let Some(operator) = name.strip_prefix('$') {
+        return json::is_name(operator) && !ALONE.contains(&name) && !["$and", "$or"].contains(&name);
+    }
+    let first = name.split('.').next().unwrap_or_default();
+    name != "meta.deletes" && !MEMBERS.contains(&first) && name.split('.').all(json::is_name)
+}
+
 /// What reading a filter goes by, and finds.
 pub(crate) struct Reading<'a> {
     pub limits: &'a Limits,
@@ -238,6 +256,7 @@ impl Reading<'_> {
         let mut clauses = Vec::new();
         for (name, value) in members {
             clauses.push(match name.as_str() {
+                later if self.alone && is_later(later) => Clause::Unknown(later.to_owned()),
                 "$and" | "$or" => {
                     self.count()?;
                     let filters = value.as_array().filter(|a| !a.is_empty()).ok_or_else(|| Error::invalid(format!("{name} takes an array of filters")))?;
@@ -246,7 +265,7 @@ impl Reading<'_> {
                 }
                 "$text" => {
                     self.count()?;
-                    if !top || self.alone {
+                    if !top {
                         return Err(Error::invalid("$text goes only at the top level of a query's where"));
                     }
                     Clause::Text(Search::parse(value.as_str().ok_or_else(|| Error::invalid("$text takes a string"))?)?)
@@ -278,7 +297,6 @@ impl Reading<'_> {
             return if path.split('.').all(json::is_name) { Ok(Field::Element { path: path.to_owned(), whole: format!("{array}.{path}") }) } else { Err(Error::invalid(format!("{path} is no path in an element"))) };
         }
         match Field::parse(path) {
-            Ok(Field::Meta(m)) if self.alone && m != Meta::Deletes => Err(Error::invalid(format!("{path} is a relay's to know"))),
             Err(_) if self.alone => Err(Error::invalid(format!("{path} is no path"))),
             field => field,
         }
@@ -301,6 +319,7 @@ impl Reading<'_> {
                 Ok(())
             };
             out.push(match name.as_str() {
+                later if self.alone && later.starts_with('$') && is_later(later) => Op::Unknown(later.to_owned()),
                 "$eq" => Op::Eq(scalar(field, value)?),
                 "$ne" => Op::Ne(scalar(field, value)?),
                 "$gt" => { bound(Bound::Gt)?; continue }
@@ -324,7 +343,7 @@ impl Reading<'_> {
                         Op::Element(self.filter(value, false, Some(field.indexed().unwrap_or("")))?)
                     }
                 }
-                "$autocomplete" if !self.alone => {
+                "$autocomplete" => {
                     let words = text::words(value.as_str().unwrap_or_default());
                     if words.is_empty() {
                         return Err(Error::invalid("$autocomplete takes a word or more"));
@@ -439,16 +458,31 @@ struct Deciding<'a> {
 }
 
 impl Filter {
-    /// Reads a filter of one record by itself, as key records and relays' rules have (03 §5.17).
+    /// Reads a filter of one record by itself, as key records and relays' rules have (03 §5.17). It may have
+    /// names that a later version may define: whoever makes one has to see that there's no [`Filter::unknown`].
     pub fn parse_alone(value: &Value) -> Result<Self, Error> {
         Reading { limits: &Limits::default(), alone: true, conditions: 0, subqueries: Vec::new(), page: None }.filter(value, true, None)
     }
 
-    /// Whether a record that follows its kind matches a filter of it by itself.
-    pub fn matches_alone(&self, record: &Record, kind: &Kind) -> bool {
+    /// A name in a filter of one record that this version doesn't know, if there's any.
+    pub fn unknown(&self) -> Option<&str> {
+        self.0.iter().find_map(|clause| match clause {
+            Clause::And(filters) | Clause::Or(filters) => filters.iter().find_map(Filter::unknown),
+            Clause::Text(_) => None,
+            Clause::On(_, ops) => ops.iter().find_map(|op| match op {
+                Op::Unknown(name) => Some(&name[..]),
+                _ => None,
+            }),
+            Clause::Unknown(name) => Some(name),
+        })
+    }
+
+    /// Whether a record that follows its kind matches a filter of it by itself. `None` if that depends on
+    /// something that this version doesn't know, which mustn't be taken for either.
+    pub fn matches_alone(&self, record: &Record, kind: &Kind) -> Option<bool> {
         let subject = Subject { record, kind, meta: &|m| m.of(record, kind), found: &|_, _| false };
         let body = Cow::Borrowed(record.body());
-        self.decide(&Deciding { subject: &subject, body, alone: true }, None) == Some(true)
+        self.decide(&Deciding { subject: &subject, body, alone: true }, None)
     }
 
     /// Whether a record matches. Who may read it is for others to check, but not whether an unlisted one is
@@ -515,6 +549,7 @@ impl Filter {
             Clause::Or(filters) => any(filters.iter().map(|f| f.decide(d, element))),
             Clause::Text(search) => Some(search.matches(&texts(d.subject.record, d.subject.kind))),
             Clause::On(field, ops) => decide_ops(ops, field, &d.values(field, element), d),
+            Clause::Unknown(_) => None,
         }))
     }
 }
@@ -580,6 +615,7 @@ fn decide_ops<'a>(ops: &[Op], field: &Field, values: &[Cow<'a, Value>], d: &Deci
     all(ops.iter().map(|op| {
         let known = match op {
             Op::Not(_) => true,
+            Op::Unknown(_) => false,
             Op::Autocomplete(_) => d.knows(field, "autocomplete"),
             // Something at or under the path has to be indexed.
             Op::Element(_) | Op::ElementIs(_) => {
@@ -603,6 +639,7 @@ fn decide_ops<'a>(ops: &[Op], field: &Field, values: &[Cow<'a, Value>], d: &Deci
             Op::Exists(exists) => leaves().next().is_some() == *exists,
             Op::Autocomplete(want) => leaves().filter_map(Value::as_str).any(|l| text::starts(&text::words(l), want)),
             Op::Not(ops) => return decide_ops(ops, field, values, d).map(|b| !b),
+            Op::Unknown(_) => return None,
             Op::Element(filter) => return any(elements().map(|e| if e.as_object().is_some() { filter.decide(d, Some(e)) } else { Some(false) })),
             Op::ElementIs(ops) => return any(elements().map(|e| decide_ops(ops, field, &[Cow::Borrowed(e)], d))),
         })
@@ -620,5 +657,46 @@ fn meets(bound: Bound, value: &Value, v: &Scalar) -> bool {
         Bound::Gte => order.is_ge(),
         Bound::Lt => order.is_lt(),
         Bound::Lte => order.is_le(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a filter of one record has that no version does is well-formed, if a later one could add it.
+    #[test]
+    fn leaves_room_for_later_names() {
+        let parse = |json: &str| Filter::parse_alone(&Value::parse(json).unwrap());
+        for (json, unknown) in [
+            (r#"{"license":{"anything":[1]}}"#, "license"),
+            (r#"{"meta.bytes":5}"#, "meta.bytes"),
+            (r#"{"$text":5}"#, "$text"),
+            (r#"{"$or":[{"slot":"a"},{"body.a":{"$eq":1,"$elemMatch":{}}}]}"#, "$elemMatch"),
+            (r#"{"slot":{"$autocomplete":"a"}}"#, "$autocomplete"),
+        ] {
+            assert_eq!(parse(json).unwrap().unknown(), Some(unknown), "{json}");
+        }
+        assert_eq!(parse(r#"{"meta.deletes":"a","body.a.b":{"$only":["a"]},"$and":[{}]}"#).unwrap().unknown(), None);
+        for json in [
+            r#"{"body":1}"#,
+            r#"{"sig":"a"}"#,
+            r#"{"work.hashwx":1}"#,
+            r#"{"slot.a":"a"}"#,
+            r#"{"Topics":"a"}"#,
+            r#"{"a..b":"a"}"#,
+            r#"{"$No":1}"#,
+            r#"{"slot":{"$":1}}"#,
+            r#"{"slot":{"eq":1}}"#,
+            r#"{"slot":{}}"#,
+            r#"{"slot":{"$all":["a"]}}"#,
+            r#"{"slot":{"$in":{"$from":{},"$select":"slot"}}}"#,
+            r#"{"$or":[]}"#,
+        ] {
+            assert_eq!(parse(json).map_err(|e| e.code), Err("invalid"), "{json}");
+        }
+        // A query has no room for them.
+        let query = Value::parse(r#"{"where":{"license":"a"}}"#).unwrap();
+        assert_eq!(crate::query::Query::parse(&query, &Limits::default()).map_err(|e| e.code), Err("invalid"));
     }
 }

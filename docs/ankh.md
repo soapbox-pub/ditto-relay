@@ -15,7 +15,7 @@ find the other. The
 two are otherwise apart: no event becomes a record, or the other way round, and
 Nostr's web of trust, search and write policy plugin have no say in Ankh.
 
-The relay follows the specification at commit `2754741`.
+The relay follows the specification at commit `b42e5ed`.
 
 ## What it does
 
@@ -56,7 +56,8 @@ work = 12
 authors = ["did:key:u…", "did:key:u…"]
 ```
 
-`where` is a filter as in Ankh's queries, on the record alone. Whatever the rules, the
+`where` is a filter on one record, written as in Ankh's queries but with fewer
+operators, and none that this version doesn't know. Whatever the rules, the
 relay takes deletions, erasures, lists of homes and revoked keys from those whose keys
 it has, as the protocol asks.
 

@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use ankh::cid::{self, Cid};
 use ankh::ankh_key::AnkhKey;
+use ankh::filter::Filter;
 use ankh::json::Value;
 use ankh::key::{self, Algorithm, Identity, Key};
 use ankh::auth::{self, Request, Token};
@@ -284,7 +285,8 @@ fn key_states() {
         assert_eq!(key.public_key, text(c, "key"));
         assert_eq!(key.compromised, c["revoked"].is_string(), "{c}");
         assert_eq!(key.until, option(c, "until"), "{c}");
-        assert_eq!(key.allow.as_ref().map(Vec::len), c["allow"].as_array().map(Vec::len), "{c}");
+        let allow = c["allow"].is_object().then(|| Filter::parse_alone(&value(&c["allow"])).unwrap());
+        assert_eq!(key.allow, allow, "{c}");
     }
 }
 

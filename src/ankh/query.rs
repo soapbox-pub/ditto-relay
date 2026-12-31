@@ -155,7 +155,7 @@ fn conditions(filter: &Filter, found: &[HashSet<Scalar>], out: &mut Vec<Cond>) -
                     all &= conditions(filter, found, out);
                 }
             }
-            Clause::Or(_) | Clause::Text(_) => all = false,
+            Clause::Or(_) | Clause::Text(_) | Clause::Unknown(_) => all = false,
             Clause::On(field, ops) => {
                 for op in ops {
                     let asks = match op {
