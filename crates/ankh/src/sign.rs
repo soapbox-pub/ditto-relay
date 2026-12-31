@@ -134,12 +134,12 @@ impl RngCore for SystemRandom {
 impl CryptoRng for SystemRandom {}
 
 /// An encryption key's pair.
-pub struct EncryptionKey(ml_kem::DecapsulationKey768);
+pub struct EncryptionKey(ml_kem::DecapsulationKey1024);
 
 impl EncryptionKey {
     /// The key made from d ‖ z (FIPS 203).
     pub fn from_seed(seed: &[u8; 64]) -> Self {
-        EncryptionKey(ml_kem::DecapsulationKey768::from_seed((*seed).into()))
+        EncryptionKey(ml_kem::DecapsulationKey1024::from_seed((*seed).into()))
     }
 
     /// The public key, as a string.

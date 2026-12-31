@@ -14,7 +14,7 @@ it, and the NIP-11 document has `ankh`, so clients of either can find the other.
 two are otherwise apart: no event becomes a record, or the other way round, and
 Nostr's web of trust, search and write policy plugin have no say in Ankh.
 
-The relay follows the specification at commit `a9a1117`.
+The relay follows the specification at commit `2cadae0`.
 
 ## What it does
 

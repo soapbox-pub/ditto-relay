@@ -7,8 +7,8 @@ use crate::varint;
 
 /// The fewest bytes of a ciphertext of the type this version supports: its type, a salt, one byte and a tag.
 const MIN: usize = 3 + 24 + 1 + 16;
-/// The fewest of something sealed, with what ML-KEM-768 encapsulated in place of the salt.
-const MIN_SEALED: usize = 3 + 1088 + 1 + 16;
+/// The fewest of something sealed, with what ML-KEM-1024 encapsulated in place of the salt.
+const MIN_SEALED: usize = 3 + 1568 + 1 + 16;
 
 fn check(text: &str, min: usize) -> bool {
     let Ok(bytes) = BASE64URL_NOPAD.decode(text.as_bytes()) else { return false };

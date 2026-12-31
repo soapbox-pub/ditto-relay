@@ -16,7 +16,7 @@ pub enum Algorithm {
     SlhDsa,
     /// Falcon-512, round 3, for signing keys.
     Falcon,
-    /// ML-KEM-768, for encryption keys.
+    /// ML-KEM-1024, for encryption keys.
     MlKem,
     /// ChaCha20-Poly1305, for files' secrets.
     ChaCha,
@@ -30,7 +30,7 @@ impl Algorithm {
         match self {
             Self::SlhDsa => 0x1220,
             Self::Falcon => 0x1230,
-            Self::MlKem => 0x120c,
+            Self::MlKem => 0x120d,
             Self::ChaCha => 0xa000,
         }
     }
@@ -40,7 +40,7 @@ impl Algorithm {
         match self {
             Self::SlhDsa => "slhdsa-sha2-128s-pub",
             Self::Falcon => "falcon-512-pub",
-            Self::MlKem => "mlkem-768-pub",
+            Self::MlKem => "mlkem-1024-pub",
             Self::ChaCha => "chacha20-poly1305",
         }
     }
@@ -50,7 +50,7 @@ impl Algorithm {
         match self {
             Self::SlhDsa | Self::ChaCha => 32,
             Self::Falcon => 897,
-            Self::MlKem => 1184,
+            Self::MlKem => 1568,
         }
     }
 }
