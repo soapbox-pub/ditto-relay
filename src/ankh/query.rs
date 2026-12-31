@@ -56,7 +56,8 @@ impl Default for Bounds {
     }
 }
 
-/// Records found are counted up to this many when choosing what to read by.
+/// Records found are counted up to this many when choosing what to read by,
+/// and past it, estimated.
 const ENOUGH: usize = 1_000;
 /// The most values looked up at once.
 const MAX_RUNS: usize = 4_096;
@@ -891,8 +892,9 @@ impl<'t> View<'t, '_> {
             .collect()
     }
 
-    /// About how many entries some stretches have. Past `ENOUGH`, only that
-    /// it's many.
+    /// About how many entries some stretches have. Of one with more than
+    /// `ENOUGH`, that many are counted, and the rest go by how much of its
+    /// time those take up.
     fn estimate(&self, db: Db, spans: &[Span]) -> Result<usize> {
         const SAMPLE: usize = 16;
         let mut count = 0;
@@ -903,6 +905,7 @@ impl<'t> View<'t, '_> {
             let mut cursor = self.txn.cursor(db)?;
             let end = span.end();
             let mut entry = cursor.set_range(&span.start())?;
+            let first = entry.map(|(key, _)| key);
             let mut n = 0;
             while let Some((key, _)) = entry
                 && (key < &end[..] || end.is_empty())
@@ -910,6 +913,17 @@ impl<'t> View<'t, '_> {
             {
                 n += 1;
                 entry = cursor.next()?;
+            }
+            if n == ENOUGH
+                && db == self.t().terms
+                && let (Some(first), Some((here, _))) = (first, entry)
+                && here.starts_with(&span.prefix)
+                && let Some((last, _)) = seek_before(&mut cursor, &end)?
+            {
+                let at = |key: &[u8]| when(&key[key.len() - TAIL..]);
+                let (first, here, last) = (at(first), at(here), at(last));
+                let share = (here - first) / (last - first).max(1.0);
+                n = (n as f64 / share.clamp(1e-6, 1.0)) as usize;
             }
             count += n;
         }
@@ -1594,6 +1608,20 @@ fn slots_from<'c>(
             })
             .collect(),
     )
+}
+
+/// How far along a place is in its order: by its time, or in that of
+/// `meta.seq`, which has none, by its number.
+fn when(place: &[u8]) -> f64 {
+    let number = |bytes: &[u8]| {
+        bytes
+            .iter()
+            .fold(0.0, |n, byte| n * 256.0 + f64::from(*byte))
+    };
+    match &place[..7] {
+        [0, 0, 0, 0, 0, 0, 0] => number(&place[TAIL - 8..]),
+        time => number(time),
+    }
 }
 
 /// The bounds that conditions put on an order's places.
