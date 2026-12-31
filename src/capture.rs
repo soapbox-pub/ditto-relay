@@ -137,6 +137,11 @@ pub fn examined(n: u64) {
     EXAMINED.set(EXAMINED.get().wrapping_add(n));
 }
 
+/// How many records this thread loaded for queries, ever.
+pub fn examined_here() -> u64 {
+    EXAMINED.get()
+}
+
 /// This thread's time on the processor, and the pages it waited on the disk
 /// for.
 fn usage() -> (Duration, u64) {
