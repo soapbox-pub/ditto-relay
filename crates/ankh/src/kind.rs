@@ -24,8 +24,8 @@ pub const AUTH: &str = "bafkreid65lhbsidm3w4nbjdim4s4khzsy7oekdy7tw7mrbt4nkfj426
 /// The kind `homes` (11 §1).
 pub const HOMES: &str = "bafkreihyo5htzpnslkyg5mnwv2kskpatk75cihczer2k3dohb3r2hhzj3y";
 
-/// The kind `live-hello` (15 §3).
-pub const LIVE_HELLO: &str = "bafkreihod3dbmrv4jpceqozopvb5zaj2acgfwezpmo3vijqeuslg5e7p54";
+/// The kind `live-hello` (15 §4.1).
+pub const LIVE_HELLO: &str = "bafkreiekrjg6rkpqkvys2t3pk3qtjnshrrvx23pxyi4wovlo5nvys7agom";
 
 /// The protocol's own kinds (03 §9).
 pub fn protocol() -> &'static [Arc<Kind>] {

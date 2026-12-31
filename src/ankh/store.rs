@@ -49,7 +49,7 @@ use crate::lmdb::{self, Cursor, Db, DbFlags, Env, RwTxn, Txn};
 /// The commit of the specification that the database was made by. It says
 /// nothing of moving from one draft to the next, so a database of another
 /// is refused.
-pub const SPEC: &str = "effaeee";
+pub const SPEC: &str = "a9a1117";
 
 /// Changed whenever the tables are.
 const LAYOUT: u32 = 1;

@@ -268,7 +268,7 @@
               "type": "string",
               "pattern": "[A-Za-z0-9_\\-]{43}"
             },
-            "encryptionKey": {
+            "publicKey": {
               "type": "key",
               "role": [
                 "encryption"
@@ -277,11 +277,11 @@
           },
           "required": [
             "channel",
-            "encryptionKey"
+            "publicKey"
           ]
         }
       },
-      "id": "bafkreihod3dbmrv4jpceqozopvb5zaj2acgfwezpmo3vijqeuslg5e7p54",
+      "id": "bafkreiekrjg6rkpqkvys2t3pk3qtjnshrrvx23pxyi4wovlo5nvys7agom",
       "indexes": {}
     },
     {
