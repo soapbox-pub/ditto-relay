@@ -33,6 +33,9 @@ it is tagged.
 - WebSockets are read and written as the TCP streams they are. Since 2.5.2
   each went through a lock and two wrappers of the HTTP server's, as the
   relay looked for the stream in the wrong one.
+- A connection whose client takes nothing of what it's sent for a minute is
+  closed by the system, on Linux, whatever it asked for. Only those of
+  WebSockets were, by the relay.
 - The landing page and the NIP-11 document, which are at one URL, are sent
   with `Vary: Accept`, so that a cache in front of the relay doesn't mix
   them up.
