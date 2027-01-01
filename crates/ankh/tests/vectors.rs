@@ -14,6 +14,7 @@ use ankh::pattern::Pattern;
 use ankh::query::{Limits, Query};
 use ankh::record::{KeyState, Publish, Record, is_ahead};
 use ankh::uri::{self, Address, Link, RecordUri};
+use ankh::seed::Seed;
 use ankh::{derive, query_url, sign, sync, time};
 use serde_json::Value as Json;
 
@@ -391,6 +392,8 @@ fn authentication() {
 fn what_a_seed_gives() {
     for c in cases(&read("signers.json"), "identities") {
         let seed = data_encoding::HEXLOWER.decode(text(c, "seedHex").as_bytes()).unwrap();
+        assert_eq!(*Seed::parse(text(c, "secret")).unwrap().as_bytes(), *seed);
+        assert_eq!(*Seed::from_bytes(seed.clone().try_into().unwrap()).format(), text(c, "secret"));
         assert_eq!(derive::root_key(&seed).identity(), text(&c["keys"], "identity"));
         for (n, key) in cases(&c["keys"], "encryption").iter().enumerate() {
             assert_eq!(derive::encryption_key(&seed, n as u32).public_key(), key.as_str().unwrap());

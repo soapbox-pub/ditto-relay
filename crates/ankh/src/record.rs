@@ -309,7 +309,7 @@ fn check_work(work: &Value) -> Result<(), Error> {
 }
 
 /// 02 §3. The names of its members are for its kind to check.
-fn check_body(value: &Value, depth: usize) -> Result<(), Error> {
+pub(crate) fn check_body(value: &Value, depth: usize) -> Result<(), Error> {
     let nested = matches!(value, Value::Object(_) | Value::Array(_));
     match value {
         Value::Null => return Err(Error::invalid("body: has null in it")),

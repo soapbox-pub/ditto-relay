@@ -142,9 +142,24 @@ impl EncryptionKey {
         EncryptionKey(ml_kem::DecapsulationKey1024::from_seed((*seed).into()))
     }
 
+    /// The vectors' keys, whose seeds aren't given.
+    #[cfg(test)]
+    #[expect(deprecated)]
+    pub(crate) fn from_expanded(bytes: &[u8]) -> Self {
+        use ml_kem::ExpandedKeyEncoding as _;
+        EncryptionKey(ml_kem::DecapsulationKey1024::from_expanded_bytes(bytes.try_into().unwrap()).unwrap())
+    }
+
     /// What it was made from, d ‖ z, which is how to keep it or move it (05 §5.1).
     pub fn to_seed(&self) -> Zeroizing<[u8; 64]> {
         Zeroizing::new(self.0.to_seed().expect("it was made from one").into())
+    }
+
+    /// The shared secret in what was encapsulated to it. With another key it's another secret, not an error. `None`
+    /// if it isn't as long as it must be.
+    pub(crate) fn decapsulate(&self, encapsulated: &[u8]) -> Option<Zeroizing<[u8; 32]>> {
+        use ml_kem::Decapsulate as _;
+        Some(Zeroizing::new(self.0.decapsulate(encapsulated.try_into().ok()?).into()))
     }
 
     /// The public key, as a string.

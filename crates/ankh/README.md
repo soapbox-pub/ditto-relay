@@ -22,7 +22,7 @@ The vectors are of the commit in [`vectors/COMMIT`](vectors/COMMIT).
 | `records.json` | All but the facets |
 | `queries.json` | Which queries and requests are refused. What they find takes a store |
 | `files.json` | All of them |
-| `encryption.json`, the others | Later |
+| `encryption.json` | What a signer opens. Files, rooms and connections are later |
 
 | Module | |
 | --- | --- |
@@ -31,7 +31,10 @@ The vectors are of the commit in [`vectors/COMMIT`](vectors/COMMIT).
 | `key` | Keys and identities as strings |
 | `sign` | Making keys, signing and verifying |
 | `ankh_key` | A signing key as text, to give to an app |
+| `seed` | An identity's secret as text |
 | `derive` | What an identity's seed gives |
+| `signer` | Signing clients' templates, and the records of an identity's keys |
+| `sealed` | Opening sealed and encrypted fields |
 | `uri` | URIs of records and addresses, links, and relays' URLs |
 | `query_url` | Queries as URLs |
 | `sync` | Fingerprints, and finding what another relay has that you lack |
