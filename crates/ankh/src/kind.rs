@@ -898,15 +898,6 @@ impl Kind {
         self.readers.as_ref().is_none_or(|readers| who.is_some_and(|who| names(readers, record, who)))
     }
 
-    /// Whether this identity may delete an address of the kind.
-    pub fn may_delete_address(&self, who: &str, address: &Address) -> bool {
-        self.deleters.iter().any(|path| match path {
-            Path::Author => address.author == who,
-            Path::Slot => address.slot == who,
-            Path::Body(_) => false,
-        })
-    }
-
     /// A record's body, as conditions on paths in it see it: without what's in a union's variant that's a `ref`.
     pub(crate) fn visible<'a>(&self, record: &'a Record) -> Cow<'a, Object> {
         if self.hides { Cow::Owned(self.body.visible(record.body())) } else { Cow::Borrowed(record.body()) }
@@ -927,7 +918,7 @@ impl Kind {
     // Checking a record (03 §8.1).
 
     /// Checks that a record, whose envelope has been checked, follows this, its kind.
-    pub(crate) fn check(&self, record: &Record, lookup: Lookup) -> Result<(), Error> {
+    pub(crate) fn check(&self, record: &Record) -> Result<(), Error> {
         let no = |why: &str| Err(Error::invalid(format!("records of kind {} {why}", self.name)));
         match (&self.slot, record.slot()) {
             (Some(_), None) => return no("are addressable, with slot and updated"),
@@ -958,26 +949,13 @@ impl Kind {
         if self.indexes.iter().filter(|(_, modes)| count(modes)).map(|(path, _)| self.values(record, path).len()).sum::<usize>() > MAX_INDEXED_VALUES {
             return no("have at most 256 values indexed exact or autocomplete");
         }
-        self.check_deletes(record, lookup)
+        self.check_deletes(record)
     }
 
-    fn check_deletes(&self, record: &Record, lookup: Lookup) -> Result<(), Error> {
-        for deleted in self.deleted(record) {
-            match deleted {
-                Deleted::Id(_) => {}
-                Deleted::Identity(who) if who != record.author() => return Err(Error::invalid("a record deletes all of nobody's but its author's")),
-                Deleted::Identity(_) => {}
-                Deleted::Address(uri) => {
-                    let address = Address::parse(uri).expect("the body was checked");
-                    if !cid::is_supported(&address.kind) {
-                        return Err(Error::new("unsupported", "deletes an address of a kind by an unsupported type of CID"));
-                    }
-                    let kind = lookup(&address.kind).ok_or_else(|| Error::new("kind-missing", format!("the definition of {} is needed", address.kind)))?;
-                    if !kind.may_delete_address(record.author(), &address) {
-                        return Err(Error::invalid(format!("its author may not delete {uri}")));
-                    }
-                }
-            }
+    /// What else its author may not delete stays, and the record is valid all the same (04 §5).
+    fn check_deletes(&self, record: &Record) -> Result<(), Error> {
+        if self.deleted(record).iter().any(|deleted| matches!(deleted, Deleted::Identity(who) if *who != record.author())) {
+            return Err(Error::invalid("a record deletes all of nobody's but its author's"));
         }
         Ok(())
     }

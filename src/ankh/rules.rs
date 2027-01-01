@@ -1,7 +1,7 @@
 //! What the relay checks of a record before it's stored (07 §2), and its own
 //! rules on which it takes (10 §1.1).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use ankh::auth::MAX_AHEAD;
@@ -79,8 +79,6 @@ impl Default for Rules {
 pub struct Sent {
     pub record: Record,
     pub kind: Arc<Kind>,
-    /// The kinds it came with.
-    pub kinds: BTreeMap<String, Arc<Kind>>,
     pub replaces: Option<Option<String>>,
     /// Who the request is authenticated as.
     pub viewer: Option<String>,
@@ -108,47 +106,31 @@ impl Sent {
         let mut record = request.record;
         // No proof is kept that the relay can't check (02 §7).
         record.drop_unknown_work();
-        let kind = request.kinds.get(record.kind()).cloned().ok_or_else(|| {
-            ankh::Error::new("invalid", "definitions: the record's kind is missing")
-        })?;
         Ok(Sent {
             record,
-            kind,
-            kinds: request.kinds,
+            kind: request.kind,
             replaces: request.replaces,
             viewer: viewer.map(str::to_owned),
             copy: None,
         })
     }
 
-    /// A record that another relay has, to be taken as a copy, or the kind
-    /// that checking it takes the definition of, if that isn't known.
+    /// A record that another relay has, to be taken as a copy, or its
+    /// kind, if that isn't known.
     pub fn copied(
         record: Value,
         how: Copied,
         known: ankh::kind::Lookup,
     ) -> std::result::Result<std::result::Result<Sent, String>, ankh::Error> {
         let mut record = Record::parse(record)?;
-        let kinds = std::cell::RefCell::new(BTreeMap::new());
-        let missing = std::cell::RefCell::new(None);
-        let lookup = |id: &str| {
-            let kind = known(id);
-            match &kind {
-                Some(kind) => drop(kinds.borrow_mut().insert(id.to_owned(), kind.clone())),
-                None => *missing.borrow_mut() = Some(id.to_owned()),
-            }
-            kind
+        let Some(kind) = known(record.kind()) else {
+            return Ok(Err(record.kind().to_owned()));
         };
-        let checked = record.check_kind(&lookup);
-        if let Some(missing) = missing.take() {
-            return Ok(Err(missing));
-        }
-        let kind = checked?;
+        record.check_kind(&|_| Some(kind.clone()))?;
         record.drop_unknown_work();
         Ok(Ok(Sent {
             record,
             kind,
-            kinds: kinds.into_inner(),
             replaces: None,
             viewer: None,
             copy: Some(how),

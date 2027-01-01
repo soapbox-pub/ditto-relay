@@ -2268,13 +2268,9 @@
             "url": "../../spec/07-relays.md#2-publishing-records"
           }
         },
-        "definitions": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/definition"
-          },
-          "minItems": 1,
-          "description": "The definition of its kind, and of each kind it deletes from.",
+        "definition": {
+          "$ref": "#/$defs/definition",
+          "description": "The definition of its kind.",
           "externalDocs": {
             "description": "07 §2",
             "url": "../../spec/07-relays.md#2-publishing-records"
@@ -2298,10 +2294,10 @@
       },
       "required": [
         "record",
-        "definitions"
+        "definition"
       ],
       "additionalProperties": false,
-      "description": "A record, with the definitions it’s checked against.",
+      "description": "A record, with the definition of its kind.",
       "externalDocs": {
         "description": "07 §2",
         "url": "../../spec/07-relays.md#2-publishing-records"
@@ -2889,7 +2885,7 @@
               "type": "integer",
               "minimum": 65536,
               "default": 65536,
-              "description": "Bytes of a request’s definitions together. At least 65,536, which it is if absent.",
+              "description": "Bytes of a request’s definition. At least 65,536, which it is if absent.",
               "externalDocs": {
                 "description": "07 §2",
                 "url": "../../spec/07-relays.md#2-publishing-records"
@@ -4320,22 +4316,19 @@
                     "url": "../../spec/14-signers.md#33-sign"
                   }
                 },
-                "definitions": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/definition"
-                  },
-                  "description": "The definitions of the kinds the request takes.",
+                "definition": {
+                  "$ref": "#/$defs/definition",
+                  "description": "The definition of its kind.",
                   "externalDocs": {
-                    "description": "14 §2.3",
-                    "url": "../../spec/14-signers.md#23-definitions"
+                    "description": "14 §3.3",
+                    "url": "../../spec/14-signers.md#33-sign"
                   }
                 }
               },
               "required": [
                 "identity",
                 "record",
-                "definitions"
+                "definition"
               ],
               "description": "What the method takes.",
               "externalDocs": {

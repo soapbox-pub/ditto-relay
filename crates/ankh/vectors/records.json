@@ -414,7 +414,7 @@
       }
     },
     {
-      "name": "a deletion naming Ivy's post: invalid, since it isn't its author's",
+      "name": "a deletion naming Ivy's post: valid, though it deletes nothing, as it isn't its author's",
       "record": {
         "id": "bafkreieqniymndefhkjenqxxe73ukyexrc4pjziwyjkcafcqxbwlbgkg5m",
         "author": "did:key:uoCR3LkoH_6OoaYyZmo2ZP48BKsazpqUO-C_vtUjsA44n1g",
@@ -429,14 +429,12 @@
         "sig": "OYXxIcc78R8zefvsHBECiAsckNp5nSQ7cQZ4ZvnseVroiF1zlDD8xx8dztelU4xsx3epuWRs2I88VjEIXfweNjuG1z02MpTA-Vr1TnIg6tNwTXbEWTF38oMxL_zl5chYPffCfm8W_aLqwZnWTQ3BwJRakRxpaCz7yakrcWkju_nCzdY3YrvGaIlHA1dpq_e3fUnFRZZLrtF2F4PCsWrWpCl3rUGncVhSII-jK4WIpi-apqOxJGWykrcqEUWcCb1L7oahccd23-fEuq2T2IeUuqbWm75Uo4pBlhlvVDyd9rpuh4bzeMRMxFMmaTgwB4MO6GUnWCZkzPhxvtViHrBK9hnyrMao9mgFI07BpOSaZZ3yohWpP8f_bubDMl4MCnGibhzt7m7nuu2hZNzgeUi8WI7coCU_UH66edpdv88t8kgGCRstu4VmOYinmNtQgzty5i8KSqTVZxbySAm8dNIsJMnW_dqhs3bT2bqMvxqII0pD24Z8p9fgbebyFYnRq_rGrhYovKa52VofJPEsGVVhTFfp0U3euKlq4k-VyPDnyo0E2JljLSGVeOHQVItptGeQyN0s-UXuflixxnDPZBXkFHaiFNPz_28_AlaxzGUKJ4p0-qhFneupIeyBxIpNYmnHQOvzCXzHa762-CQaZjnWVmrEHk0QgCGfSZJJjCoExxPfIkZDFRVvYX0VEfO_lfj8zUAayyUxJq0TGpZdM0F4UGzzOLn18XjCAjYIrEJZb0UZk9EOmuNqcKMnx4sxODa5iDzaG78CXOtv0w1FS46Q_3mufQ--Yb0tVtp4qGfStYuwaSodjeqBFzQoSlkpRuf8Ko6PnSqF0KHsS9lbt9wUvt47vD4UObxdM_Zo9I_HxQAAAAAAAAAAAAAA"
       },
       "expected": {
-        "valid": false,
-        "code": "invalid",
-        "reason": "invalid: ankh:did:key:uoCQQnGsZ-dIxVle5epMwCPflv5uCpUS1ZQzZALMZeg3qfg/bafkreih6b7uqxia4fio66euivxan4mstxqs43sakb5yz7ji4hvfqwx5h5q/dl4h5ttapvxwb: must be one its author may delete",
-        "unresolved": false
+        "valid": true,
+        "signer": "bafkreichg4wq6gu7u6373dmyze47h3nqxyt2q4hysgnv7hhlifhk6ftnnu"
       }
     },
     {
-      "name": "a deletion of a key record's address: invalid",
+      "name": "a deletion of a key record's address: valid, though it deletes nothing",
       "record": {
         "id": "bafkreicwn2ourc3iwnqmrjjwaxzzbhalulcqa5t2obaho26wdz66xbe7si",
         "author": "did:key:uoCR3LkoH_6OoaYyZmo2ZP48BKsazpqUO-C_vtUjsA44n1g",
@@ -451,10 +449,8 @@
         "sig": "OVr6wAariDGREZIPEGqIF2STVimHB6sH3alT0Fo5dYHQ0CRZDo4BBLwctDjYHK_VlnTy25yGbSwe-B4OWZNRugePKQVlqpo7rAjNVahNO-bg5ixdfPc3nICW6PEkZM0KcMAvvfTL3uhgkndsQ2zzXJMVXmPjOh891waUR5vb2xm4JEVMzvDxDabIzcn3xhE4K88SW8OKRXgQdd42UBGH-uLowlcdoody59X9uIpsZRTvRPcmbjjERaFpOo4SpF4ohTeGHJW-Sx7bRlCzvNbj6xPiXmzcehxczjIbPcjlqedY26xwGgo3a8qjL4wKVEjvCM1ixy-keqhGcYixsVnM_9Otdkyxtb_0rIVZIK2kCzDaO1nD4uDD6wgvG0LXMV5m5bw_eggsqdQZnkbJrNu1l9qGxxCnQR8cUWJftJPT6v1aOdoWfFOyxrGtyi9UWoJxhCBjPzaIJXhj7ptdft7ksOVhhsy0tp7GEiSPbBCkMPfJzRKpLZFcY63u3d3849vWR1MarF8IiQEhpGWozlqhk2oiCWlgpuYaBszONxnGx-mzkT3xONkfoN7scj7r5QV2Ur3ULFaMb7SY_TYkZQxf9W63Sigh3XOM1CWo_irT88HGpgOpzq1SvDzX2i_OMKj6cWGKoRkhU1dgHDvER1TXx3ayvV7eTo4oG2x7IPpMuw7yIdvz1qAxsr82nkVS5Xvy_uxYwtpprEzxw8Jo03ag2bPvER5gpaZhGfLAHTgpSqx07Sjy26N2-lGE2iL5Sr5K-wTFvTiqaoVALTp7UkVGfytncgJA0rziJYKQBScf3-q3rJh3etutFRU_qVo17eMX9LiZWyPjA0peK6QClKl0qtKFeTleWvRjqJAgJ35IIy6cAAAAAAAAAAAA"
       },
       "expected": {
-        "valid": false,
-        "code": "invalid",
-        "reason": "invalid: ankh:did:key:uoCR3LkoH_6OoaYyZmo2ZP48BKsazpqUO-C_vtUjsA44n1g/bafkreico4g46vb6ztzacsfy62ayizioz2ehsza367bqdo2newyfsjdwjvu/bafkreihqzypbjwmxkprqy33xdcxryx3634awwkemrjh5x5gufnvgobw57u: records of kind signing-key can't be deleted",
-        "unresolved": false
+        "valid": true,
+        "signer": "bafkreichg4wq6gu7u6373dmyze47h3nqxyt2q4hysgnv7hhlifhk6ftnnu"
       }
     },
     {
@@ -4250,7 +4246,7 @@
       }
     },
     {
-      "name": "a deletion naming someone else's address: invalid",
+      "name": "a deletion naming someone else's address: valid, though it deletes nothing",
       "record": {
         "id": "bafkreibpatbckreaza25iehq5qvxcccvprujzebngekba7lyvit3eaeewm",
         "author": "did:key:uoCR3LkoH_6OoaYyZmo2ZP48BKsazpqUO-C_vtUjsA44n1g",
@@ -4265,10 +4261,8 @@
         "sig": "OTy17JHQ9oFd_riKujRxBUBo5FZ8D8pysElh1G3rPk6xzoAKwjOC-0OOaxSZonP_z6ian0RIkBC3e4EmjTcb7gdSsz8hfYaToHxW_ka2kxelO8wqzWVhbhscNzXqemQsMoGXYBged0rJS8ud5h5Rtri4_JQ_xyw8kJzg0FnTH1t1Xu3Wv2n-uGG2RpWAb1Pcuec62SzyXtNyl7aRijUJG7jZUtL2Exm2lZ6qjCcftG3wypyzFYh_emu8rIBcd3I2l1rVvmn-CZyzO5I6hJZXak4Ku9GJXY6xn5mxZIl2tzNGaXBsm7dBs_TDlsnzNxQ1dLik4RxmYci_U6WtR0aGty6_Wr_rDOzANT0motNHnbm-rOvDvbKtsP8UO5eTbLm5s3qEwQ3MVfHau5q4S4Nfwt1g2nz0tN0gCR2n-zhGkOkcWdWhzXPsSsRYtJcNXUEOEtIu7X5_q49Kw50106Q8jCOGDy69upWE7xWfz-iEEcNX0_p1OSq12rrNT3EnKRnfncZdMPB3KuyLcxNHmJLsRqjKREE54pqltUJQ4v4ZRLY7tSxT58lRPQshRKIoUYL9llhzmOaQ_GjiCCH3Q4kqEVhIoh3lPoFFQNIoNXsVaGKEztLw8hBcmn6lFmwaQu_ruI-LR_NMGITFn7srkDQ-m6Nmdt5E5ThXd-5mzjptFA6qfNcxXfRafyHA2tl-ErlNNDjlcSSuxlRyRxYnVK6yJeWe1o9ixt1Uo4IUxKeInMUlLddk6Y_PnFOvPZ470CQDr2OXq3FXtoGMad1sA5M3h3JbfjRKPRoZhmatc1y30rcLHWjroARfeDLukej8xTZtdIJhCYLmFjtsCQ4qNIg-ER6qqv8kpZ2RENQxV7Ku9VgAAAAAAAAAAAAA"
       },
       "expected": {
-        "valid": false,
-        "code": "invalid",
-        "reason": "invalid: ankh:did:key:uoCQQnGsZ-dIxVle5epMwCPflv5uCpUS1ZQzZALMZeg3qfg/bafkreih6b7uqxia4fio66euivxan4mstxqs43sakb5yz7ji4hvfqwx5h5q/dl4h5ttapvxwb: must be one its author may delete",
-        "unresolved": false
+        "valid": true,
+        "signer": "bafkreichg4wq6gu7u6373dmyze47h3nqxyt2q4hysgnv7hhlifhk6ftnnu"
       }
     },
     {

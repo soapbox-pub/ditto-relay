@@ -169,7 +169,6 @@ impl Kinds {
         Sent {
             record: Record::parse(record.into()).expect("it's well formed"),
             kind: kind.clone(),
-            kinds: [(kind.id().to_owned(), kind.clone())].into(),
             replaces: None,
             viewer: None,
             copy: None,

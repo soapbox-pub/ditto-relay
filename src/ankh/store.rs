@@ -62,6 +62,9 @@ pub const SPEC: &str = "b42e5ed";
 /// Changed whenever the tables are.
 const LAYOUT: u32 = 1;
 
+/// In `meta` once a database has what draft 49cbf6d needs of it.
+pub(super) const ONE_DEFINITION: &[u8] = b"one-definition";
+
 /// How long what's deleted or undone can still come back (04 §5.2), and how
 /// long a version stays after another took its place (04 §2).
 pub const KEPT_MS: i64 = 30 * 24 * 60 * 60 * 1000;
@@ -533,7 +536,7 @@ impl Store {
             }
         }
         let since_every = 60_000;
-        Ok(Arc::new(Store {
+        let store = Arc::new(Store {
             env: Arc::new(env),
             t,
             dir: dir.to_owned(),
@@ -551,7 +554,11 @@ impl Store {
                 last: Instant::now(),
                 finishing: None,
             }),
-        }))
+        });
+        store
+            .write_now(|w| w.take_up_one_definition())
+            .map_err(|err| anyhow::anyhow!("bringing {} up to date: {err:?}", dir.display()))?;
+        Ok(store)
     }
 
     pub fn now(&self) -> i64 {
@@ -1053,25 +1060,22 @@ impl<'a> View<'a, '_> {
                 ));
             }
         }
-        match address_of(record) {
-            // A deletion that came first counts if its author may delete the record.
-            None => {
-                for who in keys::deleters(record, kind) {
-                    if self
-                        .deletion(&keys::deletes_by(record.id(), who))?
-                        .is_some()
-                    {
-                        return Ok(Some("the record was deleted"));
-                    }
+        // A deletion that came first counts if its author may delete the record.
+        // Of an address, it goes by when that was first published, which its
+        // edits keep.
+        let address = address_of(record);
+        let name = address.as_deref().unwrap_or(record.id());
+        for who in keys::deleters(record, kind) {
+            let deleted = self.deletion(&keys::deletes_by(name, who))?;
+            match (&address, deleted) {
+                (None, Some(_)) => return Ok(Some("the record was deleted")),
+                (Some(_), Some(deleted)) if at <= deleted => {
+                    return Ok(Some("the address was deleted after it was first published"));
                 }
-                Ok(None)
+                _ => {}
             }
-            // It goes by when the address was first published, which its edits keep.
-            Some(address) => Ok(self
-                .deletion(&keys::deletes(&address))?
-                .filter(|deleted| at <= *deleted)
-                .map(|_| "the address was deleted after it was first published")),
         }
+        Ok(None)
     }
 
     /// Whether the relay has a record that isn't expired (04 §4).
@@ -1360,6 +1364,60 @@ impl<'a, 'e> Write<'a, 'e> {
         self.last_seq
     }
 
+    // Coming from an earlier draft.
+
+    /// Until draft 49cbf6d, a deletion of an address was only valid by who
+    /// may delete it, so it was found by the address alone, and a request had
+    /// a list of `definitions`. Once, find those by their author too, and
+    /// have what's scheduled as it's sent now.
+    fn take_up_one_definition(&mut self) -> Result<()> {
+        let t = self.t();
+        if self.txn.get(t.meta, ONE_DEFINITION)?.is_some() {
+            return Ok(());
+        }
+        let deletions = Order::Seq.prefix(false, &keys::term(None, keys::DELETES_ANY, b""));
+        for key in self.view().first(t.terms, &deletions, usize::MAX)? {
+            if let Some(held) = self.view().load(keys::seq_at_end(&key))? {
+                self.index_internal(&held, true)?;
+            }
+        }
+        for key in self.view().first(t.waiting, b"s", usize::MAX)? {
+            let found = self.txn.get(t.waiting, &key)?;
+            if let Some(now) = found.and_then(super::schedule::with_one_definition) {
+                self.put(t.waiting, &key, now.as_bytes())?;
+            }
+        }
+        self.put(t.meta, ONE_DEFINITION, b"")
+    }
+
+    /// Undo that, for the test of it: `address`, which `who` deleted, is
+    /// found by itself alone, and what's scheduled has `definitions`.
+    #[cfg(test)]
+    pub fn forget_one_definition(&mut self, address: &str, who: &str) -> Result<()> {
+        let t = self.t();
+        let by = keys::deletes_by(address, who);
+        let found = self.view().first(t.internal, &by, usize::MAX)?;
+        assert!(!found.is_empty());
+        for key in found {
+            self.delete(t.internal, &key)?;
+        }
+        for key in self.view().first(t.waiting, b"s", usize::MAX)? {
+            let held = self.txn.get(t.waiting, &key)?.unwrap_or_default();
+            let Value::Object(mut held) =
+                Value::parse_query(&String::from_utf8_lossy(held)).unwrap()
+            else {
+                panic!("it's an object");
+            };
+            let Some(Value::Object(request)) = held.get_mut("request") else {
+                panic!("it has a request");
+            };
+            let own = request.remove("definition").unwrap();
+            request.insert("definitions".into(), Value::Array(vec![own]));
+            self.put(t.waiting, &key, Value::from(held).canonical().as_bytes())?;
+        }
+        self.delete(t.meta, ONE_DEFINITION).map(drop)
+    }
+
     // Keeping records.
 
     fn learn(&mut self, kind: &Arc<Kind>) -> Result<()> {
@@ -1591,9 +1649,7 @@ impl<'a, 'e> Write<'a, 'e> {
         self.view().check_gone(record, kind)?;
         super::rules::check_key(&self.view(), record, kind)?;
         if kind.publish() == kind::Publish::Pass {
-            for kind in sent.kinds.values() {
-                self.learn(kind)?;
-            }
+            self.learn(&sent.kind)?;
             let id = id_key(record.id())
                 .ok_or_else(|| anyhow::anyhow!("a record by an unsupported CID"))?;
             let held = Held {
@@ -1633,9 +1689,7 @@ impl<'a, 'e> Write<'a, 'e> {
                 ));
             }
         }
-        for kind in sent.kinds.values() {
-            self.learn(kind)?;
-        }
+        self.learn(&sent.kind)?;
         let id =
             id_key(record.id()).ok_or_else(|| anyhow::anyhow!("a record by an unsupported CID"))?;
         if sent.copy.is_some() {
@@ -1755,6 +1809,10 @@ impl<'a, 'e> Write<'a, 'e> {
                         let Some(held) = self.view().load(seq)? else {
                             continue;
                         };
+                        // Who may goes by what all versions have: the author and slot.
+                        if !held.kind.may_delete(by.record.author(), &held.record) {
+                            break;
+                        }
                         if held.header.published <= by.header.published {
                             self.depart(&held, current == Some(seq), false)?;
                         }
@@ -1866,9 +1924,7 @@ impl<'a, 'e> Write<'a, 'e> {
         if self.view().has(&sent.record)?.is_none()
             && self.view().check_gone(&sent.record, &sent.kind).is_ok()
         {
-            for kind in sent.kinds.values() {
-                self.learn(kind)?;
-            }
+            self.learn(&sent.kind)?;
             self.keep(sent.record.clone(), &sent.kind, self.now, false)?;
         }
         Ok(())

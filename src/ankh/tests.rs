@@ -1,11 +1,10 @@
 //! The specification's test vectors, through the store.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use ankh::json::{Object, Value};
-use ankh::kind::Kind;
 use ankh::query::Query;
 use ankh::record::Record;
 use ankh::time;
@@ -101,27 +100,13 @@ impl Tested {
         self.now.store(time::millis(timestamp), Ordering::Relaxed);
     }
 
-    /// The body of a request to publish, with the definitions it needs.
+    /// The body of a request to publish, with the definition it needs.
     fn request(&self, record: &Value, replaces: Option<&Value>) -> Value {
-        let parsed = Record::parse(record.clone());
-        let needed = std::cell::RefCell::new(BTreeMap::new());
-        let lookup = |id: &str| {
-            let definition = self.definitions.get(id)?;
-            needed
-                .borrow_mut()
-                .insert(id.to_owned(), definition.clone());
-            Kind::parse(definition).ok().map(Arc::new)
-        };
-        if let Ok(record) = &parsed {
-            let _ = record.check_kind(&lookup);
+        let mut out = answer::object([("record", record.clone())]);
+        let kind = record.get("kind").and_then(Value::as_str);
+        if let Some(definition) = kind.and_then(|id| self.definitions.get(id)) {
+            out.insert("definition".into(), definition.clone());
         }
-        let mut out = answer::object([
-            ("record", record.clone()),
-            (
-                "definitions",
-                Value::Array(needed.into_inner().into_values().collect()),
-            ),
-        ]);
         if let Some(replaces) = replaces {
             out.insert("replaces".into(), replaces.clone());
         }

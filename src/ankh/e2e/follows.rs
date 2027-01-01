@@ -408,3 +408,43 @@ impl Person {
         format!("Ankh {}", BASE64_URL_SAFE_NO_PAD.encode(token.canonical()))
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn takes_up_what_an_earlier_draft_left() {
+    let world = World::default();
+    let here = world.relay("here.test", |_| ()).await;
+    let (mut ann, mut ben) = (Person::new(1), Person::new(2));
+    for key in [ann.key_record(), ben.key_record()] {
+        here.publish(key).await;
+    }
+    let follow = ann.follow(&ben, None);
+    here.publish(follow.clone()).await;
+    let slot = follow.get("slot").and_then(Value::as_str).unwrap();
+    let address = uri::address(&ann.identity(), FOLLOW, slot);
+    // Anyone may name it, and only she deletes it.
+    here.publish(ben.delete("addresses", address.clone())).await;
+    assert!(here.has(&follow));
+    here.publish(ann.delete("addresses", address.clone())).await;
+    assert!(!here.has(&follow));
+    let later = ann.post("later", -DAY);
+    let token = ann.sign_token("https://here.test/");
+    let body = request(later.clone());
+    let (status, answer) = here.send("POST", "/scheduled", Some(&token), body).await;
+    assert!(status < 300, "{status} {}", answer.canonical());
+
+    let (store, who) = (here.state.ankh_store().unwrap(), ann.identity());
+    store
+        .write_now(move |w| w.forget_one_definition(&address, &who))
+        .unwrap();
+    drop(store);
+    let here = world.relay_in("here.test", here.stop().await, |_| ()).await;
+    let (status, _) = here
+        .send("POST", "/records", None, request(follow.clone()))
+        .await;
+    assert_eq!(status, 410);
+    let path = format!("/scheduled/{}", id(&later));
+    let (status, held) = here.send("GET", &path, Some(&token), String::new()).await;
+    assert_eq!(status, 200, "{}", held.canonical());
+    assert_eq!(held.get("definition"), Some(&note()));
+    assert_eq!(held.get("definitions"), None);
+}

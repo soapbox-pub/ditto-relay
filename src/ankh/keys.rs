@@ -294,8 +294,8 @@ pub fn internal(record: &Record, kind: &Kind) -> Vec<Hash> {
     let mut out = Vec::new();
     for name in kind.deleted(record) {
         out.push(deletes(name.as_str()));
-        if let Deleted::Id(id) = name {
-            out.push(deletes_by(id, record.author()));
+        if let Deleted::Id(name) | Deleted::Address(name) = name {
+            out.push(deletes_by(name, record.author()));
         }
     }
     let mut who = deleters(record, kind);
@@ -310,9 +310,9 @@ pub fn deletes(name: &str) -> Hash {
     hash(&[b"deletes", name.as_bytes()])
 }
 
-/// Anyone may name an id, but only some may delete it (04 §5).
-pub fn deletes_by(id: &str, author: &str) -> Hash {
-    hash(&[b"deletes", id.as_bytes(), author.as_bytes()])
+/// Anyone may name an id or an address, but only some may delete it (04 §5).
+pub fn deletes_by(name: &str, author: &str) -> Hash {
+    hash(&[b"deletes", name.as_bytes(), author.as_bytes()])
 }
 
 pub fn involves(who: &str) -> Hash {

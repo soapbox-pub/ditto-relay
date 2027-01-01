@@ -1062,9 +1062,8 @@ impl Ankh {
         let identity = viewer.map(|v| v.identity.clone());
         Ok(self
             .reading(move |store| {
-                let definitions = body.get("definitions").and_then(Value::as_array).unwrap_or_default();
-                if definitions.iter().map(|d| d.canonical().len()).sum::<usize>() > MAX_DEFINITION_BYTES {
-                    return Err(refuse("too-large", format!("a request's definitions are at most {MAX_DEFINITION_BYTES} bytes together in canonical form")));
+                if body.get("definition").is_some_and(|d| d.canonical().len() > MAX_DEFINITION_BYTES) {
+                    return Err(refuse("too-large", format!("a request's definition is at most {MAX_DEFINITION_BYTES} bytes in canonical form")));
                 }
                 let sent = Sent::parse(body.clone(), identity.as_deref(), &|id| store.kind(id))?;
                 let taken = store.read(|view| rules::check(view, &sent, what))?;

@@ -15,7 +15,7 @@ find the other. The
 two are otherwise apart: no event becomes a record, or the other way round, and
 Nostr's web of trust, search and write policy plugin have no say in Ankh.
 
-The relay follows the specification at commit `37b4797`.
+The relay follows the specification at commit `49cbf6d`.
 
 ## What it does
 

@@ -1,6 +1,5 @@
 //! Records (02), and what their keys say of them (01).
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::cid::{self, Cid};
@@ -248,11 +247,11 @@ impl Record {
         }
     }
 
-    /// Checks that it follows its kind (03 §8.1), whose definition `lookup` gives, as it does those of the
-    /// kinds of addresses it deletes. The error is `kind-missing` for one that it doesn't.
+    /// Checks that it follows its kind (03 §8.1), whose definition `lookup` gives. The error is
+    /// `kind-missing` if it doesn't.
     pub fn check_kind(&self, lookup: Lookup) -> Result<Arc<Kind>, Error> {
         let kind = lookup(self.kind()).ok_or_else(|| Error::new("kind-missing", format!("the definition of {} is needed", self.kind())))?;
-        kind.check(self, lookup)?;
+        kind.check(self)?;
         Ok(kind)
     }
 
@@ -375,18 +374,17 @@ pub fn is_ahead(kind: &Kind, a: &Record, b: &Record) -> bool {
 #[derive(Debug)]
 pub struct Publish {
     pub record: Record,
-    /// The kinds it came with: the record's own, and those of the addresses it deletes.
-    pub kinds: BTreeMap<String, Arc<Kind>>,
+    pub kind: Arc<Kind>,
     /// What it replaces, if it says so: a version, or none.
     pub replaces: Option<Option<String>>,
 }
 
 impl Publish {
     /// Reads one, and checks the record but for its signature. `known` gives kinds that were checked before,
-    /// which saves doing it again, but a request must have all their definitions anyway.
+    /// which saves doing it again, but a request must have the definition anyway.
     pub fn parse(body: Value, known: Lookup) -> Result<Self, Error> {
         let Value::Object(mut body) = body else { return Err(Error::invalid("a request to publish is an object")) };
-        if let Some(name) = body.keys().find(|name| !["record", "definitions", "replaces"].contains(&name.as_str())) {
+        if let Some(name) = body.keys().find(|name| !["record", "definition", "replaces"].contains(&name.as_str())) {
             return Err(Error::invalid(format!("a request to publish has no {name}")));
         }
         let record = Record::parse(body.remove("record").ok_or_else(|| Error::invalid("a request to publish has a record"))?)?;
@@ -397,29 +395,17 @@ impl Publish {
             Some(Value::String(id)) if cid::is_well_formed(&id) => Some(Some(id)),
             Some(_) => return Err(Error::invalid("replaces is the id of a version, or null")),
         };
-        let Some(Value::Array(definitions)) = body.remove("definitions") else {
-            return Err(Error::invalid("a request to publish has definitions, an array with that of the record's kind"));
+        let Some(definition @ Value::Object(_)) = body.remove("definition") else {
+            return Err(Error::invalid("a request to publish has a definition, that of the record's kind"));
         };
-        let mut kinds = BTreeMap::new();
-        for definition in &definitions {
-            let id = cid::of(definition);
-            let kind = match known(&id) {
-                Some(kind) => kind,
-                None => Arc::new(Kind::parse(definition)?),
-            };
-            if kinds.insert(id, kind).is_some() {
-                return Err(Error::invalid("a definition is there twice"));
-            }
+        if cid::of(&definition) != record.kind() {
+            return Err(Error::invalid(format!("the definition isn't that of {}, the record's kind", record.kind())));
         }
-        let used = std::cell::RefCell::new(std::collections::BTreeSet::new());
-        let lookup = |id: &str| {
-            used.borrow_mut().insert(id.to_owned());
-            kinds.get(id).cloned()
+        let kind = match known(record.kind()) {
+            Some(kind) => kind,
+            None => Arc::new(Kind::parse(&definition)?),
         };
-        record.check_kind(&lookup).map_err(|e| if e.code == "kind-missing" { Error::invalid(format!("definitions: {}", e.message)) } else { e })?;
-        if let Some(id) = kinds.keys().find(|id| !used.borrow().contains(*id)) {
-            return Err(Error::invalid(format!("definitions: the record doesn't need {id}")));
-        }
-        Ok(Publish { record, kinds, replaces })
+        record.check_kind(&|_| Some(kind.clone()))?;
+        Ok(Publish { record, kind, replaces })
     }
 }

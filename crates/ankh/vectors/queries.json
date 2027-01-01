@@ -236,6 +236,7 @@
         "bafkreigd2jfc4oe3bndidh7tp6vmqvggvhplit2wnxsvqg2yt5x5ognfwq",
         "bafkreihlfdblyulqkpwk5epvhevovu6dg4iwo2crnacrscpm7hat6sdtie",
         "bafkreiah6krohkltmusgki6zpi4cht2q3vzoagwrmlkri4uxneo7zlzbo4",
+        "bafkreibpatbckreaza25iehq5qvxcccvprujzebngekba7lyvit3eaeewm",
         "bafkreifsurwkebzlzvakyn5d34a4b47qonrjwhbohtav3bazays5cnzzma",
         "bafkreidtslsjjrhznqrahv42353p2si72qak3y4y5frtvar4x2mujtwhnq",
         "bafkreiej62wllhcaiv6553zvxsno2g4xgobamk6phvf4f23aql4pzk3pmm",
@@ -284,6 +285,8 @@
         "bafkreibdn7py3uhxek3jk4unp537jyey4hg7lxe5b2he6ky7xyf2mv6chm",
         "bafkreiadoebhtpis2hfto5x3rl3t5bbjt4y4kgjencgclsdhznzkupgtxq",
         "bafkreicfkml3jge6yqpd2mne2qthrrh5zd57lgmpfoy5lh62teacu3vtvu",
+        "bafkreicwn2ourc3iwnqmrjjwaxzzbhalulcqa5t2obaho26wdz66xbe7si",
+        "bafkreieqniymndefhkjenqxxe73ukyexrc4pjziwyjkcafcqxbwlbgkg5m",
         "bafkreifgaeyk5oysrz62vbdeq4dphtj3ni72n5obo2kxpc3tovh7apr2l4",
         "bafkreiamlorkjjsk43oxm6swydhi5mrk2lh3umydlcgl6mkhqzsdvojh3y",
         "bafkreiftobwg447pgbsbbnm2ukbsffemkir4ugwe3yebycrw7ji4hukkaq",
@@ -313,6 +316,8 @@
         "versions": "all"
       },
       "expected": [
+        "bafkreicwn2ourc3iwnqmrjjwaxzzbhalulcqa5t2obaho26wdz66xbe7si",
+        "bafkreieqniymndefhkjenqxxe73ukyexrc4pjziwyjkcafcqxbwlbgkg5m",
         "bafkreifgaeyk5oysrz62vbdeq4dphtj3ni72n5obo2kxpc3tovh7apr2l4",
         "bafkreiamlorkjjsk43oxm6swydhi5mrk2lh3umydlcgl6mkhqzsdvojh3y",
         "bafkreiftobwg447pgbsbbnm2ukbsffemkir4ugwe3yebycrw7ji4hukkaq",
@@ -401,6 +406,8 @@
         }
       },
       "expected": [
+        "bafkreicwn2ourc3iwnqmrjjwaxzzbhalulcqa5t2obaho26wdz66xbe7si",
+        "bafkreieqniymndefhkjenqxxe73ukyexrc4pjziwyjkcafcqxbwlbgkg5m",
         "bafkreifgaeyk5oysrz62vbdeq4dphtj3ni72n5obo2kxpc3tovh7apr2l4",
         "bafkreiamlorkjjsk43oxm6swydhi5mrk2lh3umydlcgl6mkhqzsdvojh3y",
         "bafkreiftobwg447pgbsbbnm2ukbsffemkir4ugwe3yebycrw7ji4hukkaq",
@@ -843,6 +850,7 @@
         "bafkreigd2jfc4oe3bndidh7tp6vmqvggvhplit2wnxsvqg2yt5x5ognfwq",
         "bafkreihlfdblyulqkpwk5epvhevovu6dg4iwo2crnacrscpm7hat6sdtie",
         "bafkreiah6krohkltmusgki6zpi4cht2q3vzoagwrmlkri4uxneo7zlzbo4",
+        "bafkreibpatbckreaza25iehq5qvxcccvprujzebngekba7lyvit3eaeewm",
         "bafkreifsurwkebzlzvakyn5d34a4b47qonrjwhbohtav3bazays5cnzzma",
         "bafkreidtslsjjrhznqrahv42353p2si72qak3y4y5frtvar4x2mujtwhnq",
         "bafkreiej62wllhcaiv6553zvxsno2g4xgobamk6phvf4f23aql4pzk3pmm",
@@ -886,6 +894,8 @@
         "bafkreifaxby7hujqejh3imz6637kkgo6te6n3vchnaphop4m3jfatth37q",
         "bafkreibdn7py3uhxek3jk4unp537jyey4hg7lxe5b2he6ky7xyf2mv6chm",
         "bafkreiadoebhtpis2hfto5x3rl3t5bbjt4y4kgjencgclsdhznzkupgtxq",
+        "bafkreicwn2ourc3iwnqmrjjwaxzzbhalulcqa5t2obaho26wdz66xbe7si",
+        "bafkreieqniymndefhkjenqxxe73ukyexrc4pjziwyjkcafcqxbwlbgkg5m",
         "bafkreifgaeyk5oysrz62vbdeq4dphtj3ni72n5obo2kxpc3tovh7apr2l4",
         "bafkreiamlorkjjsk43oxm6swydhi5mrk2lh3umydlcgl6mkhqzsdvojh3y",
         "bafkreiftobwg447pgbsbbnm2ukbsffemkir4ugwe3yebycrw7ji4hukkaq",
@@ -1225,6 +1235,9 @@
         }
       },
       "expected": [
+        "bafkreibpatbckreaza25iehq5qvxcccvprujzebngekba7lyvit3eaeewm",
+        "bafkreicwn2ourc3iwnqmrjjwaxzzbhalulcqa5t2obaho26wdz66xbe7si",
+        "bafkreieqniymndefhkjenqxxe73ukyexrc4pjziwyjkcafcqxbwlbgkg5m",
         "bafkreiamlorkjjsk43oxm6swydhi5mrk2lh3umydlcgl6mkhqzsdvojh3y",
         "bafkreiftobwg447pgbsbbnm2ukbsffemkir4ugwe3yebycrw7ji4hukkaq",
         "bafkreifvnpc6fp3clrwtjnxruureboddvjrs227tfbfrdwvhvcrifirj5u"
@@ -4325,22 +4338,22 @@
         "split": 3
       },
       "expected": {
-        "count": 85,
+        "count": 88,
         "ranges": [
           {
             "from": "2025-12-06T23:59:59.000Z",
-            "count": 29,
-            "fingerprint": "bafkreie5ghtofpet365oufqruf2bij7iiviltclkeclae4cdzhsmc5zxzq"
+            "count": 30,
+            "fingerprint": "bafkreifvlbzo7jcibd6tyaicmrhvd5irjrf7kbf6p6dtt6fv4ety542kpe"
           },
           {
-            "from": "2025-12-07T00:06:43.624Z",
-            "count": 29,
-            "fingerprint": "bafkreigw4jpodf277txpefy4n367nypfmvyfxzceshgawidyb3uj52jmp4"
+            "from": "2025-12-07T00:06:43.623Z",
+            "count": 30,
+            "fingerprint": "bafkreiaovgvmdlsvhpa6zy5z7periuiyallgblnnrq4zsf3sybke6ztp6y"
           },
           {
             "from": "2025-12-07T00:06:47.000Z",
-            "count": 27,
-            "fingerprint": "bafkreibra6sm7plymgckidxl7brc7p2qxfo4oejbxuynn6gbavi44hhxcu"
+            "count": 28,
+            "fingerprint": "bafkreiewrdtk5342ha3xdqcue3nh7g6ugojnjh7pqdz24jlmecjmucubo4"
           }
         ]
       }
@@ -4434,14 +4447,14 @@
           },
           "sig": "OfdEm_wmgmMoWsDUXPc0i60KQ88pMwrytDvHmxu1Ga8bz8zIKZIq1UAkRb9DuKXLt-ws7RNuyFnqYI9jJ497TvR210eLz2IKMRX32CcUlmVsZTBRX5XTxNdIHr5yNR7gNOVan0D7w73amv5RhxJVLvnSH8yB0LGvM0OaWnIfY_jMvF2f-y8d_e4QB7PHHunoyUHLPFFM8TOVdazs_pz5zNBLDbyqlE4eoZ1_UaMfk8DCsOmOdTk5f5nPQ8CIzqPsuYNnn6wCvRJGeSfefljxnCGMQdd-Ka1ksM4fQuTOEd3s41zEcI72rRrT0bpSfgoF8qyq8ojNTy1u98-xbjyEncxUjFa15CLVvmxGEmZmmMfr3wo0yEEZ70eJz257JdHOqkwUCJWcC7YG9S9_4SceofPN3gvWhzlxqKsP3xHWSGr8lniQxoIWT89U0wsXY0x8bUKdONK1dkdxl6mlTdFkDAq3N5TJU--HUkHWhyx7Ibbkxj5t94u3L1dhsKiv-r_vzi-fFy48kR8rNhdC0XowkY4cJcPeJSRHbKg7GYfP_5MRjX4wbPgMMkE32rlJNtK01-RwLqSVoobZeWmXT5F6wZU_ss1zX1Z-_CCd2_Bza1bxu1th5fq9CHW_35rU553jX3DyAor9Wiw8dTqsop_F5nmXPFBGM1ShorvvEirg4v2fxdIo5747vx-iT1Zt0F7yeY-Us-t1ejRCZN9_Jsmc8PYY3-azu9xKPjDTeYKsmj4J9auZ1gz081vcPQHlxxLsnsWLf6q6QpyPHYYAQSJzL64_tpEUBo9a66cZc5OUjWNrmCX_LOFE5FGahibiuu-XOU6vepRoeQbPHGOqrOnt8Tj_955x90XYlqoTk36QAAAAAAAAAAAAAAAA"
         },
-        "definitions": []
+        "definition": null
       },
       "expected": {
         "status": 400,
         "body": {
           "error": {
             "code": "invalid",
-            "message": "definitions lacks that of bafkreifmgmy3yhqqvkfcoi5olonuqwefvwyy2rkxmc5kkneqdhhpem5mdm, which must be sent whether or not the relay has it"
+            "message": "definition must be an object: that of the record's kind, which must be sent whether or not it's known"
           }
         }
       }
@@ -4460,25 +4473,23 @@
           },
           "sig": "OfdEm_wmgmMoWsDUXPc0i60KQ88pMwrytDvHmxu1Ga8bz8zIKZIq1UAkRb9DuKXLt-ws7RNuyFnqYI9jJ497TvR210eLz2IKMRX32CcUlmVsZTBRX5XTxNdIHr5yNR7gNOVan0D7w73amv5RhxJVLvnSH8yB0LGvM0OaWnIfY_jMvF2f-y8d_e4QB7PHHunoyUHLPFFM8TOVdazs_pz5zNBLDbyqlE4eoZ1_UaMfk8DCsOmOdTk5f5nPQ8CIzqPsuYNnn6wCvRJGeSfefljxnCGMQdd-Ka1ksM4fQuTOEd3s41zEcI72rRrT0bpSfgoF8qyq8ojNTy1u98-xbjyEncxUjFa15CLVvmxGEmZmmMfr3wo0yEEZ70eJz257JdHOqkwUCJWcC7YG9S9_4SceofPN3gvWhzlxqKsP3xHWSGr8lniQxoIWT89U0wsXY0x8bUKdONK1dkdxl6mlTdFkDAq3N5TJU--HUkHWhyx7Ibbkxj5t94u3L1dhsKiv-r_vzi-fFy48kR8rNhdC0XowkY4cJcPeJSRHbKg7GYfP_5MRjX4wbPgMMkE32rlJNtK01-RwLqSVoobZeWmXT5F6wZU_ss1zX1Z-_CCd2_Bza1bxu1th5fq9CHW_35rU553jX3DyAor9Wiw8dTqsop_F5nmXPFBGM1ShorvvEirg4v2fxdIo5747vx-iT1Zt0F7yeY-Us-t1ejRCZN9_Jsmc8PYY3-azu9xKPjDTeYKsmj4J9auZ1gz081vcPQHlxxLsnsWLf6q6QpyPHYYAQSJzL64_tpEUBo9a66cZc5OUjWNrmCX_LOFE5FGahibiuu-XOU6vepRoeQbPHGOqrOnt8Tj_955x90XYlqoTk36QAAAAAAAAAAAAAAAA"
         },
-        "definitions": [
-          {
-            "name": "note",
-            "body": {
-              "type": "object",
-              "fields": {
-                "content": {
+        "definition": {
+          "name": "note",
+          "body": {
+            "type": "object",
+            "fields": {
+              "content": {
+                "type": "string"
+              },
+              "topics": {
+                "type": "array",
+                "of": {
                   "type": "string"
-                },
-                "topics": {
-                  "type": "array",
-                  "of": {
-                    "type": "string"
-                  }
                 }
               }
             }
           }
-        ]
+        }
       },
       "expected": {
         "status": 201,
@@ -4501,25 +4512,23 @@
           },
           "sig": "OfdEm_wmgmMoWsDUXPc0i60KQ88pMwrytDvHmxu1Ga8bz8zIKZIq1UAkRb9DuKXLt-ws7RNuyFnqYI9jJ497TvR210eLz2IKMRX32CcUlmVsZTBRX5XTxNdIHr5yNR7gNOVan0D7w73amv5RhxJVLvnSH8yB0LGvM0OaWnIfY_jMvF2f-y8d_e4QB7PHHunoyUHLPFFM8TOVdazs_pz5zNBLDbyqlE4eoZ1_UaMfk8DCsOmOdTk5f5nPQ8CIzqPsuYNnn6wCvRJGeSfefljxnCGMQdd-Ka1ksM4fQuTOEd3s41zEcI72rRrT0bpSfgoF8qyq8ojNTy1u98-xbjyEncxUjFa15CLVvmxGEmZmmMfr3wo0yEEZ70eJz257JdHOqkwUCJWcC7YG9S9_4SceofPN3gvWhzlxqKsP3xHWSGr8lniQxoIWT89U0wsXY0x8bUKdONK1dkdxl6mlTdFkDAq3N5TJU--HUkHWhyx7Ibbkxj5t94u3L1dhsKiv-r_vzi-fFy48kR8rNhdC0XowkY4cJcPeJSRHbKg7GYfP_5MRjX4wbPgMMkE32rlJNtK01-RwLqSVoobZeWmXT5F6wZU_ss1zX1Z-_CCd2_Bza1bxu1th5fq9CHW_35rU553jX3DyAor9Wiw8dTqsop_F5nmXPFBGM1ShorvvEirg4v2fxdIo5747vx-iT1Zt0F7yeY-Us-t1ejRCZN9_Jsmc8PYY3-azu9xKPjDTeYKsmj4J9auZ1gz081vcPQHlxxLsnsWLf6q6QpyPHYYAQSJzL64_tpEUBo9a66cZc5OUjWNrmCX_LOFE5FGahibiuu-XOU6vepRoeQbPHGOqrOnt8Tj_955x90XYlqoTk36QAAAAAAAAAAAAAAAA"
         },
-        "definitions": [
-          {
-            "name": "note",
-            "body": {
-              "type": "object",
-              "fields": {
-                "content": {
+        "definition": {
+          "name": "note",
+          "body": {
+            "type": "object",
+            "fields": {
+              "content": {
+                "type": "string"
+              },
+              "topics": {
+                "type": "array",
+                "of": {
                   "type": "string"
-                },
-                "topics": {
-                  "type": "array",
-                  "of": {
-                    "type": "string"
-                  }
                 }
               }
             }
           }
-        ]
+        }
       },
       "expected": {
         "status": 200,
@@ -4543,14 +4552,14 @@
           },
           "sig": "OfdEm_wmgmMoWsDUXPc0i60KQ88pMwrytDvHmxu1Ga8bz8zIKZIq1UAkRb9DuKXLt-ws7RNuyFnqYI9jJ497TvR210eLz2IKMRX32CcUlmVsZTBRX5XTxNdIHr5yNR7gNOVan0D7w73amv5RhxJVLvnSH8yB0LGvM0OaWnIfY_jMvF2f-y8d_e4QB7PHHunoyUHLPFFM8TOVdazs_pz5zNBLDbyqlE4eoZ1_UaMfk8DCsOmOdTk5f5nPQ8CIzqPsuYNnn6wCvRJGeSfefljxnCGMQdd-Ka1ksM4fQuTOEd3s41zEcI72rRrT0bpSfgoF8qyq8ojNTy1u98-xbjyEncxUjFa15CLVvmxGEmZmmMfr3wo0yEEZ70eJz257JdHOqkwUCJWcC7YG9S9_4SceofPN3gvWhzlxqKsP3xHWSGr8lniQxoIWT89U0wsXY0x8bUKdONK1dkdxl6mlTdFkDAq3N5TJU--HUkHWhyx7Ibbkxj5t94u3L1dhsKiv-r_vzi-fFy48kR8rNhdC0XowkY4cJcPeJSRHbKg7GYfP_5MRjX4wbPgMMkE32rlJNtK01-RwLqSVoobZeWmXT5F6wZU_ss1zX1Z-_CCd2_Bza1bxu1th5fq9CHW_35rU553jX3DyAor9Wiw8dTqsop_F5nmXPFBGM1ShorvvEirg4v2fxdIo5747vx-iT1Zt0F7yeY-Us-t1ejRCZN9_Jsmc8PYY3-azu9xKPjDTeYKsmj4J9auZ1gz081vcPQHlxxLsnsWLf6q6QpyPHYYAQSJzL64_tpEUBo9a66cZc5OUjWNrmCX_LOFE5FGahibiuu-XOU6vepRoeQbPHGOqrOnt8Tj_955x90XYlqoTk36QAAAAAAAAAAAAAAAA"
         },
-        "definitions": []
+        "definition": null
       },
       "expected": {
         "status": 400,
         "body": {
           "error": {
             "code": "invalid",
-            "message": "definitions lacks that of bafkreifmgmy3yhqqvkfcoi5olonuqwefvwyy2rkxmc5kkneqdhhpem5mdm, which must be sent whether or not the relay has it"
+            "message": "definition must be an object: that of the record's kind, which must be sent whether or not it's known"
           }
         }
       }
@@ -4569,14 +4578,14 @@
           },
           "sig": "OaieXhxuPkGrjfYX3bfDYME1xmeAlUtUwfaHj-QbiBWdRvTTKxHYnAHScFOn3J8nPGmP64Z6uXFkmxe9kOKdzYQLFmV50IhsCPBpUeZvfXuQCHQogNboMInHw7HkdK8uXU4RNLZ6pFVIXsJh-IhtXkmy4_5sODqvFfuBllo8U8hEdWAZ7kuBy6ndI21kQ1kMaG9WiYGjKLCnyxuPQFZd6b6p6E0SMKSmVfpaeVRKU4yjgUFtLj7YIkpAUa_OV5knml39iKZAhizws4nGkuvpcbU1cmmGsI99b5V3sv5XnR2FNVhLKdmghyHWzLaxK1SQJSEYWbsQlvy9uSnvBqKTJPyMpxOtvCdsIc6gqFa-LC2B8UJWvh3hXdsuCcVlRH8v6aydnCIFkyTsUZhVSlAZrHEUEhQN29GWPB0dmEnufH4GGULr2RNG3L5Sp1j5NxJNxl309Olej12Rpm6-0Ui2qM4gg9u1ki2kUcHKw9TIPcVHRSj1mZI_gWn2m7hraP83tLmzrbtiWK1MAVB9cAzWlTmR7rtcRPJzI5Wi-qxF0RWtLhhcsWQ_KocR269yJ00xOM82kjdDSrssb0a1tK-eT9SF-PT5eY_-4jkv2LPziLXJHVrsE_0mvdSmq1Xdgkvo8bgvOvlMxzjyjxWNdc_NOqljKv1J4BJ4rRfAgyxQfqIJ-4EUh0eFFzLl5ucUNC72HZYwWUgngtOlmED_HJcHGqatLpd6ImygQ-amQqdmJxDTzohMWWT2sdOtVAM7n1F89lrfWqrdbCcwhJ86l-pTfvQey9fGq1KT36qDOrJor1NEj6v5DrQ4htRxKiOe9-z3o56eFVKYyG1S-UCAGNImhjPXzaSDelHdubQdAAAAAAAAAAAAAAAAAAAA"
         },
-        "definitions": []
+        "definition": null
       },
       "expected": {
         "status": 400,
         "body": {
           "error": {
             "code": "invalid",
-            "message": "definitions lacks that of bafkreifmgmy3yhqqvkfcoi5olonuqwefvwyy2rkxmc5kkneqdhhpem5mdm, which must be sent whether or not the relay has it"
+            "message": "definition must be an object: that of the record's kind, which must be sent whether or not it's known"
           }
         }
       }
@@ -4595,25 +4604,23 @@
           },
           "sig": "OY8wL000l1amRa87rYIs_Sm5r0IoywDlG77Uyg7FQLlbZodm2XBNCD7kqxZSiUB7um0aM7O7MGipcvaV5u18J4oElQr2LygH6uvhwuk1NrYNgoj8oBw8rxZJ3Tkcv79nV4VSDsEhW253hA5uruxkiL6hKL9OCvG_tLL2_2xmyu3mXkSvzQhpM1sr9Z6PkXOfHGlSVvH9s8XX5zJmOj3CnOqYAZC6uKqZlIhcnEUSpIq1vJa2PYpSrsZswzLXc9OvelmSAGEaaN4hgiOCVxzdwCwox2OdE5SdySuFFtpNrHAmN_as79kjCfhoCw7XfpXx9zjs3OkV0BHHncnU0gmt3jSD92zaJ4mE8EGllIaj867unGrCVUybdxG7z-MNHtZWX8iLMpjkCAYc7rbul4G15K4_Kh8s2SvNbQDGeuCIlnGhiSQNz2vdgCO6CRGkyz07CzOth3kbKE6pXZ9PeytdHfdojuy5ADz5tAkG5fTYEt-Elzg8Tw0Ar8Zt1WxGOMOxbEspWNMz_-qKY9ysZ0wMf8NXR8QqxZU1pulJY1O9v7MVL9AaLvDjN5h9SurZFxgSV2HzNT2NZP8LSKKirGwkS3VMNQ4HXVWoNLdllnazkZ3BoSIHH5WVx_M8Fp2p67KvfoVKQxobk4h6j23-Wt49sQ85Zm5piKSmKx09s_2rrro0eLWKGpNRlibONQqcUjDcVr-1sC73HP65NPMjhymHZj0TerJipE0nEh1X9arDJht5JC96bqxlvWAwzI6_H6u-YpIWmh0OEvn8vddnrdNspBT-eZKnplvBzkbuapZq9y7lQxDKFaE-r3SMOjlo2rxmOYx0sacMxzQMwhy9Z86P2sOB485pFLvDqGAUNRsJAAAAAAAAAAAAAAAA"
         },
-        "definitions": [
-          {
-            "body": {
-              "type": "object",
-              "fields": {
-                "content": {
+        "definition": {
+          "body": {
+            "type": "object",
+            "fields": {
+              "content": {
+                "type": "string"
+              },
+              "topics": {
+                "type": "array",
+                "of": {
                   "type": "string"
-                },
-                "topics": {
-                  "type": "array",
-                  "of": {
-                    "type": "string"
-                  }
                 }
               }
-            },
-            "name": "note"
-          }
-        ]
+            }
+          },
+          "name": "note"
+        }
       },
       "expected": {
         "status": 201,
@@ -4636,158 +4643,30 @@
           },
           "sig": "OarzDvI6ARqIrLKRuNVRT2rIH7obAOjtFe7Pi-2acLXkj9rbC6nJelhRTqOpkiEsJIvyyKuftmhJVrtDE11qXlSFZmKwMp1UZTSFlMlhtrtHGEk8XdxoYdQ5sTXt3Ho1bYPriXdcxAXU-j3ijxTcMMgUyxRkc7NVI0Bg5OpjIEixFKZjcOGh146EvFPRvDwiGMltuTh4qR3VePjpPA1D5fByZ700yCEaRhi0CoyWmKp64uSJHMSrHl8RMbryUuwcX7GL2zIX-fIfyr1dPRhPtlUSruocD9kf5JA-dcvWRialezLwDYkNcuckGOdVL7GDesNge8qdKyK676ACcxksl-rCBcPYWdJ0TctAXf0bfpw8-DnLEplt4lBtcg04xpG5HT7sh6Oo9OiWXXMUPGIHyfdNK3YpVDMv2nEvncqGQPh0310PdpZiXqRfBetB3OdaUNQ1hdGAbprdO2RzI5vnRMWyqtVjpJvhCItu7eQxvPpddY88vAbQ3MP2HGY3Yt39fvaJndUkcA9FDW6XFKxaRW3f07pxpwpvH0QwX6Ycua-Z9QZVF4QwsOk-Nh_EbVsYOS55zdowvFSz3dRv2maeZiN82JkREzxR74tWYKZU6LajTW_ZzbuQp02JJbidCg_It0AYa4OuS9f7dYXEIYb3YxbsML0clliJNegM6xDnsVkcIS7H2_l2_hLa1rW9dLtSRiiwK1fQnjtupBpdcfGaNd4pOiV97P25ylF4jdwRuodIaAlZTaj7fsLWZZTp-ymfU141jr-8OT_XbVbw8RyaXs0CbpoRLruZOEKNpBOEK0Myyu8omWhj0IqpUAZbJfrp8nqIFNYja1iok1Kvn0XXH2z5xH6n8ARiKLtAm_6egQAAAAAAAAAAAAAA"
         },
-        "definitions": [
-          {
-            "name": "remark",
-            "body": {
-              "type": "object",
-              "fields": {
-                "content": {
+        "definition": {
+          "name": "remark",
+          "body": {
+            "type": "object",
+            "fields": {
+              "content": {
+                "type": "string"
+              },
+              "topics": {
+                "type": "array",
+                "of": {
                   "type": "string"
-                },
-                "topics": {
-                  "type": "array",
-                  "of": {
-                    "type": "string"
-                  }
                 }
               }
             }
-          }
-        ]
-      },
-      "expected": {
-        "status": 400,
-        "body": {
-          "error": {
-            "code": "invalid",
-            "message": "definitions lacks that of bafkreifmgmy3yhqqvkfcoi5olonuqwefvwyy2rkxmc5kkneqdhhpem5mdm, which must be sent whether or not the relay has it"
           }
         }
-      }
-    },
-    {
-      "name": "a note with its definition and one it doesn't need: refused",
-      "body": {
-        "record": {
-          "id": "bafkreicyjavgrdpflixnynuoojngdeijyh2jnnxceofq7rub3ddmhipn4a",
-          "author": "did:key:uoCStKsBM_F9F_PrJcuCdW2-R6bLfbB375t6BIie08A0Oig",
-          "key": "bafkreibv2bytiaejmkcv2ekheq3o5j44wvtt3gqqsmfejoltyuvv2i63xy",
-          "kind": "bafkreifmgmy3yhqqvkfcoi5olonuqwefvwyy2rkxmc5kkneqdhhpem5mdm",
-          "published": "2025-12-07T00:10:02.004Z",
-          "body": {
-            "content": "Too many."
-          },
-          "sig": "OfeRStgsA2M6Ho7TPs5WP5hW3J9p1vosR6_o0OJ-SmKqQKCrzZH-EwSY4BipX4C1dKsOAzWXZIkiwnnTpvKlKahFMimJP4A6j479nmcblfE9EeSqno59HcXTtslHc_PtwRjVsjVMKiFNhx4GVeX6RgMOijZb7j7k6Xtku7sErsSD21qiJa9vLUYB5EAl0vK7U1RUPCerONgRloKdzWdhVW39Isxmpu-Tx_ubJBqEAZ7FMkdyUsKw2eaG4-ZGFaVVqrJBLBO3G3S1YJtqW8OVzpU1CZW0UzlTE0_om14NmmVi172_9m2la875UzfMZuBB-7hsbo4A4FJmuYjtBeG8XE6FrmO-RzaalOtarrgVO2bCg_y3MLKd7s0qQva1bCmDf78z5YKE1ye8t3tg6UWfN1_63uwar6yuevkrtotFIQV1UJgEMzPu-8ndbPpq_nSOzQm3znaImmNnaeKpn4kN28MkUxw6AaCbwTlX_JotWUKnuF_PXaKCRXoM812RsO77ehgj8SlkFx6hW-Z8Sa-hq4SojG7VSYWUG84fCGTLOxbY0pDNfqUY2y8Gsd59OM9LUtZu_JLVhJLG9JDO5klgUmU69nojhp2pkDQVzfB_m_lS9RZibWy71HNVhuMgu5ntmwpRyhc9MJo69OvdFgb2shLF7diy3ZHF98vRb5X609F9wXm41AjaiXF73FyKVHqvkYkCKFSUKU02RYV9Fnu0BbmbQ1EU415-mYZgbV6NqkPu-tH50-mSwOvHCNWCl3P31G-8pOYUxRBsrCJq1vBUNydnOGTNWkUZVLtmqZpMW5tOs1vO4kwz-anyYRuhYxcmHchPfjiyLwvaKQxjA3zONrVNToeE03rv0psK4QAAAAAAAAAAAAAAAAAA"
-        },
-        "definitions": [
-          {
-            "name": "note",
-            "body": {
-              "type": "object",
-              "fields": {
-                "content": {
-                  "type": "string"
-                },
-                "topics": {
-                  "type": "array",
-                  "of": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          },
-          {
-            "name": "place",
-            "body": {
-              "type": "object",
-              "fields": {
-                "title": {
-                  "type": "string",
-                  "index": [
-                    "text"
-                  ]
-                },
-                "region": {
-                  "type": "string",
-                  "index": [
-                    "exact",
-                    "geo"
-                  ]
-                }
-              }
-            }
-          }
-        ]
       },
       "expected": {
         "status": 400,
         "body": {
           "error": {
             "code": "invalid",
-            "message": "definitions: the record doesn't need that of bafkreib5igacjentwtvkrci2w3e24czh6at3pllylb77qlhxz74rdr4eky"
-          }
-        }
-      }
-    },
-    {
-      "name": "a note with its definition twice: refused",
-      "body": {
-        "record": {
-          "id": "bafkreiaqsd4lr6rbs6m3cxyrae5tizgxanepsrt5zecpr3avpo546enlwm",
-          "author": "did:key:uoCStKsBM_F9F_PrJcuCdW2-R6bLfbB375t6BIie08A0Oig",
-          "key": "bafkreibv2bytiaejmkcv2ekheq3o5j44wvtt3gqqsmfejoltyuvv2i63xy",
-          "kind": "bafkreifmgmy3yhqqvkfcoi5olonuqwefvwyy2rkxmc5kkneqdhhpem5mdm",
-          "published": "2025-12-07T00:10:02.005Z",
-          "body": {
-            "content": "Twice."
-          },
-          "sig": "OZcyp6wvEFcXJbED_MmZVWVG-NjJqM1f_cq3DOYIgVT1McqVu0-wn6zRJwpkBTpLZcbd2IFZj16VoOHKTfS579EwcW2ZSJz5D86rv2ayZw60Y49-VjMMevTwtFe54gdIbSVwC0ObO8wgrHYwpHLJHvXMQaTSiT26MvRWqXkL1kxsDbXSUkCgrM3tx6loYMiqKero1vOM_xSslgreqbDkPFkTfpNOajvpbkdlgFKp_aPP-2h6zyERQyNkVkdiVfTyk0q9Pt_89YZvs5ivGPt15nybcnox2Uy-mb8TboRd2HDbdkVz0xaYqzga7hSDJcCJHToSw1hrNtOXFJywXE4FTcRcrLKlw2uFg0gppak-Zc-NUww9nXXKREa6JTvdHqrJ3tJYc7TuXnqjTVVgJkvGgn63LI7EKGeFhIKbpWY8rDzqzmqLqfLk4p0pBif4jf3tDA49gxEkB25FH1gaEwMc-YmzQd4tNbqR-VLWWj_nCtpQ9O3ERs-7MNWPhJEJazN6tF0Z5iCw6zXjurvUNAp1nL4p0AInb8gwnp4WXoe4TXV0mATyjVGDyVDk5TulrfUY00b0MJl-BxG4g7WrRn8MzsfINTpV0Vo4jByCcuF8YhobGYfOpkvyErE2zKV1z5ux8w6KCR-Exkw18njCCSSF4vAgPjvRNm6_O9y7waSEOfeLpUfL_j4EMhrG7unYI0yLjpLhIVbg2f_dimzDyz7TeVxviTrglFhU1yM_Y9hmdShEzNvsoXIcOSzCZOdPDp0Mz883qvq4hPpwUmhDna5mPyo-c2ssabDqpz6bSGK4Ft0EIbRm24uuyuamrdcEgXlT8VZr1_EhXTuXGOvLG3whj3uLzuMlsRkHpY1K0AAAAAAAAAAAAAAAAAAA"
-        },
-        "definitions": [
-          {
-            "name": "note",
-            "body": {
-              "type": "object",
-              "fields": {
-                "content": {
-                  "type": "string"
-                },
-                "topics": {
-                  "type": "array",
-                  "of": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          },
-          {
-            "name": "note",
-            "body": {
-              "type": "object",
-              "fields": {
-                "content": {
-                  "type": "string"
-                },
-                "topics": {
-                  "type": "array",
-                  "of": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        ]
-      },
-      "expected": {
-        "status": 400,
-        "body": {
-          "error": {
-            "code": "invalid",
-            "message": "definitions: that of bafkreifmgmy3yhqqvkfcoi5olonuqwefvwyy2rkxmc5kkneqdhhpem5mdm is there twice"
+            "message": "definition: not that of bafkreifmgmy3yhqqvkfcoi5olonuqwefvwyy2rkxmc5kkneqdhhpem5mdm, the record's kind"
           }
         }
       }
@@ -4808,14 +4687,14 @@
           },
           "sig": "YXhv16HLL6QtdzzKKGOYfuzOg-3oIjLwtNpwVaccuDodKPVqlY4IiE1U8ZvJ81li5KloYbsCLdZUudyEjpx5c7CKY76YmDtyHeMursAGq2VykpjUy42fpsKKiuIGuG7Q5aG2o7cTAcHt7Ab9A7KWHdNz1NZqzM6lTy7BNCGO6n-Z7QnT7kH3k5e9kcA3gjZB49mod3FJyxdAmS1Whhj1WqxYLK1HgSk0bOevQwddI4fPoIyz01RKwlMuT4U1n2M7O1lbnRzoGjuLmYhI7WIiLQ5n7389OvjrBi1kDuHkaf4vX4Tfy469CwQE2tEtKWxRDewp5RIjLLGm6FAIlN_HhBE0DReCL4A2O4PEOZArh7dRVS-EcABLwD6TEA48ubGDk1DPUvePxrpVhg6WVM4b4ESiEGj-2SZI5CcCGg4PmRL0ljS7mQiA9AdTjUAyRcOrElOWREr7s4m46bDZ8sOKsgPMGbwFRgLaDi0fS4MMSbfYvLXmwZIyOmRe-cTWRh3u_9oQAKDH4Eder0iNoWjtGil2A8e4MoFtd0FiWisL1RnFlSrHlD5pGOc-exevyxmkkm6g0yp2cUJRWA-u3ul2SXE958gFdP4r2GAnWMHHrm7hJkXqPdUNcbS5JGjBnH-SA1Wn8WNqQK7-1yZBYcZ3coCdQDoCd3gSKl6nuMi05cH8sswpKHfqkiJ7jLVGpt4MsbuEhavSk75--z2rxs923cLGTnoVR2uTgkxDMc7-uYqsQqaF5CT-6KYbipYkUcZTUX3vF5ZM8LI23POl1jMH4WcpmC4W2VQhf3uX8syr4n7T1O52g58kXfcEF_KOqMcIXbnYQoBjuTReW055xkHPBkyRII1PWAslWImsINHlflnElq_gDRz0krkzukaxVAaO6jVqL9JiMJbyiSrPbfylTSpKzzFcfMfgKKBDOiEL4S-Jzd0_ahB3ru8eQknyN0XfDTKPrzKXcy55JWTaMOloETwPu0G3Q_U6jQkXS6ZgbbWpmlFM6ga6tnkdGpiGqm2jimw2rljjdYW8t93ZpElN7pa2rbSEKX_5_grGR5Z9c00gnQz77nfIQ65wsMy5OhQ4A--G4QaG-sKXBlDWmsxxtDgNMF1A3DFY4pPSAI9lApiP3lhnbKxP4B8uKQYe-JubgTEBWeD6NQcZ_MR0vOGLJ--VTPMk3mDEt5xs6nmZ2saIFZiqzdndQA7L5YcRwm-WwIB2k7lgrSIoBZ_FGcTHnuY8JKgD-a_GOfzHo94Hqc3gmOyKiccJ6LTUJhDPT9AcyWLtlULKRPc1aT9gLG2_1DcNTCXJo5Kr51ERXgAGg9J6FH-blFv_BhPo0ohTQJc9xT9Sw1aqbsaHDnF8_E1KGAVEc-Bj_Jo9OXdg-P5yOpbvRTXpYMXUk-xsDKBAVKnYSW1rqL-Sw8APDbennMUXYGgxuwou0YXDpPVYO_LZIT6I6W1onEix4cC0DZ1jJM8jH8PsvgbDnaaN13VRLNEeXDwTneoGtfX4SPd_XFhftliqCuHZokF1K7X8cw-veiu4vIYEOq-sI_zPTYTzrmlRzDJqQWIJ9VtVedZJRpO3ZZdz7hHcIwXo18qF7BOYN3P0bkZ-TWxOguhzEEPoH1UmnTkp2vw4qvLuuNbK8iAVm0_b1e68otkw_KzW64H0Zj029t7h-Zxwbuqo-URDdFHTSo_LiEbXz0j9Phjp5Jkjl-7mTvJ_y5gBJmR8pg3BZH8LtRU_VkkIu1G9lC5EptPGOuoXcvqnaKAM4ffH2p6nKaxc3KQvELfRIcWlqc6sJtUmnNl0MtCP543jtUc5EQPK6vcWJEEn0OX73lJ1DWtJqqttWILTQrXp1ypnpKY-GwivGH-YSZI-CFfBBGurMjdqbq-pNpwf5M4ZKCnqgCmdzI_xHGt4lJEpTC0y0OxYKrRBfeIPA0TfodBU2ordtaRd2YYzC0B425Svl6ssZFvHSpsl2gVHqCtpViDUlP2mo1wWmYtZqkBsksrNr8RK7g8B9ZcGCouxHoums2DQZkTmzuWEx94TZoQIKHhJbSduTKGlMf1J57Vj4nkLkPWzhOQXdXZlzsajPnt_dnyQbJx91sHye-uXAuwQaWu_ShI3jw4UgsC4wjXDaDaI6ElSHin5xbSUBDpDYThRkldu64Wd1bdb3JHhdaGzNjNh8DLK3tisojlBpBVeKI3uAYen0dolb05SDqfwS8EBg2nNJRqWg2rylQ5KhLbo-pfCvX9vLPugQHS6_jAfkQYcEqeUqwnaQk_FcQdtW015cJqELBM7vok06-iUt8srsVkdzbfoT8lX8-3wvSHoiZjpLuONcG0T3s3Mj1aFooC2UCm0fEQeFuT1peqc5rBkVk60Bswy9mqYTAvaxr6xtYm7idHpfCYpHcDTTAzZOXaU6HeoAggQSwG8Co5xiIIupA2z6ABIt7hzdiwgvZdTHULLD-0gQ9r7iIDiu7KKpYiABBkiwdNR8GeSxev3sTkDXnmLRA5aFh00hI4EDl50mLl08tSW9WgM1WqZMrNjQIw8qA91dHnGVVd1ePMa7tjp95Ub7oSWwArKskgA1mn3WO-kcR3lnQ7Sq25jxSD4OTG1OUbWl2jGLuX7oJxbSx5bzCCxAryRCqelRV2kb0PP7yUqqyBg1grurefwGqp5n_Wg-XxcWV67AlJSUhkW7EC4y1jp0RoNbFxhuBwW93MzRwelF-sRNVJ4ZpBpTR1bnDHc0sOLdk4U1nptdKy0njlXloy4pCHv4hH7CV7kXAO7kotprCl0Ys1mK0cCLyq5gK8ME50p2_asSnYGE572aX6cTGsasoKAyzhCxKTtU8BKuUOwx4tCcy4ZIYKpuXpx5DwF1_0Jim_qjUfsOQ4bbXUMAkPDdUM1Ie47lHaRSH0qsfDaTA-mUeyPdqyphb_Tm-K_VoGZMSMz9smAp1MP6cxHsHfjkb69IcwkyFubStL-VWPkf2Akss4b2dn_nDuz36vI_SxUrVZ_0HV5lCvJtOF-ddICFtYp6zNJV-YPF8en1PjO9-Ud5NuwrK9nh3QjjbGUvZxHaHkJLNwi4wF0x7IbwZXkuoyUo61t8tMk4nBbFnSwDz7uZlQBRdvsXD5Tu3aBiYK3NHjq1gSb7aXXvJ-oPBZ3vJXZNoZTGFxsgy4uhcF44PHSEhmKbW9M5jOGHPCoC696aIleDgyLVkqQM8smXIST6TXDHQ28L3vthqOjr1ogEZe-2UuLLO_AcVbO5eL_z13Q-41oZ50i03-R7wo_nQt5kscZEzhMEogKf-AlXbItozqGqnSn61XdaIXP6D4LX9na1fjlLovIHxdN0IdTAM2RLjjezDbT9qH1AVPrA05bvIKnlHRyiYOOo0PO5OP8s4qhwwr7EDma4VsUa02vYVtYWy9ea3fFdISDooCg76CPmA9LV6krcA3z_XyMrGd1-aDuBNm4uxdhZSQGW5LQjYECRpMs8MP-ZK2_Ive8Fh5HdOKLh3q4ZaAnOZKBMdz1CHOdi-if6qVkWZ4a_4On33Qm39k2cwi2pn3-JXg1hOjioyT-vd7r2q53S3aTZbMAgBscF_VxWlVvQQfA9TWUaU5g31e8XrnqVpqkACghR6TBYU-w_MyKAaGQRhLzmvijhziylswpK_yzGECEglqIO04JUZ8b3pIoG5ZKWtTY8VetStgZRRyeIvANyqxXceskl6NZtJuyGbZuEhn4CLzzNR9myNBvrPEvCrhVpSyZWiu4PdVyk4gUq1x6pA3yRkTGPmRpAlMbehBTehbxwbXbVd3bx_uginbQcwHWJk8v8lD_GncQv9JdOBLFO_6opp4q4_UX_saWScJdz2RZ8mFTlit8Ekbl9P016W9i1Jx0ES89kA6lkJr6QF-a59K7yUwEIiHf4p9ecs3d_CtwfFrXRtLXmzS_jlQaSu1rtpH2Rr_PiRx2ey8ArvVOBmsMpr1yZIzXHZLVL42zSJCELq01QGVk9G1pAo7AzS1kFtS6oxyGrKRC5F0qYEdnHCLqXFIJAOBHs0kkpKq0txy7MfyEeeVtOQ7wQARxv4X5It-Gg_i-XGUbgF4EQFiZUR5jwD8-cENsQrVc3hAqVh6fBgtGASSzBWg_UQyBDfKmu9kV1BmuS2Iuz8R6CicCy3ZdO7SUYywdw9-jT2IShYfeGxigU6U93jCH_6lmV--4FoRH-91c_MYcGAEm78d6Lcii5jDwdR8d6qFwjefgGcH72wrh-LI3BE7IzIecibZf-KRBUHpM_qQ5SwUmWosZ6Vk4zQlmcmdk5droo13B54bSR-QsQAMGAJBYcbwMs34F07BejJhtZYq-8lfNDdXojDauxC1_aBrHwi_tG4ZQHg0prw7VxtKfWD_UIxLRGRhNqdFWaQf7GExCecRBE6QQXAVI899UIOpWmNRibwv-vTO9kMRmFMDn4wqcozn5SSOJX-2G2qubE-KYhKnWJZ1rhL5UTW1gwnrmX7QxY2_Jzj_0sKhC2uxFI8wYP5914GBGzyUteMnBEzd2nepXNz3wIOfIlH2ZK_whPlZtjD92IE7Qsz1IziiUE4Jwea_Q5pW_A7A2_ehBUxxBOJH7qrI5uaSnxrrp3QnlD6LyZ6PWo8hlEJjyt0l0L9dvSYO92R9Yw2wXPRwxvtnubHgOgZN_lJSAiebpKtjKrsDCyBPbo7vkXGVl3XICukf_CJJOfMZeNyNqM8MgXXk_7wJwbwHH75KC79cOgUDQBdH75ByfLz6Lobx5cI-v3DOq-S-8v-XyCk8w36gmkg8QUTr1v2fB6gxfxbm7XQ_absRo6vAQ-hxFU83sZUuMcYSjXc4b3Flm2fAYnaYq1yWrs2ZbofJh2rRWHfI5NPqIHG_k9ydDvXyZiPSJkO7Kud4czloaFX3zgQGQlWHbv0VdvKn_Rjj39QVDjI0EmuPzuDwnP7c05DuYeBm6cL0lUMevl5ADWhchxpKc_m7ABcFugFzz6E-pqiUS5nuIEkEj5vBGvT_jYJgKWznFcvMSYLkKRKjBGterN-lanZbfHmiyoMYkmgB_GZN94tBajDaqmfSBncT786QjYsi6f_7fZURvau1wDKmp_z0JmBlrk1-T7J3vNG_FfPIGunNQb1EsVybsANLLcBelAFetK8kmcxoe55WFvnwstLu2l0NNoDjHKU29ZBv1gUElPf-Oj4FE2EJwFxoqb36WkNc7cZ-zrKx4XWhEo9msAa_Yldx7IYI4Q65gA7Y-JmLIh09jqGBuGfwLSBrHmXEi8oeXCrn6EYC-DhvcKj71hL26MinCGdxHWUgB2r4zbYKVNx5gc9bmfHGzA0FwXdcCCEf14FqAckY8PV5q0pwxQc4YZ82GxrDb0WXyEoY5RAd8HChdMKPF3KBb83mnDHz9keHPGcPOZcehbJWrB4bXY4fPrhoXQWv2cbfAT2lT-xqtR_rOJiUTVoX0lovPy3wO9UkpMAdMCnARcNWlmALszMHR-p-i_-81S4LaQdo8Ze2mXXFhNuabGIcW99aCUA-u_TnAk04pzIqVGQTNrJf7iN3qZQeEEjkGP5SODiehIUs4WwKoV-8pkywRVBi-RuE31ElhVC6EJDFm4Ihr8gfVATKtV98eTPXTg_u_SYeldY3991wn1yVimU_XkH05Oy2AvzngwsFsBH1F5mhfzNHtoQ3-21Ep6hzn3NqoLg3T78RKIilEGfMmI4GWJybFHtrd8PYdfshBA0WDiiY8Yvc1YxkPI0Jdr0h4L3XjjOs82EatessH1-n6_snQAlleqRThgmLtib_WyNqFxqbifliFgB-vvFz88z88Z4oLn0ADECblMZOP378vGH4yhxzyAivsKulAJuMy5dmaqOB-NqMOarAvPazO4zv_zxwcC212t_41oTopJ55JoSpZJ4oyRpyu9wU47M2_ncMrEIGXaaw3tVYXtHuIHVhHSdSwgzKmRDuyw8_bGtjXiPqAHSzJCzGk042LlG0ccbtkFoAeas_79SRaz5HXGQCmVEb7Z0aokXDTSi2BP6xDMe1QCstdYw7yEl2C6agnT1N_wwAJQNdxKx4-dvxuHEaFq6OQtEyV9wADRWRWWdBmEJZdQg6qmOzP7oPx7-dwPwx1zfjY6YA2uicWCuuy0-UqeLak38s71XBRGu16X4zLfA-Xg-7daMZFlzZN_FsXH4JyzOSttwfqUyyURGZr7sS8bUHyAA31x9uFVMpETMPHU17oKu3uMETRNwCObufvtCaJzw5bhww9kStuIJVf4izFi0j7sRG06gXnEWsC0R2jv9ZO0duIoggi56H62hWL94pozIzF3wFg9EKZsTxykTTTUmpuVMLDzGt2eCMW8bTVP-q6fZHdVH92Vag4TnZWO2qYw80ZKFRJE-pzbEJLUphT0Ei4dHvVbVbuxbdBTI4stHKZvNxUPTltktFacyKAORcMqtNmxBg5PHD8WCm5rQ_p3AQ8wc7uOtyzeyixumvp9CozTUTM-B8eD3U7CbaqbOonMime62UL2X-c9yciHEVVwYTq8f1LfNUyBgBNBIIEdESLuinXXqTPfCFS7BdS-gRSKpQXafoKmefesNM7b3FQQpoatDR5_tU-AvzGJTzpqE_UjXsBVEH-v73Gc5vXJSOonKeJBQKGia02E6ADwByBlu7jIydMiW-Jd4Y8mJ4YgyBu15R0JBkulYYvAIOR_XLApgJ2gv3bb8de9vNxXY8AIyiGiBJqvEIkfceLudkJ0kWon85FlNzHpYk8wSfj89KPrmGQkd3TlsrCT5A2D6hgVAZuA6n59OZJoy8ZsEDosCX5chXZ9Y8xyUOadkMxroddoznRqWS63VhmTMqbXXVVQtqqaUP5kDNWqbDIxgmusJeTo6rusa6tyOHitX8yIjEXu5H84XEoLLjGiXbrskhyo-nHagEFHD6ZQ9gEJ0S3JyeEtpq0Iv9BpNONfx1Lla86mPm6-AoBBcs5xELOb_tbF-u7NZMjlpw4HELpnK0j_eDhhClL-dWBKDW2I8t7PI-X0l70JUYkitHYlmfa3akFTnHM8zkeF4lvpWqFFmR_uaZGqeZSEoYrRDV8giZOa0JVN6P960ly4YeXR-f45yitZpn0DfAwngXl-jF4dcV0pLevxkmunk5-0UlkylffvjJdIMTcN_wopUINmW4miB0RXEzbeo0tNTD8OTxXtqDlLa4suO5Zz8XutOGQ5-wPtsviA-Yvzl_6cer7xzIf3w8U0zmn2-in3EzNUqEYGMiNfoOFmVoQh7J8GrHnRyqrPgIox_aW3r1w9zoS00WCMA6FHdhEycnzxVRZmd8aC-2ipE9a7SXxVh3wAfjOIvXx_Tt-nCpk_SrsKVZqfdfRwkKp0vmfj4bPZ1otOq6ZXUeCaJQ13l7oPX5eehOsbTcE_V16P83Z22k3t26alWR6IOkWWlKzgPVcLnbnLA6rbSEYkqGmBgWu1x1ihDP5wldfecHrq5bZY5PDPYOHnJrmxEbu8PbAsqwyv880zKsgQebYlS0xxqEFNDPuPJSb1BR7PB_iLU5mDqd-SKTmPvXmgrGfkveGND8VQrqIvTerxmdMufC5AtJ245ZCwlJqYETKrdBb_Bp5E-DIuZPuWElM45FkSnZxehvTub1vuHJtecHErv1weLXxBLQcAt8-7xrHYBtzEKjaUDsgsQHYUWR9cepEKNrP_yIolGEMyA1-2BsEmPTw9nb_cw56QWCttlWwxI0rNO4O58FiIyDUF9dQoDK4EyT8Yn4UZyl8Uz8kpEIjfTfy-UBI_fNjOa9b5ND4cR9TkiKHpWh57hq2V59pbt9OmBrXfgtsdDOCWwuTRI1kGrzl1N0gXgs63V2l-AzMoeWIycvO0A8RGf2KIQd-re_fwPvOYQp7-xs8rMhS7S04yG8QgAaT6YUyXts5SQ1HOOQD2zKqeEOPyaKXHVtyWV0KM97AaRdHDCd1h0ClxMvjO_m0VKWkNhJLEu1hBkC7CBf0oMfZPcbmCX17IWy4O_9sh7CC1cuNjDedSd2VMDTdoihdzpxUBFwN0i7-VRVp_12F2ZNqGdxor2KDD77bUFyCfUN6GKksnZVRcLR2X2fmUbZto0pgc4AkDqFXcgq9gxiqcCJB_pPvVDEmF2nW_XXQT9buSgnOU0P-wori9rBqi1ZXbF4mUtj1Zk0TTY_x0YEjawTNjBcFe_kW-22HSpEOe3YhSwtVQrKJCuhT4OV1a3Qt-B2daaRDdxdAGWZPdMAagYeDITPT7W_jIBNK8i5Fz4jPgUBHxPphoV4GgoOUWKPQ08jf9cWk_BApFVHq4BB-gxC23B1KQ5p5xxO3MoQ-qGQHeH4Y9wEany9gW5wag4QVx-bsHKlrqun9BKkvqeaq3wGGbCl4QlWyNyZOTxy1ASjC2Fr5RDPIFIi4zWXY_Tl4BZkZE-0oOPmAz1zG2iSvNUH7gCuKjrpqP7ao812whXZodbw5raz1DoA0U_2-Idp6ymAHW0EFzqD2BAU1-PzpoEjuq1OjRtiSe-4uzJS0LjcWJqlj8HHYmhMhMvZJEBzefKy7yiVlKNnaILmfxk6oUI3zAokTUuyCmUfaRrWQ3H0Msu6crf-J6AgMjw3li437JJCb38gE3T6Arr5oNCxXAFAP71ToDwA4U3LQ3hx4UR-3MHkmAjCaMIkCDfd-5SKKXH9w1oBeFcMvnqNRE4Bs3vquAIpj-Tp9zWg95S_zmAw17vxbNuOih0Ls2kkkdzziyRf8WU7vJo_YCGLsjZt8qoQF_u78Iu-LXBOOdMeyZsk4x7Is5J4SOzPQFh88AEq8QDLiORxUczp1ZDCtbHboNZkAeRTtRCR_JpOwa-Vy2g-xgJkwLtqj21Ea7DxZZ0-kARyuGorFPlqWiO9FYtfEurU_s5MP1lcm_WSrUCpAO6mKei3F8CSuRJ2VQsRQrtCvK6ufJinNC1-1N6f7ppyj_ZgVPIe8F1ojT5GuRi4cHghk5fP_TFSyclrSxmzNgWdA9EPq6SsP-S3Ev90ivBDLkMmoB9NGCgM6rOsRwBnwXNR5pUMuu0Eg9K66uYfzYk4YT_B4dfyZ3igmKg_G62Bq691OyU-6kCCP1I5Sx6rkEhyL6cafTnlQSHxBVcqlKNlYmmPlQkNuXo0ZimFH-6lLU-_dsuhdEd1e5witi17btIlPAnn8Y4SZrSzxTdc_GcOBfk3VXfEIpvB1cJFn0xGP-R0f4h-hImmQ69Zr-E8mJKi6yF1S-fSHF_GiykhB2XlUBIhArUdue4mDltke95HYYC5dLZwbHpaV1J_8LpQA4LqM4Q8SjmyckG_GPfbmP359225T_3O6Bx5QhP6T58yaOmRDuEupGF3V_WgArDSK6TfYe5mzTTuav28VUdpKf8t1dvYm7fVfsS3pl2Qygy_8aLAIRNc8z6e_uhuVNaIQlmL8gBj-Fd3RszygL0nfak8ywc-dsfNp4rg0JeZPdBg4QPK4Q6dGNcBjDCU7SZV9_gy2iIanbO8MtQnn1bZibpTNNg-wHY56EFMx2-lTf9AEOtTtB-Xwg6U5lC_BXXrJP0PczPtaitvzBwvgJliRARVXszhiP4XSzYMrTGcXdaq5ugUKT3DuTGdMB33uwSt6JHXroCiCeM4BnSfQe_vu5WwzlcsKVpTOZrt_IPezY9N3zcUc0nuBj_dPH6BJUHatf02sRLvqHsZsSMxmljtES3bDFGiJDMTxeR0RhvWfpiRNiKOnUE9pF51MBtY1Kt-5MRzqA5LL_I05uoHopbXeB4uJa7WSIaRpb25hATmxN7cJ77uwOFVlVupWQc1m0DpFYphVJnOat4wa9nnFZOeZ3l2iefXg7mesqH0t_X1MjAc51AtKWwma0S0sjCJKci3IgRMJI_hdg5zkUNfdVuwTFOILIffjK1loxB5QV10RBtKERYzbmb6WE7QAE3qBwtPb3n4YXnD4i1gYV5JU5gDQYCgM4HrBqyrTK6RsotumOXunhAmDhOdqCDdvVy3LzyHiRU7MSYU9QcIqECy7WLvI_Jh4TXy3vvlf57PF83o-9-z9w09pFudkwHm4Xg12jyR4sH2vYZtAfBkU3qSQmN6x1pGTbK3d6JCdgmIePA62Ig-_DE41gX6NgWJd1Vpfh-uABINLZlf9o8FOCscpn4M_RGzsucYI8jJ737VPN4viARBdsMsoVzOhSKpjRhsFcEMtLCNTCG-JDuWJN06G-6Qok4HhT0Z34zH49NPe7-cCtji1WvzOtHm1HK4Pw4mLtDeJyUM7reEDQfaT359zKDMWe2Y22Qv71LBBUoEjXc8JtkSf1zjMa84TA24d6vuxnX0JGnruOudLWJtAuKPJtC-l1mjBoKfDKgF37RBkLiSEyrG4nhiGQK4qoTBzLjmD8Q701tV2limYv2Ag7l_Ejj1bzZIJf30Lfq8pGEjIidYmEvI1hFeRznRc89VfXmezINlO1JkdEHCmwjNMWg2dF_hvDceK6l7wndL7jHlyZ8S37X4v5BWjP8RBc2SNwc-IvBecmoI5YcSu4m2RzeulwGovLybC5Rg"
         },
-        "definitions": []
+        "definition": null
       },
       "expected": {
         "status": 400,
         "body": {
           "error": {
             "code": "invalid",
-            "message": "definitions lacks that of bafkreico4g46vb6ztzacsfy62ayizioz2ehsza367bqdo2newyfsjdwjvu, which must be sent whether or not the relay has it"
+            "message": "definition must be an object: that of the record's kind, which must be sent whether or not it's known"
           }
         }
       }
@@ -4835,29 +4714,27 @@
           },
           "sig": "OSk8A94FVqLrEqusq3qIlOSszdErO_lcJFW_Q4fIe9rlGRZgDxdmrzsIHvIVMX9iVLb-FJYYJ4eN4r-4MqRLdFW8RCt55anG0lwnQKV79MycgbXRNDcuEirmoywZWxinbYqDrNZIT-YtqZ6kCqY5PoA1_1jo19ISGTmMfWlk4hVpgBAJTYuZ3tQ5dPVOW6bFS3NtIyCmZhuU86fe6j-V1PqWVHn0iCu1Aip7Ch66xzrNIdlOztxSXc5To9zDHQOveCqpg7jFKLB_u9rpaRD0eHr2_qQ6goJWNxKOP84ow-AVqVcGW0L4SDNrGm2KRgoq_bP-4PTN1nKBchNmmau8ZRlKeuETyjW7b5QWRlZhmWe2IDmoKdXr-aLIXyuF1CMNfTmjSLoJ8Z_QHBko1cl1v69LBceBLshEhNjf2YVGTpLnZE5WajBdKonxLlPo800wZ9oVQYRdlktHVZpgtJQZf6ZPeT8YK3IJdfZMOwnmSkfWxSPU2p7Lfz_zrh5bUvUOsFYlSiWOy3jSO967OzM6SCi9aOY9mZsxEcKfn9yUOIcQjOjLPVeO7d82NELv0N5oHL6TBly2dYfqbwj8Qhdp_f7715Gvvqru933nVhr6y0bhsy_eU2bxX37EdwLoUqZ9sbD-dRBrYNn1csOrre_Ozkuot05SRsNSvDJMMp8fjKFux7NVaLHVIXZFDlGEcBNSJpKQOcxiuxCi4JF-Xos7tTLP9F86V3y2t394Z2foquXT05ZPnVucu1-mKsVP2Ns5VuSPUIDAFrsPApEadukwcmdzlCm6Ir3-yHfq-RTdz8OhXy7JMyfZlg319r9EggzWPzPYrEqFxJS97iZn07ehf3yJEsyFRk6fUpWegAAAAAAAAAAAAAAAAAAA"
         },
-        "definitions": [
-          {
-            "name": "place",
-            "body": {
-              "type": "object",
-              "fields": {
-                "title": {
-                  "type": "string",
-                  "index": [
-                    "text"
-                  ]
-                },
-                "region": {
-                  "type": "string",
-                  "index": [
-                    "exact",
-                    "geo"
-                  ]
-                }
+        "definition": {
+          "name": "place",
+          "body": {
+            "type": "object",
+            "fields": {
+              "title": {
+                "type": "string",
+                "index": [
+                  "text"
+                ]
+              },
+              "region": {
+                "type": "string",
+                "index": [
+                  "exact",
+                  "geo"
+                ]
               }
             }
           }
-        ]
+        }
       },
       "expected": {
         "status": 201,
@@ -4868,6 +4745,70 @@
               "geo"
             ]
           }
+        }
+      }
+    },
+    {
+      "name": "a deletion of another's diary, of a kind the relay doesn't know: taken, though it deletes nothing",
+      "body": {
+        "record": {
+          "id": "bafkreic5xjtxwq2ydza5pyll4lq76czvhs6resw5q3mz4tsr4ekexh4fjy",
+          "author": "did:key:uoCStKsBM_F9F_PrJcuCdW2-R6bLfbB375t6BIie08A0Oig",
+          "key": "bafkreibv2bytiaejmkcv2ekheq3o5j44wvtt3gqqsmfejoltyuvv2i63xy",
+          "kind": "bafkreifu42hxdoiuicxlqbmy4itqp66cr5sd3knryth5lumcslsf3fumkm",
+          "published": "2025-12-07T00:10:02.300Z",
+          "body": {
+            "addresses": [
+              "ankh:did:key:uoCQQnGsZ-dIxVle5epMwCPflv5uCpUS1ZQzZALMZeg3qfg/bafkreieiecbnubol7r5rxfvi5mchvldfjbtmbxbktlvez6y77ocsftyv2m/monday"
+            ]
+          },
+          "sig": "OYUbVHNr7DxzSot_h4d79zSMgWHCcz-BEPw7xycKmDLNfLurVZT8bYWkqkZZRE_N8aljNijULMlW880beurykZWdn-TE6caKk6A3HZUfFRNpIGaStd4vFiSyrUNtC8IDjQSp3eJxVGi_CXeouF-dfET7whVp88OUre9uG0hPlyUuZtraMqlpadpszXon6WH2Lb2FclC8EoNfyMK8VEY9GHGP7eoPTKHNZ2pu11sZc_BZ9BUjUm14hlnYe7CbX_3-ZeA6Uhmt--u1kKXZ2lWb16yWqPB-hKcnCaO_ybpinLalCa26cd8GjoptPTSuVOjWlaN3C_Ynld19ISxNZ4oHg1LNpKRLhdCGov-j-SZNSRHp19LrN4atzL9GcrAadiyYOfPoH5Xn987f_KlElucGlI9DJDQ0m0IyLGMNIzX1VSZzlezr1LSFqEQ38tVH7b4uK9LgjRR2GsiaZtF4VvpqqS1mIMV0eTAubCcs4Bc-U2irrd0NO1DVXeUWeGEZskhXlgkSpNElMj1Okb2D82SthTZjNHh_vRlkP7jXvGxU1m0KhRlkzII3CFlu6yFe-w61QG0oX9wA1KxE6X7DZrBpRUFGdV9YCmW9PLCU8wzPwqvZmBYrNsX7afJ44x5lIlhdHMZ65jnTBbdn6FJQQbxHCF_mOI_ASvMfxEVuNjZtx4gs8g0g4FNkM71wnR4tfx4OlaFOAocj-THtwZJsnO0p--jbPs_3pQEhHOzVon8UMuY0_PsV_DushNGjE6wff6cS09Wax-k_Z5HXpT7Dkwuu3zmcyTTVFnHeRCa2epuHmcNz9R74p6NRkClT29zq0Yqgy62zDMRGdGXUdxtQwM1zlchqLoUlaBkea9QfAQAAAAAAAAAAAAAAAAAA"
+        },
+        "definition": {
+          "name": "deletion",
+          "expires": "forbidden",
+          "deleters": [],
+          "body": {
+            "type": "object",
+            "fields": {
+              "ids": {
+                "type": "array",
+                "of": {
+                  "type": "id",
+                  "deletes": true
+                },
+                "min": 1,
+                "max": 256,
+                "unique": true
+              },
+              "addresses": {
+                "type": "array",
+                "of": {
+                  "type": "address",
+                  "deletes": true
+                },
+                "min": 1,
+                "max": 256,
+                "unique": true
+              },
+              "content": {
+                "type": "string",
+                "max": 1000
+              }
+            },
+            "requiredAny": [
+              [
+                "ids",
+                "addresses"
+              ]
+            ]
+          }
+        }
+      },
+      "expected": {
+        "status": 201,
+        "body": {
+          "id": "bafkreic5xjtxwq2ydza5pyll4lq76czvhs6resw5q3mz4tsr4ekexh4fjy"
         }
       }
     },
@@ -4885,22 +4826,20 @@
           },
           "sig": "OYp74vK4Fsyp0KmxgZMNUJ-ZvNNR300hhAfZV14SKIVWKxZDDr2-BVwN0lhYnJE45L---UPMQoxUjRFg8RFJTFNJFmayu-d0aHJ2Pl6jpxp0ccip6E1WtrLxEEKOpsGUR7gM430T-jTVRuiWpuOfrij0MS5kF8dJWsStkcYuSf-0O_Pa7JVnk9jlDac-sbTOxB2nDN2vXc9aRljxeUieKaDDrh5SiRCHybxTNWdspGj6H2uc_oezqfa6hpGFuPqOorl4hqvbiijGoJHfK9jorWnYum8keNkCDwYieliLfd13T0RHEIQmKkVrp_R1ULbrrKm2pDam52YUZF2cLh-PfadI8MOafC_9p563-yaxsIx-cGndrjEk5Wy-Mo3TR5E41shrLrZZLhxsFw0SQ41xhPLFXYS20sd29CbXUTdFyZq2WaKSdSl7XyJUtf9hXEP2jAMFiGYZx5t9LMGWdMsArztpb5-j_biz-7STW_uft7qmlsKz_Mnt6uyXoOtmhWqCxHloHhMmjylY4liJ5MniQwo_qSfXiyQxDMGu2S5y1yX0gWqYP1SzeVFpsjil_yDl2aTXrtZbm3antPAkTJGHShC5KQyiBDPJnGnUWPqZcyKMkRRNAL-nZB0zIAQB6Vdj5YYklumN81UTONboEodgd1xHWgOkzcJpcF1BBT_DPYOuXaYYuc4Y1TmW-IclUdbPksSrkc1jjb8vmyNyXTqm7pcbXfSVBmsozAjqGb1f84jrrXrBwGULkzV8h9qo4hfurausl9p3HlWkOxLMwhp0bNFjdkRpNGVS-GIKbNICWGuTdjuwc5HdagBZr5ZG_psSj3bIClxD7MkuZ-jLVdioqZX_WbjEZ_ymy9VFUtTDxClwAAAAAAAAAAAA"
         },
-        "definitions": [
-          {
-            "name": "example",
-            "body": {
-              "type": "object",
-              "fields": {
-                "n": {
-                  "type": "integer",
-                  "index": [
-                    "text"
-                  ]
-                }
+        "definition": {
+          "name": "example",
+          "body": {
+            "type": "object",
+            "fields": {
+              "n": {
+                "type": "integer",
+                "index": [
+                  "text"
+                ]
               }
             }
           }
-        ]
+        }
       },
       "expected": {
         "status": 400,
@@ -4909,190 +4848,6 @@
             "code": "invalid",
             "message": "definition.body.fields.n: text indexes strings and arrays of strings"
           }
-        }
-      }
-    },
-    {
-      "name": "a deletion of an address, without the definition of the address's kind: refused",
-      "body": {
-        "record": {
-          "id": "bafkreihpkairgnzhrbzmof5ioot7lujib7b4rm4ynco5tyedxjew7lncmm",
-          "author": "did:key:uoCStKsBM_F9F_PrJcuCdW2-R6bLfbB375t6BIie08A0Oig",
-          "key": "bafkreibv2bytiaejmkcv2ekheq3o5j44wvtt3gqqsmfejoltyuvv2i63xy",
-          "kind": "bafkreifu42hxdoiuicxlqbmy4itqp66cr5sd3knryth5lumcslsf3fumkm",
-          "published": "2025-12-07T00:10:02.300Z",
-          "body": {
-            "addresses": [
-              "ankh:did:key:uoCStKsBM_F9F_PrJcuCdW2-R6bLfbB375t6BIie08A0Oig/bafkreieiecbnubol7r5rxfvi5mchvldfjbtmbxbktlvez6y77ocsftyv2m/monday"
-            ]
-          },
-          "sig": "OQ4By7LbQh51WfcvEiASYHa2QTzi4hIeGbqnSX60-LmCdVNdamLKtZtoefZ49HJSqcLePipDFjPl9TDk5mx9g1bf1NSHabZO90xHrTrlZqPMiNuZdXyFPlq_QvO7TeVzF4mzJ7PkFWRAvDp93J5Zr5oPGwjOWpB8HHObMPurTt3Ot0us8GO7RaGmvxikgi7gytkmz9Tm8lKHDpuiIR_9_kbBOHUILrpFaEbZbDYuj-FHpdCo-zRb-k920ECPxq6WzVz07BoX9opv9XmSs8bdnz_WpsLscSlbJ6jhTMhM3qpHj20pgTT_TdYKe5WiUZ236v_oQjJ1BHjZNziZNFxtI-YPJRX1M6YLY0LnGsJmtbo-7OcGFZDfQAje06VjY5c6gI3w9dmeJvHT8ZrPTZzPX0xqJwfravCMbFU41qMRtB4oSbbEER2ImXJqy02Qmc2zi2LDt5NTmOP10Gs0CSjWyjXfDEENH5TggJmPZtmlxRe7PF2BmYgzCorvp4poyWGiVraGHvrrmwn7GNUWgrmBR-6xiaf435wtNEGjs1GYv0sg_rC9M-Pazf5xUbxFSnblLrI5WiQgzMttO6pKdMp9zYIlts6965--xLh-OXsAQyoxXYjo2OuOi2aX_Gv5Cpz9O5Lc7rV85X8gUjyryTVXqHv2qmODG6cao1wo-9XjgbB3Fg9lHNXfJhCJPXlfkKdrt_m316iXmpWroK1lb5gHMWpEbtB6Sid99-Ipsx_NFSzKrvkkhmutnxrZSmGwmfmauZ6JuoZ1d2yW_bhv2VU-4MvOaQocXh2vchk97iaY9kQcpiCD5ddUJL1sl0g9hbCEfk3tx1Wd0d8lH4x_t9YlbDsPN2YRCxK02URhyPwAAAAAAAAAAAAAAAAA"
-        },
-        "definitions": [
-          {
-            "name": "deletion",
-            "expires": "forbidden",
-            "deleters": [],
-            "body": {
-              "type": "object",
-              "fields": {
-                "ids": {
-                  "type": "array",
-                  "of": {
-                    "type": "id",
-                    "deletes": true
-                  },
-                  "min": 1,
-                  "max": 256,
-                  "unique": true
-                },
-                "addresses": {
-                  "type": "array",
-                  "of": {
-                    "type": "address",
-                    "deletes": true
-                  },
-                  "min": 1,
-                  "max": 256,
-                  "unique": true
-                },
-                "content": {
-                  "type": "string",
-                  "max": 1000
-                }
-              },
-              "requiredAny": [
-                [
-                  "ids",
-                  "addresses"
-                ]
-              ]
-            }
-          }
-        ]
-      },
-      "expected": {
-        "status": 400,
-        "body": {
-          "error": {
-            "code": "invalid",
-            "message": "definitions lacks that of bafkreieiecbnubol7r5rxfvi5mchvldfjbtmbxbktlvez6y77ocsftyv2m, which must be sent whether or not the relay has it"
-          }
-        }
-      }
-    },
-    {
-      "name": "the deletion with that one alone: refused",
-      "body": {
-        "record": {
-          "id": "bafkreihpkairgnzhrbzmof5ioot7lujib7b4rm4ynco5tyedxjew7lncmm",
-          "author": "did:key:uoCStKsBM_F9F_PrJcuCdW2-R6bLfbB375t6BIie08A0Oig",
-          "key": "bafkreibv2bytiaejmkcv2ekheq3o5j44wvtt3gqqsmfejoltyuvv2i63xy",
-          "kind": "bafkreifu42hxdoiuicxlqbmy4itqp66cr5sd3knryth5lumcslsf3fumkm",
-          "published": "2025-12-07T00:10:02.300Z",
-          "body": {
-            "addresses": [
-              "ankh:did:key:uoCStKsBM_F9F_PrJcuCdW2-R6bLfbB375t6BIie08A0Oig/bafkreieiecbnubol7r5rxfvi5mchvldfjbtmbxbktlvez6y77ocsftyv2m/monday"
-            ]
-          },
-          "sig": "OQ4By7LbQh51WfcvEiASYHa2QTzi4hIeGbqnSX60-LmCdVNdamLKtZtoefZ49HJSqcLePipDFjPl9TDk5mx9g1bf1NSHabZO90xHrTrlZqPMiNuZdXyFPlq_QvO7TeVzF4mzJ7PkFWRAvDp93J5Zr5oPGwjOWpB8HHObMPurTt3Ot0us8GO7RaGmvxikgi7gytkmz9Tm8lKHDpuiIR_9_kbBOHUILrpFaEbZbDYuj-FHpdCo-zRb-k920ECPxq6WzVz07BoX9opv9XmSs8bdnz_WpsLscSlbJ6jhTMhM3qpHj20pgTT_TdYKe5WiUZ236v_oQjJ1BHjZNziZNFxtI-YPJRX1M6YLY0LnGsJmtbo-7OcGFZDfQAje06VjY5c6gI3w9dmeJvHT8ZrPTZzPX0xqJwfravCMbFU41qMRtB4oSbbEER2ImXJqy02Qmc2zi2LDt5NTmOP10Gs0CSjWyjXfDEENH5TggJmPZtmlxRe7PF2BmYgzCorvp4poyWGiVraGHvrrmwn7GNUWgrmBR-6xiaf435wtNEGjs1GYv0sg_rC9M-Pazf5xUbxFSnblLrI5WiQgzMttO6pKdMp9zYIlts6965--xLh-OXsAQyoxXYjo2OuOi2aX_Gv5Cpz9O5Lc7rV85X8gUjyryTVXqHv2qmODG6cao1wo-9XjgbB3Fg9lHNXfJhCJPXlfkKdrt_m316iXmpWroK1lb5gHMWpEbtB6Sid99-Ipsx_NFSzKrvkkhmutnxrZSmGwmfmauZ6JuoZ1d2yW_bhv2VU-4MvOaQocXh2vchk97iaY9kQcpiCD5ddUJL1sl0g9hbCEfk3tx1Wd0d8lH4x_t9YlbDsPN2YRCxK02URhyPwAAAAAAAAAAAAAAAAA"
-        },
-        "definitions": [
-          {
-            "name": "diary",
-            "slot": {
-              "type": "string"
-            },
-            "body": {
-              "type": "object",
-              "fields": {}
-            }
-          }
-        ]
-      },
-      "expected": {
-        "status": 400,
-        "body": {
-          "error": {
-            "code": "invalid",
-            "message": "definitions lacks that of bafkreifu42hxdoiuicxlqbmy4itqp66cr5sd3knryth5lumcslsf3fumkm, which must be sent whether or not the relay has it"
-          }
-        }
-      }
-    },
-    {
-      "name": "the deletion with both: taken",
-      "body": {
-        "record": {
-          "id": "bafkreihpkairgnzhrbzmof5ioot7lujib7b4rm4ynco5tyedxjew7lncmm",
-          "author": "did:key:uoCStKsBM_F9F_PrJcuCdW2-R6bLfbB375t6BIie08A0Oig",
-          "key": "bafkreibv2bytiaejmkcv2ekheq3o5j44wvtt3gqqsmfejoltyuvv2i63xy",
-          "kind": "bafkreifu42hxdoiuicxlqbmy4itqp66cr5sd3knryth5lumcslsf3fumkm",
-          "published": "2025-12-07T00:10:02.300Z",
-          "body": {
-            "addresses": [
-              "ankh:did:key:uoCStKsBM_F9F_PrJcuCdW2-R6bLfbB375t6BIie08A0Oig/bafkreieiecbnubol7r5rxfvi5mchvldfjbtmbxbktlvez6y77ocsftyv2m/monday"
-            ]
-          },
-          "sig": "OQ4By7LbQh51WfcvEiASYHa2QTzi4hIeGbqnSX60-LmCdVNdamLKtZtoefZ49HJSqcLePipDFjPl9TDk5mx9g1bf1NSHabZO90xHrTrlZqPMiNuZdXyFPlq_QvO7TeVzF4mzJ7PkFWRAvDp93J5Zr5oPGwjOWpB8HHObMPurTt3Ot0us8GO7RaGmvxikgi7gytkmz9Tm8lKHDpuiIR_9_kbBOHUILrpFaEbZbDYuj-FHpdCo-zRb-k920ECPxq6WzVz07BoX9opv9XmSs8bdnz_WpsLscSlbJ6jhTMhM3qpHj20pgTT_TdYKe5WiUZ236v_oQjJ1BHjZNziZNFxtI-YPJRX1M6YLY0LnGsJmtbo-7OcGFZDfQAje06VjY5c6gI3w9dmeJvHT8ZrPTZzPX0xqJwfravCMbFU41qMRtB4oSbbEER2ImXJqy02Qmc2zi2LDt5NTmOP10Gs0CSjWyjXfDEENH5TggJmPZtmlxRe7PF2BmYgzCorvp4poyWGiVraGHvrrmwn7GNUWgrmBR-6xiaf435wtNEGjs1GYv0sg_rC9M-Pazf5xUbxFSnblLrI5WiQgzMttO6pKdMp9zYIlts6965--xLh-OXsAQyoxXYjo2OuOi2aX_Gv5Cpz9O5Lc7rV85X8gUjyryTVXqHv2qmODG6cao1wo-9XjgbB3Fg9lHNXfJhCJPXlfkKdrt_m316iXmpWroK1lb5gHMWpEbtB6Sid99-Ipsx_NFSzKrvkkhmutnxrZSmGwmfmauZ6JuoZ1d2yW_bhv2VU-4MvOaQocXh2vchk97iaY9kQcpiCD5ddUJL1sl0g9hbCEfk3tx1Wd0d8lH4x_t9YlbDsPN2YRCxK02URhyPwAAAAAAAAAAAAAAAAA"
-        },
-        "definitions": [
-          {
-            "name": "deletion",
-            "expires": "forbidden",
-            "deleters": [],
-            "body": {
-              "type": "object",
-              "fields": {
-                "ids": {
-                  "type": "array",
-                  "of": {
-                    "type": "id",
-                    "deletes": true
-                  },
-                  "min": 1,
-                  "max": 256,
-                  "unique": true
-                },
-                "addresses": {
-                  "type": "array",
-                  "of": {
-                    "type": "address",
-                    "deletes": true
-                  },
-                  "min": 1,
-                  "max": 256,
-                  "unique": true
-                },
-                "content": {
-                  "type": "string",
-                  "max": 1000
-                }
-              },
-              "requiredAny": [
-                [
-                  "ids",
-                  "addresses"
-                ]
-              ]
-            }
-          },
-          {
-            "name": "diary",
-            "slot": {
-              "type": "string"
-            },
-            "body": {
-              "type": "object",
-              "fields": {}
-            }
-          }
-        ]
-      },
-      "expected": {
-        "status": 201,
-        "body": {
-          "id": "bafkreihpkairgnzhrbzmof5ioot7lujib7b4rm4ynco5tyedxjew7lncmm"
         }
       }
     },
@@ -5110,25 +4865,23 @@
           },
           "sig": "OaLX6sguKt3rLtDOjqojcKCK2GkSfFyhERCU_ztliP52TuVHYJbfgeykipSWBTL_Jl_OGzED_mDcdqrUx72MPYkFFwjHKRhma_T2EJEqx8nrb2WsTW6HJ2-oOuxsor7DI2tUIy2O--G5iaSbRq4aBmDGOvki7LT1optSAuNrIp5TUm4dpMdBvbubPpoxbdxRGQmU1QvMNd_CsLVXzBpHvdtBGfO1coRo01RPilT1ay5vvws5kyokhYzgtBTdJorfFev1WZ5hGHpwpg5KeapTNPa-78seZLUcrpIpVlDoNXnFehqqpJktVAt6anlr3GdpF91Gd5o9fEWoweSrIlLd59NHhJv0EKfjVs9-fhE1aq7UbpX4Ay_IkyDeLdaZDXRlJUXs5zJRrufakIng9jbq4dhXftyXQwZqr08CscGbXpUnLk9SRqs6Vka3nhW8XPimETgFpiHVdikwfAx1h1Se50znNVkaC0uGUrZYElEC5Hd3q0twimuQemynRJWw_saIi_8TeINynu5mNuUj6RZIYldNbkrfhsvP4tYU_T2Rtv8O7hk8MlojzmoYxSJU6RHE14O4Vo9G-dJ9SDQjAodOUS7KtYazYsySdaLfY680y6RSXI-pO_Y7IR6RIv8rPQYlYlf_9TQmWulATvW-M5A3cpRtFWIg-zzKN1BxEdWHH4dDSYsC1xTsZtpc77sbrSucamerMrGj9qIZZAG8zu1ZIRQRn9qKxUCaBWf1-k-wr8772wHK9EiYtk3NitV-mm6Zi0l91k4MelVQgDILqumhY3D1PQbvXN7MND4cFTdxYKotD6--fV5G8WFCVCIu1q0pIzG95O8Psd4aRHrxY_7GeTxb1suFKDuqfX4kyCAAAAAAAAAAAAAAAAAA"
         },
-        "definitions": [
-          {
-            "name": "note",
-            "body": {
-              "type": "object",
-              "fields": {
-                "content": {
+        "definition": {
+          "name": "note",
+          "body": {
+            "type": "object",
+            "fields": {
+              "content": {
+                "type": "string"
+              },
+              "topics": {
+                "type": "array",
+                "of": {
                   "type": "string"
-                },
-                "topics": {
-                  "type": "array",
-                  "of": {
-                    "type": "string"
-                  }
                 }
               }
             }
           }
-        ],
+        },
         "replaces": "bafkreic4jr556ezghjwk3krsvxr6m2ohwuk64sfydorvb2rffzzfqnbf3m"
       },
       "expected": {
@@ -5155,18 +4908,16 @@
           "body": {},
           "sig": "ObQxdmy_iQdOvl55sLLiB6bVbor6bZjlvCf1pRk-t3wgGkSU8Va6C-ctyzWcNLZnI3XgVPrZwk4kB0XaqUE9Uj9iwfmAiMJAwPZlkMYnKFKXTk1rxuOusoYehtFM-StaOyeRc2tlmOer8IS7DwZEFK_E3nfWc3spegkyqFU50Ds5Qe6hctHNb6H1WOtapSCOZ4WBjs3h9BwsJQxbniW_QtAZj3Iyjlg2UcschHUxGPyr7cJuWkpArjQLJJ7tHlf-zlGwJ5voWWqsXQ3V6QNZ97ek7h6272CHbuermmpNH6Ib1Z1yz4IsgLsO0oqxxJiblkdY0cKe1-6qeqkVNoJAbdbWgdvIKaaOQRpxiV-xEeV868schiOaI1h8eYioWBX1C8WZre76xX3fcqANtRFdoOVZOORN-Scknm8NlGnKxAJw7PH8dwgPZPmoMxYP5ZN7K5DON6km0aQvf0-p5NPiF3zzpojFGKeowrBBpZgsCtwgwmaQ_o6ZnGpYPsuVpKrAMVhRwTII04nmiXkXpwM_PbF0iRI1KXsQ2Q7uWr2tk5M5cHm_MV0W84WsgJ6YWwZuFwssyjdo02g8VaqGSa3pyFpdCTOFHHi1clUggWE_X0QRMMWy9dLbYmVVtCsNMSHvdFjAk1Eb8WIxu_0suq8iPZ0dShX4JfEsj1en27pUZJRe3wtrW2vw7ee2qxFSm1gs_MTZK2jlKYQ97UtTY5pknC-7hozP0daSe8fX5ipsjsXNUTiIitvdPf4Ykb9SY3xJQgleQ1lp6QFUOd7YomrK2NKZD_Oj0Vk_MFleZj1bgzXLTJXhYiKkUtTwTB-Me5uwoRTiIQal1_PG6ba3pahHVQuca-Uu349nQDEaEgAAAAAAAAAAAAAAAAAA"
         },
-        "definitions": [
-          {
-            "name": "diary",
-            "slot": {
-              "type": "string"
-            },
-            "body": {
-              "type": "object",
-              "fields": {}
-            }
+        "definition": {
+          "name": "diary",
+          "slot": {
+            "type": "string"
+          },
+          "body": {
+            "type": "object",
+            "fields": {}
           }
-        ],
+        },
         "replaces": "monday"
       },
       "expected": {
@@ -5193,18 +4944,16 @@
           "body": {},
           "sig": "ObQxdmy_iQdOvl55sLLiB6bVbor6bZjlvCf1pRk-t3wgGkSU8Va6C-ctyzWcNLZnI3XgVPrZwk4kB0XaqUE9Uj9iwfmAiMJAwPZlkMYnKFKXTk1rxuOusoYehtFM-StaOyeRc2tlmOer8IS7DwZEFK_E3nfWc3spegkyqFU50Ds5Qe6hctHNb6H1WOtapSCOZ4WBjs3h9BwsJQxbniW_QtAZj3Iyjlg2UcschHUxGPyr7cJuWkpArjQLJJ7tHlf-zlGwJ5voWWqsXQ3V6QNZ97ek7h6272CHbuermmpNH6Ib1Z1yz4IsgLsO0oqxxJiblkdY0cKe1-6qeqkVNoJAbdbWgdvIKaaOQRpxiV-xEeV868schiOaI1h8eYioWBX1C8WZre76xX3fcqANtRFdoOVZOORN-Scknm8NlGnKxAJw7PH8dwgPZPmoMxYP5ZN7K5DON6km0aQvf0-p5NPiF3zzpojFGKeowrBBpZgsCtwgwmaQ_o6ZnGpYPsuVpKrAMVhRwTII04nmiXkXpwM_PbF0iRI1KXsQ2Q7uWr2tk5M5cHm_MV0W84WsgJ6YWwZuFwssyjdo02g8VaqGSa3pyFpdCTOFHHi1clUggWE_X0QRMMWy9dLbYmVVtCsNMSHvdFjAk1Eb8WIxu_0suq8iPZ0dShX4JfEsj1en27pUZJRe3wtrW2vw7ee2qxFSm1gs_MTZK2jlKYQ97UtTY5pknC-7hozP0daSe8fX5ipsjsXNUTiIitvdPf4Ykb9SY3xJQgleQ1lp6QFUOd7YomrK2NKZD_Oj0Vk_MFleZj1bgzXLTJXhYiKkUtTwTB-Me5uwoRTiIQal1_PG6ba3pahHVQuca-Uu349nQDEaEgAAAAAAAAAAAAAAAAAA"
         },
-        "definitions": [
-          {
-            "name": "diary",
-            "slot": {
-              "type": "string"
-            },
-            "body": {
-              "type": "object",
-              "fields": {}
-            }
+        "definition": {
+          "name": "diary",
+          "slot": {
+            "type": "string"
+          },
+          "body": {
+            "type": "object",
+            "fields": {}
           }
-        ],
+        },
         "replaces": null
       },
       "expected": {
@@ -5232,13 +4981,13 @@
         "body": {
           "error": {
             "code": "invalid",
-            "message": "a request to publish has record, definitions and replaces, not id"
+            "message": "a request to publish has record, definition and replaces, not id"
           }
         }
       }
     },
     {
-      "name": "a request with no definitions member: refused",
+      "name": "a request with no definition member: refused",
       "body": {
         "record": {
           "id": "bafkreic4jr556ezghjwk3krsvxr6m2ohwuk64sfydorvb2rffzzfqnbf3m",
@@ -5257,7 +5006,7 @@
         "body": {
           "error": {
             "code": "invalid",
-            "message": "definitions must be an array: send the definition of the record's kind with it"
+            "message": "definition must be an object: that of the record's kind, which must be sent whether or not it's known"
           }
         }
       }
@@ -5276,25 +5025,23 @@
           },
           "sig": "OfdEm_wmgmMoWsDUXPc0i60KQ88pMwrytDvHmxu1Ga8bz8zIKZIq1UAkRb9DuKXLt-ws7RNuyFnqYI9jJ497TvR210eLz2IKMRX32CcUlmVsZTBRX5XTxNdIHr5yNR7gNOVan0D7w73amv5RhxJVLvnSH8yB0LGvM0OaWnIfY_jMvF2f-y8d_e4QB7PHHunoyUHLPFFM8TOVdazs_pz5zNBLDbyqlE4eoZ1_UaMfk8DCsOmOdTk5f5nPQ8CIzqPsuYNnn6wCvRJGeSfefljxnCGMQdd-Ka1ksM4fQuTOEd3s41zEcI72rRrT0bpSfgoF8qyq8ojNTy1u98-xbjyEncxUjFa15CLVvmxGEmZmmMfr3wo0yEEZ70eJz257JdHOqkwUCJWcC7YG9S9_4SceofPN3gvWhzlxqKsP3xHWSGr8lniQxoIWT89U0wsXY0x8bUKdONK1dkdxl6mlTdFkDAq3N5TJU--HUkHWhyx7Ibbkxj5t94u3L1dhsKiv-r_vzi-fFy48kR8rNhdC0XowkY4cJcPeJSRHbKg7GYfP_5MRjX4wbPgMMkE32rlJNtK01-RwLqSVoobZeWmXT5F6wZU_ss1zX1Z-_CCd2_Bza1bxu1th5fq9CHW_35rU553jX3DyAor9Wiw8dTqsop_F5nmXPFBGM1ShorvvEirg4v2fxdIo5747vx-iT1Zt0F7yeY-Us-t1ejRCZN9_Jsmc8PYY3-azu9xKPjDTeYKsmj4J9auZ1gz081vcPQHlxxLsnsWLf6q6QpyPHYYAQSJzL64_tpEUBo9a66cZc5OUjWNrmCX_LOFE5FGahibiuu-XOU6vepRoeQbPHGOqrOnt8Tj_955x90XYlqoTk36QAAAAAAAAAAAAAAAA"
         },
-        "definitions": [
-          {
-            "name": "note",
-            "body": {
-              "type": "object",
-              "fields": {
-                "content": {
+        "definition": {
+          "name": "note",
+          "body": {
+            "type": "object",
+            "fields": {
+              "content": {
+                "type": "string"
+              },
+              "topics": {
+                "type": "array",
+                "of": {
                   "type": "string"
-                },
-                "topics": {
-                  "type": "array",
-                  "of": {
-                    "type": "string"
-                  }
                 }
               }
             }
           }
-        ],
+        },
         "relays": []
       },
       "expected": {
@@ -5302,7 +5049,7 @@
         "body": {
           "error": {
             "code": "invalid",
-            "message": "a request to publish has record, definitions and replaces, not relays"
+            "message": "a request to publish has record, definition and replaces, not relays"
           }
         }
       }
@@ -5680,9 +5427,9 @@
       }
     },
     {
-      "name": "a deletion by Judy of a note of Judy's that the relay never had, and of a version of Ivy's post: taken",
+      "name": "a deletion by Judy of a note of Judy's that the relay never had, and of Ivy's post, by the id of a version and by its address: taken",
       "record": {
-        "id": "bafkreihttfz6ao2lsvmuwmjhihxhn7tibvn557hpkls5e3omlyi6zzstrm",
+        "id": "bafkreidviyiewkiisp2kb36ja3rh6fi7d4zvox4uwhprgmknwtieznpjgy",
         "author": "did:key:uoCStKsBM_F9F_PrJcuCdW2-R6bLfbB375t6BIie08A0Oig",
         "key": "bafkreibv2bytiaejmkcv2ekheq3o5j44wvtt3gqqsmfejoltyuvv2i63xy",
         "kind": "bafkreifu42hxdoiuicxlqbmy4itqp66cr5sd3knryth5lumcslsf3fumkm",
@@ -5691,14 +5438,17 @@
           "ids": [
             "bafkreieqiu6u6szipcoqirdkwq46y7frrmtjoelyjboqx3iwvxibat4dti",
             "bafkreigdtzbp4gmar6dbachxclk2wyvrm6z4qwitnhmyqsxvmaixg754ye"
+          ],
+          "addresses": [
+            "ankh:did:key:uoCQQnGsZ-dIxVle5epMwCPflv5uCpUS1ZQzZALMZeg3qfg/bafkreih6b7uqxia4fio66euivxan4mstxqs43sakb5yz7ji4hvfqwx5h5q/4pp53btbahumd"
           ]
         },
-        "sig": "OdL6KGTTUSL0eXeYdrS1EByiLQyVIE7YjVcCSmtTRDDZsWCjqYTYwilaiUMxJq6TPTWmNkrPFcNOXH64a_TsoDZeohzblUgCLUZj2JQWc2-dsmZpx1kVefj95WHkbwnigyUdowmUkJ5eJWUuVKmJ96Ez-jxWzs52Y3KswywdnGPwQBV9drcEdSHRBPc8yTbE-XbMFu1mngcol6umY-ER1yNMuzuuUNp2UcjI6CsbGjEoXfafaUpm-d2_Dss4jnxYRkEdlsgzfDuuN3zI6blQPQ7dLUoz8eJRdM4ju3xKWRxIJCjCJ3LoG_TDa7vgwiY7ijoPDyopREWnRFHsoYHro4V2PbC9Onvs9CZ-XrZUtyOJe-lKx41oWcpbmQQxsYWPZWKq-5aBkmp0PWZjwqRxHrS9W3KZaNnzPigVZM5ymOMW_AkyQsJvfdFC7iWtbE-vnszNkk0K78bHQjrdXiDjwrNNZ6cugq64db0CW7ySOVzPPRbSJmbf8da74jTQryRN6vzIj3XEkPHgXJ1Frc7cTwkeEyu58GBf6dXAnexubiRtp4TkU_YfGki-FhgRk1DZmg1taUI2tNM2gOjVOOw__evLeoSg40zfTjOr0bbkTTQNNI1OYLQ9vfvtijkhkJEzE_U6_8ZUie9VgGJRpB3HZYqG8xqdy3FXj1dgqhISZw1VJwTownyz-P21EwDWFfXxtbPMM4x2zZ9eOGy0shrr6TR8_8zLI8CnSVAT0ZtY7py3CSZMGLfjwi1z8vHCdZq6811ca7wscnu031l0_CwKJHYTtD4cTiltV0_fLm28tdaGcsXgnSRL-fs9kxw9XhDh5B-jzi416Kt6_e2VuBeqauoxvrVnKu1KHhfxtjVx-AAAAAAAAAAAAAAA"
+        "sig": "OVTwBXLcrEjS8z-v93jScuKFlLeEMoYPNQQnBpvEv_S9nFIBz2gcsJWNqs1aGUovh3giPFJ-xiKNPrmVQNicRE8CenmxCak6z8GvcbqadtGy8lCMuHO4rsH67O3QryGDworuWRVU3PMLs7OmGC2OHaPQ65OsQ8GkTF2YbAkYTyfSbNpH18gVWIqUn3tc1kKCulvsSEODb0nhSrPkstgiza_BFqT5KZNNww6cplwb-l0lTCjd2E5hyGJo0r2EpZniY1noIoiDUqMG30Xe9AraInhjHKGezfP0j4TRSVULLGB4sM2iJOjqFql-D_aWIfXGrlBwZ1SE7zQwDgbL-ma5KtQc0b6xqP7jBEzM9zpj8vhNIgnOZZRBHBTOCS79So1k5wSDO0w3nrONxRI67EmSd8zx1EWtL0t_p8CgpNLnFFaTV-nF90pK6pUK6C5SWdYV0m4eon1NUNw_SZhkymwhhpZtY3rF1wY2dHq3mXyiotDa1YuLNGLzJgGzs3ylsTMnJnAtSBkxgfV4aV3rFpvv4ye-Yamn65GFBhJx6E1vEa-XQr9d_4yxd4Q6yo96qclEGXhQqTgIq8afYbVGCQYmUN3isq_zzBXaLkHSNKeAttShFSRiaXi60RdUlRlmBt34Nt8e1-uPuKsyiNQhI18RI2jaFfcp70I-LG8zmYtr-dqiGu_1d24K24RGIQiO9MIXJozeIpFdS0_6UbvLSzT57fMpjsarWPljNhA2zOtuYtr4dttjNmjeyHvSR23rho1sI4nW8gFKl0LV9GN1L7FNTOzt9rLGCS_9CHK6lKRInzUQOw2tpU1JLktR-ED7jMGkG0xiIVixZCLwj6VDr8Fa8RqWnSyFbJlNaebISRbrjAAAAAAAAAAAAAAA"
       },
       "expected": {
         "status": 201,
         "body": {
-          "id": "bafkreihttfz6ao2lsvmuwmjhihxhn7tibvn557hpkls5e3omlyi6zzstrm"
+          "id": "bafkreidviyiewkiisp2kb36ja3rh6fi7d4zvox4uwhprgmknwtieznpjgy"
         }
       }
     },

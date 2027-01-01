@@ -134,6 +134,22 @@ impl Scheduled {
     }
 }
 
+/// What's held of a request with `definitions`, as requests were until draft
+/// 49cbf6d, with the `definition` they have now.
+pub(super) fn with_one_definition(value: &[u8]) -> Option<String> {
+    let mut held = Scheduled::decode(value)?;
+    let kind = held.text("kind").to_owned();
+    let Value::Object(request) = &mut held.request else {
+        return None;
+    };
+    let Some(Value::Array(all)) = request.remove("definitions") else {
+        return None;
+    };
+    let own = all.into_iter().find(|d| ankh::cid::of(d) == kind)?;
+    request.insert("definition".into(), own);
+    Some(held.encode())
+}
+
 fn held_key(identity: &str, id: &str) -> Option<Vec<u8>> {
     Some([&b"s"[..], &keys::hash(&[identity.as_bytes()]), &id_key(id)?].concat())
 }
@@ -278,12 +294,8 @@ impl Write<'_, '_> {
             };
             for s in self.view().scheduled_of(who)? {
                 let sent = Publish::parse(s.request.clone(), &|id| self.view().kind(id));
-                let kind = sent
-                    .as_ref()
-                    .ok()
-                    .and_then(|sent| sent.kinds.get(sent.record.kind()));
-                if let (Ok(sent), Some(kind)) = (&sent, kind)
-                    && rules::cancels(who, &sent.record, kind)
+                if let Ok(sent) = &sent
+                    && rules::cancels(who, &sent.record, &sent.kind)
                 {
                     over.push(s);
                 }

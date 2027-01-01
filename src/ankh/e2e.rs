@@ -125,17 +125,7 @@ fn request(record: Value) -> String {
         None if kind == super::follows::FOLLOW => follows::follow_kind(),
         None => note(),
     };
-    // What's deleted here by its address is a follow.
-    let addresses = record.get("body").and_then(|b| b.get("addresses"));
-    let more = addresses.map(|_| follows::follow_kind());
-    Value::from(object([
-        ("record", record),
-        (
-            "definitions",
-            Value::Array([definition].into_iter().chain(more).collect()),
-        ),
-    ]))
-    .canonical()
+    Value::from(object([("record", record), ("definition", definition)])).canonical()
 }
 
 /// Where each relay is, by its host: they reach each other there.

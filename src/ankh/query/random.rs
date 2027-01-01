@@ -126,7 +126,7 @@ fn make(r: &mut Random, records: usize) -> Made {
                 record.insert("sig".into(), "AAAA".into());
                 let request = answer::object([
                     ("record", record.into()),
-                    ("definitions", Value::Array(vec![definitions[k].clone()])),
+                    ("definition", definitions[k].clone()),
                 ]);
                 Sent::parse(request.into(), None, &|_| None)
                     .unwrap_or_else(|e| panic!("{}", e.message))
