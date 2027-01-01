@@ -6,7 +6,7 @@ mod stream;
 use std::collections::HashMap;
 use std::io::Read;
 use std::net::IpAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use ankh::auth::{Request as Asked, Token, operation};
@@ -365,9 +365,17 @@ struct Head {
     headers: HeaderMap,
     /// The client's address.
     ip: IpAddr,
+    /// When all of its body had come.
+    body_came: OnceLock<Instant>,
 }
 
 impl Head {
+    /// Since when it could be answered, if that was begun at `start`: what its
+    /// body took to come isn't of the relay's time.
+    fn since(&self, start: Instant) -> Instant {
+        self.body_came.get().copied().unwrap_or(start)
+    }
+
     fn text(&self, name: HeaderName) -> Option<&str> {
         self.headers.get(name).and_then(|v| v.to_str().ok())
     }
@@ -561,6 +569,7 @@ impl Ankh {
             search: parts.uri.query().map(str::to_owned),
             headers: parts.headers,
             ip,
+            body_came: OnceLock::new(),
         };
         if head.method == Method::OPTIONS {
             return preflight();
@@ -970,6 +979,7 @@ impl Ankh {
                     "the request's body took too long",
                 )
             })??;
+        let _ = head.body_came.set(Instant::now());
         if let Some(encoding) = encoding {
             // One at a time for each core: a small one can become a large one.
             out = self
@@ -1115,7 +1125,7 @@ impl Ankh {
             None => self.store.write(move |w| w.publish(&sent)).await,
         };
         let taken = out?;
-        METRICS.ankh_publishes.since(start);
+        METRICS.ankh_publishes.since(head.since(start));
         let (status, body) = answer::taken(&id, unindexed, &Ok(taken));
         let mut answer = Answer::new(
             StatusCode::from_u16(status).map_err(anyhow::Error::from)?,
@@ -1151,7 +1161,7 @@ impl Ankh {
             reads.read(|view| view.page(&query, identity.as_deref(), after.as_deref(), &bounds))
         };
         let page = self.answer(asked, page, |page| page.found).await?;
-        METRICS.ankh_queries.since(start);
+        METRICS.ankh_queries.since(head.since(start));
         // A record by its id alone changes only as it expires, or is deleted
         // (07 §1.5).
         let one = value.as_object().is_some_and(|q| {
@@ -1206,7 +1216,7 @@ impl Ankh {
                 found(count).unwrap_or(0) as usize
             })
             .await?;
-        METRICS.ankh_counts.since(start);
+        METRICS.ankh_counts.since(head.since(start));
         Ok(Answer::new(StatusCode::OK, count, "count").with(header::CACHE_CONTROL, cache))
     }
 
