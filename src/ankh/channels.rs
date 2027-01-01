@@ -203,12 +203,23 @@ impl Shared {
         self.open.lock().expect("unpoisoned")
     }
 
-    /// Count what was passed on of what someone sent. If all channels together
-    /// passed on more than they may, it says how long it is until they may more.
-    fn passed(&self, bytes: u64, now: Instant) -> Option<Duration> {
+    /// Count what a channel passed on of what someone sent, and say how long
+    /// they have to wait, if they do: until all channels together may pass on
+    /// more, or this one has some of its share left, whichever is first. So one
+    /// that takes less than its share isn't slowed by those that take more.
+    fn passed(&self, bytes: u64, share: &mut Left, now: Instant) -> Option<Duration> {
         let (rate, left) = self.may_pass.as_ref().filter(|_| bytes > 0)?;
+        let bytes = bytes as usize;
         let mut left = left.lock().expect("unpoisoned");
-        left.overdraw(bytes as usize, *rate, now)
+        // What it takes while there's enough for all isn't of its share.
+        let all = left.overdraw(bytes, *rate, now)?;
+        drop(left);
+        let channels = self.open().len().max(1) as f64;
+        let each = Rate {
+            a_second: rate.a_second / channels,
+            at_once: rate.at_once / channels,
+        };
+        share.overdraw(bytes, each, now).map(|own| own.min(all))
     }
 
     /// Those at a channel's door, to take in.
@@ -284,9 +295,9 @@ impl Channels {
         let at_once = (a_second * BURST).max(MAX_MESSAGE as f64);
         let may_pass = settings.max_total_bits_per_second.map(|bits| {
             let a_second = bits as f64 / 8.0;
-            let at_once = a_second * BURST;
-            let rate = Rate { a_second, at_once };
-            (rate, Mutex::new(Left::full(rate, Instant::now())))
+            let at_once = a_second;
+            let left = Mutex::new(Left::full(Instant::now()));
+            (Rate { a_second, at_once }, left)
         });
         let stop = stop.child_token();
         let guard = stop.clone().drop_guard();

@@ -535,9 +535,8 @@ async fn nobody_sends_more_than_they_may() {
 async fn all_together_send_no_more_than_they_may() {
     let hall = Hall::open(|s| {
         s.max_bits_per_second = 8_000_000_000;
-        // 1 MB a second, and twice that at once.
+        // 1 MB a second, and as much at once.
         s.max_total_bits_per_second = Some(8_000_000);
-        s.heartbeat = Duration::from_millis(100);
     })
     .await;
     let mut a = hall.join(ROOM).await;
@@ -552,7 +551,6 @@ async fn all_together_send_no_more_than_they_may() {
         let mut heard = 0;
         while heard < 30 {
             match friend.hears().await {
-                Ping => friend.sends(&frame(0x80 | ws::PONG, b"")).await,
                 Joined(3) => {}
                 other => {
                     assert_eq!(other, said(1, &[heard; 50_000]));
@@ -562,8 +560,164 @@ async fn all_together_send_no_more_than_they_may() {
         }
     };
     tokio::join!(says, hears(&mut b), hears(&mut c));
-    // 3 MB, of which the last half may have been read before it was counted.
+    // 3 MB. One could be sent at once, and one more as the channel's share, and
+    // the last half may have been read before it was counted.
     assert!(start.elapsed() > Duration::from_millis(400));
+}
+
+/// The same by a clock of the test's own. Of 100 channels, 96 take nothing, and
+/// one less than its share. In the others one, four and eight people say all
+/// they can.
+#[test]
+fn what_all_may_send_is_shared() {
+    let settings = Settings {
+        // 1,000 bytes a millisecond.
+        max_total_bits_per_second: Some(8_000_000),
+        ..Settings::default()
+    };
+    let channels = Channels::start(settings, &CancellationToken::new()).unwrap();
+    let (shared, start) = (&channels.shared, Instant::now());
+    for channel in 0..100 {
+        let open = Open {
+            bells: Arc::default(),
+            opener: Client::Tor(0),
+            arriving: Vec::new(),
+            people: 1,
+            given: 1,
+        };
+        shared.open().insert([channel; 32], open);
+    }
+    let mut shares = [(); 4].map(|()| channel::Left::full(start));
+    // Whose channel it is, and until when they wait.
+    let mut people = [0, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3].map(|c| (c, start));
+    let mut passed = [0; 4];
+    for ms in 0..60_000 {
+        // At first the one is alone, and takes nearly all there is.
+        let alone = ms < 10_000;
+        if ms == 10_000 {
+            passed = [0; 4];
+        }
+        let now = start + Duration::from_millis(ms);
+        for (channel, waits) in &mut people {
+            let says = match (*channel, alone) {
+                (0, true) => 900,
+                (0, false) => 8,
+                (_, true) => continue,
+                (_, false) => 50_000,
+            };
+            if *waits > now {
+                continue;
+            }
+            passed[*channel] += says;
+            if let Some(wait) = shared.passed(says, &mut shares[*channel], now) {
+                assert_ne!(*channel, 0, "it waits after {ms} ms");
+                *waits = now + wait;
+            }
+        }
+    }
+    // All there is in 50 seconds, and what may be sent at once: a second's worth,
+    // as much in shares, and once what everyone says.
+    let all = passed.iter().sum::<u64>();
+    assert!((50_000_000..52_700_000).contains(&all), "{passed:?}");
+    // Of what the one leaves, whoever says all they can gets as much as any.
+    for (channel, people) in [(1, 1), (2, 4), (3, 8)] {
+        assert!(passed[channel] > people * 3_800_000, "{passed:?}");
+    }
+}
+
+/// However much is said elsewhere, it doesn't slow a channel that takes less
+/// than its share.
+#[tokio::test]
+async fn what_others_take_slows_only_them() {
+    let hall = Hall::open(|s| {
+        s.max_bits_per_second = 8_000_000_000;
+        s.max_total_bits_per_second = Some(8_000_000);
+    })
+    .await;
+    let mut crowd = tokio::task::JoinSet::new();
+    for _ in 0..8 {
+        let Friend { mut mouth, mut ear } = hall.join(ROOM).await;
+        let shout = frame(BINARY, &live::send(SHOT, &[], &[0; 60_000]).unwrap());
+        crowd.spawn(async move { while mouth.write_all(&shout).await.is_ok() {} });
+        crowd.spawn(async move { while ear.hears().await != Gone {} });
+    }
+    let (mut a, mut b) = (hall.join(ELSEWHERE).await, hall.join(ELSEWHERE).await);
+    assert_eq!(a.hears().await, Joined(2));
+    // By now they wait for seconds, as what each says goes to seven.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let start = Instant::now();
+    for i in 0..50 {
+        a.says(SHOT, &[], &[i; 100]).await;
+        assert_eq!(b.hears().await, said(1, &[i; 100]));
+    }
+    assert!(start.elapsed() < Duration::from_secs(1));
+}
+
+/// Someone isn't taken for gone while nothing of them is read, as they sent far
+/// more than they may.
+#[tokio::test]
+async fn whoever_isnt_read_hasnt_gone() {
+    let hall = Hall::open(|s| {
+        // 4 MB are read at once, and then 4,000 bytes a second.
+        s.max_bits_per_second = 8_000;
+        s.heartbeat = Duration::from_millis(200);
+    })
+    .await;
+    let Friend { mut mouth, mut ear } = hall.join(ROOM).await;
+    let talk = frame(BINARY, &live::send(LOOK, &[], &[0; 50_000]).unwrap());
+    let talks = async {
+        loop {
+            mouth.write_all(&talk).await.unwrap();
+        }
+    };
+    let hears = async {
+        for _ in 0..8 {
+            assert_eq!(ear.hears().await, Ping);
+        }
+    };
+    tokio::select! {
+        () = talks => {}
+        () = hears => {}
+    }
+}
+
+/// Nor while they take what waits for them, however slowly, and say nothing:
+/// what they'd answer comes after it.
+#[tokio::test]
+async fn whoever_takes_what_waits_hasnt_gone() {
+    let hall = Hall::open(|s| s.heartbeat = Duration::from_millis(250)).await;
+    let (mut a, mut b) = (hall.join(ROOM).await, hall.join(ROOM).await);
+    let says = async {
+        for i in 0..6 {
+            a.says(SHOT, &[], &[i; 50_000]).await;
+        }
+        loop {
+            if a.hears().await == Ping {
+                a.sends(&frame(0x80 | ws::PONG, b"")).await;
+            }
+        }
+    };
+    let hears = async {
+        let mut heard = 0;
+        while heard < 6 {
+            match b.ear.take() {
+                Some(Ping) => {}
+                Some(got) => {
+                    assert_eq!(got, said(1, &[heard; 50_000]));
+                    heard += 1;
+                }
+                None => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                    let n = b.ear.socket.read_buf(&mut b.ear.read).await.unwrap();
+                    assert!(n > 0, "it's closed after {heard}");
+                }
+            }
+        }
+    };
+    tokio::select! {
+        () = says => {}
+        () = hears => {}
+    }
 }
 
 /// Someone who reads nothing for a while gets, once they do, all that has to

@@ -194,6 +194,8 @@ pub(super) struct Outgoing {
     len: usize,
     /// Whether what's between, as TLS, has more to send.
     unflushed: bool,
+    /// Whether any of it was sent since this was last looked at.
+    pub moves: bool,
 }
 
 impl Outgoing {
@@ -271,6 +273,7 @@ impl Outgoing {
             let n = ready!(poll_write(socket, cx, &slices))?;
             drop(slices);
             self.advance(n);
+            self.moves = true;
         }
         self.frames.shrink_to(64);
         self.poll_flush(socket, cx)
