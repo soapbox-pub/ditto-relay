@@ -530,6 +530,42 @@ async fn nobody_sends_more_than_they_may() {
     assert_eq!(b.hears().await, Said(3, None, large));
 }
 
+/// Past what all may send together, nothing is lost, but it takes longer.
+#[tokio::test]
+async fn all_together_send_no_more_than_they_may() {
+    let hall = Hall::open(|s| {
+        s.max_bits_per_second = 8_000_000_000;
+        // 1 MB a second, and twice that at once.
+        s.max_total_bits_per_second = Some(8_000_000);
+        s.heartbeat = Duration::from_millis(100);
+    })
+    .await;
+    let mut a = hall.join(ROOM).await;
+    let (mut b, mut c) = (hall.join(ROOM).await, hall.join(ROOM).await);
+    let start = Instant::now();
+    let says = async {
+        for i in 0..30 {
+            a.says(SHOT, &[], &[i; 50_000]).await;
+        }
+    };
+    let hears = async |friend: &mut Friend| {
+        let mut heard = 0;
+        while heard < 30 {
+            match friend.hears().await {
+                Ping => friend.sends(&frame(0x80 | ws::PONG, b"")).await,
+                Joined(3) => {}
+                other => {
+                    assert_eq!(other, said(1, &[heard; 50_000]));
+                    heard += 1;
+                }
+            }
+        }
+    };
+    tokio::join!(says, hears(&mut b), hears(&mut c));
+    // 3 MB, of which the last half may have been read before it was counted.
+    assert!(start.elapsed() > Duration::from_millis(400));
+}
+
 /// Someone who reads nothing for a while gets, once they do, all that has to
 /// arrive, and what matters more of the rest.
 #[tokio::test]

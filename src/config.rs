@@ -401,6 +401,7 @@ struct AnkhLiveFile {
     enabled: Option<bool>,
     max_people: Option<usize>,
     max_bits_per_second: Option<u64>,
+    max_total_bits_per_second: Option<u64>,
     max_minutes: Option<u64>,
     max_channels: Option<usize>,
     max_buffered: Option<usize>,
@@ -420,6 +421,7 @@ impl AnkhLiveFile {
             max_bits_per_second: self
                 .max_bits_per_second
                 .unwrap_or(given.max_bits_per_second),
+            max_total_bits_per_second: self.max_total_bits_per_second,
             lasts: self
                 .max_minutes
                 .map_or(given.lasts, |m| Duration::from_secs(m.saturating_mul(60))),
@@ -436,8 +438,10 @@ impl AnkhLiveFile {
             (2..=most).contains(&live.max_people),
             "max_people must be from 2 to {most}"
         );
+        let total = live.max_total_bits_per_second;
         for (name, value, most) in [
             ("max_bits_per_second", live.max_bits_per_second, 1 << 40),
+            ("max_total_bits_per_second", total.unwrap_or(1), 1 << 40),
             ("max_minutes", live.minutes(), 525_600),
             ("max_channels", live.max_channels as u64, 1_000_000),
         ] {
@@ -1177,6 +1181,9 @@ impl Config {
             if let Some(l) = &a.live {
                 live.insert("max_people".into(), int(l.max_people as u64));
                 live.insert("max_bits_per_second".into(), int(l.max_bits_per_second));
+                if let Some(bits) = l.max_total_bits_per_second {
+                    live.insert("max_total_bits_per_second".into(), int(bits));
+                }
                 live.insert("max_minutes".into(), int(l.minutes()));
                 live.insert("max_channels".into(), int(l.max_channels as u64));
                 live.insert("max_buffered".into(), int(l.max_buffered as u64));
@@ -1361,6 +1368,7 @@ mod tests {
             "[ankh.live]\nmax_people = 1",
             "[ankh.live]\nmax_people = 257",
             "[ankh.live]\nmax_bits_per_second = 0",
+            "[ankh.live]\nmax_total_bits_per_second = 0",
             "[ankh.live]\nmax_minutes = 0",
             "[ankh.live]\nmax_buffered = 1000",
             "[ankh.live]\nauthors = [\"someone\"]",

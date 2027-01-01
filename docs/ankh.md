@@ -163,16 +163,19 @@ need only know where it is.
 
 **What someone sends, the relay sends to everyone else there**, so a channel of 32 who each
 send all they may, 4 Mbit/s, takes 4 Gbit/s of the relay's. Anyone can open one, unless the
-rules name people in `authors`. On a relay that others can reach, consider this:
+rules name people in `authors`. On a relay that others can reach, say how much of your
+connection they may take, and perhaps who may open one:
 
 ```toml
 [ankh.live]
 enabled = true
-authors = ["did:key:u…"]         # only these open channels, and anyone they ask joins
-max_people = 16
-max_bits_per_second = 1000000    # for each
-max_channels = 100
+max_total_bits_per_second = 300000000    # for all channels together
+authors = ["did:key:u…"]                 # only these open channels, and anyone they ask joins
 ```
+
+Past that total, whoever sends isn't read until there's room again, so that everyone slows
+down and nothing is lost. `max_people`, `max_bits_per_second`, for each of them, and
+`max_channels` limit it further.
 
 - **Each message takes little**: no signature is checked, nothing is written, and what several
   people say at once goes out in one piece. The relay gives channels up to four threads of their

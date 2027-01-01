@@ -29,7 +29,8 @@ it is tagged.
   `[ankh.live]`: a game's moves, voice or video, encrypted among up to 32
   people, which the relay passes on over WebSockets at `/live` and doesn't
   keep. They're off by default, as what each sends goes to everyone else
-  there; `authors` says who may open one.
+  there; `authors` says who may open one, and `max_total_bits_per_second`
+  how much of your connection they may take.
 - WebSockets are read and written as the TCP streams they are. Since 2.5.2
   each went through a lock and two wrappers of the HTTP server's, as the
   relay looked for the stream in the wrong one.

@@ -18,7 +18,7 @@ use std::future::poll_fn;
 use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ankh::json::Value;
 use ankh::live::{self, Locator, MAX_MESSAGE, MAX_NUMBER, MAX_STEP};
@@ -33,7 +33,7 @@ use super::answer::{self, object};
 use super::store::{Fail, Result, refuse};
 use crate::relay::throttle::Client;
 use crate::relay::ws::{self, Socket, Stream};
-use channel::{Bells, Channel, DOOR, Rate, STOPPING, closing, hang_up};
+use channel::{Bells, Channel, DOOR, Left, Rate, STOPPING, closing, hang_up};
 use wire::{End, Heard, Incoming, MAX_WAITING};
 
 /// The most that can be in a channel, whatever it's set to.
@@ -56,6 +56,8 @@ pub struct Settings {
     pub max_people: usize,
     /// What each may send.
     pub max_bits_per_second: u64,
+    /// What may be passed on in all channels together, if that's limited.
+    pub max_total_bits_per_second: Option<u64>,
     /// How long one may last.
     pub lasts: Duration,
     pub max_channels: usize,
@@ -73,6 +75,7 @@ impl Default for Settings {
         Settings {
             max_people: 32,
             max_bits_per_second: 4_000_000,
+            max_total_bits_per_second: None,
             lasts: Duration::from_secs(240 * 60),
             max_channels: 1_000,
             max_buffered: 256 << 20,
@@ -186,6 +189,8 @@ struct Shared {
     settings: Settings,
     may_send: Rate,
     may_read: Rate,
+    /// What may be passed on in all channels together, and what's left of it.
+    may_pass: Option<(Rate, Mutex<Left>)>,
     open: Mutex<HashMap<Locator, Open>>,
     held: Held,
     stop: CancellationToken,
@@ -196,6 +201,14 @@ struct Shared {
 impl Shared {
     fn open(&self) -> MutexGuard<'_, HashMap<Locator, Open>> {
         self.open.lock().expect("unpoisoned")
+    }
+
+    /// Count what was passed on of what someone sent. If all channels together
+    /// passed on more than they may, it says how long it is until they may more.
+    fn passed(&self, bytes: u64, now: Instant) -> Option<Duration> {
+        let (rate, left) = self.may_pass.as_ref().filter(|_| bytes > 0)?;
+        let mut left = left.lock().expect("unpoisoned");
+        left.overdraw(bytes as usize, *rate, now)
     }
 
     /// Those at a channel's door, to take in.
@@ -269,6 +282,12 @@ impl Channels {
         // However little one may send, the largest message can be sent once in
         // a while (15 §6.1).
         let at_once = (a_second * BURST).max(MAX_MESSAGE as f64);
+        let may_pass = settings.max_total_bits_per_second.map(|bits| {
+            let a_second = bits as f64 / 8.0;
+            let at_once = a_second * BURST;
+            let rate = Rate { a_second, at_once };
+            (rate, Mutex::new(Left::full(rate, Instant::now())))
+        });
         let stop = stop.child_token();
         let guard = stop.clone().drop_guard();
         let shared = Arc::new(Shared {
@@ -277,6 +296,7 @@ impl Channels {
                 a_second: a_second * READ,
                 at_once: at_once * READ,
             },
+            may_pass,
             open: Mutex::default(),
             held: Held {
                 bytes: AtomicUsize::new(0),

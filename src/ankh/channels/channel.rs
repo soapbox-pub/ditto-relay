@@ -319,16 +319,24 @@ pub(super) struct Rate {
 }
 
 /// What's left to someone of a [`Rate`], and when that was so.
-struct Left {
+pub(super) struct Left {
     bytes: f64,
     at: Instant,
 }
 
 impl Left {
+    pub fn full(rate: Rate, now: Instant) -> Left {
+        Left {
+            bytes: rate.at_once,
+            at: now,
+        }
+    }
+
     fn refill(&mut self, rate: Rate, now: Instant) {
         let passed = now.saturating_duration_since(self.at).as_secs_f64();
         self.bytes = (self.bytes + passed * rate.a_second).min(rate.at_once);
-        self.at = now;
+        // Of what channels share, another may have been here since.
+        self.at = self.at.max(now);
     }
 
     /// Takes so many, if there are.
@@ -343,7 +351,7 @@ impl Left {
 
     /// Takes so many, and if that's more than there are, says how long it is
     /// until there are any.
-    fn overdraw(&mut self, bytes: usize, rate: Rate, now: Instant) -> Option<Duration> {
+    pub fn overdraw(&mut self, bytes: usize, rate: Rate, now: Instant) -> Option<Duration> {
         self.refill(rate, now);
         self.bytes -= bytes as f64;
         (self.bytes < 0.0).then(|| Duration::from_secs_f64(-self.bytes / rate.a_second))
@@ -720,10 +728,6 @@ impl Channel {
             batch.say(&live::joined(number), self.roster.there);
             self.roster.add(number, place);
             incoming.max = MAX_MESSAGE;
-            let full = |rate: Rate| Left {
-                bytes: rate.at_once,
-                at: round.now,
-            };
             let member = Member {
                 place,
                 number,
@@ -731,8 +735,8 @@ impl Channel {
                 bell: self.bells.bell(place),
                 incoming,
                 outgoing: Outgoing::default(),
-                may_send: full(self.shared.may_send),
-                may_read: full(self.shared.may_read),
+                may_send: Left::full(self.shared.may_send, round.now),
+                may_read: Left::full(self.shared.may_read, round.now),
                 paused: None,
                 heard: true,
                 holds: 0,
@@ -761,7 +765,11 @@ impl Channel {
             done = sent.map_pending(Ok(()));
         }
         if done.is_ok() && member.paused.is_none() {
+            let before = round.tally.bytes;
             done = member.listen(space, &self.roster, round, &self.shared);
+            // That slows down whoever sends, and loses nothing.
+            let wait = self.shared.passed(round.tally.bytes - before, round.now);
+            member.paused = member.paused.max(wait.map(|wait| round.now + wait));
             if member.paused.is_some() {
                 self.paused.add(place);
                 self.bells.ring(CLOCK);
@@ -814,6 +822,8 @@ impl Channel {
             self.beat = now + self.shared.settings.heartbeat;
             for place in self.roster.there.iter() {
                 let member = self.members[place].as_mut();
+                // Of those who are paused, nothing could be heard.
+                let member = member.filter(|m| m.paused.is_none());
                 if member.is_some_and(|m| !std::mem::take(&mut m.heard)) {
                     self.dismiss(place, End::Gone, round.batch);
                 }

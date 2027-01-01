@@ -402,6 +402,10 @@ url = "wss://relay.example.com/"
 # The most that each may send.
 #max_bits_per_second = 4000000
 
+# The most that the relay sends, for all channels together: past it they slow
+# down. Without it, nothing limits that but your connection.
+#max_total_bits_per_second = 500000000
+
 # How long a channel may last.
 #max_minutes = 240
 
