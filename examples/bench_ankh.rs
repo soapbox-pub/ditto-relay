@@ -10,7 +10,9 @@
 //! told, always the same ones, and writes the queries to time in
 //! `DIR/queries.jsonl`: those that Ditto makes, and some that are hard.
 //! `run` times them on the store itself, or those with `NAME` in their name,
-//! then what arrives for open streams. `http` asks them of a relay with
+//! then what arrives for open streams, and says how many instructions one
+//! took, in thousands: what else the machine does hardly changes that, so
+//! it's what to compare two builds by. `http` asks them of a relay with
 //! `data_dir = DIR`.
 //!
 //! What's made has signatures that aren't any, as storing takes them to be
@@ -37,6 +39,10 @@ use ditto_relay::ankh::rules::{Rules, Sent};
 use ditto_relay::ankh::store::{Fail, Store, system_clock};
 use ditto_relay::capture;
 use serde_json::json;
+
+mod counter;
+
+use counter::Counter;
 
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -649,9 +655,11 @@ fn answer(store: &Arc<Store>, path: &str, query: &Value, bounds: &Bounds) -> Res
 fn run(dir: &Path, only: &str) -> anyhow::Result<()> {
     let store = open(dir)?;
     let bounds = Bounds::default();
+    let counter = Counter::of(0);
+    let instructions = || counter.as_ref().map_or(0, Counter::read);
     println!(
-        "{:>9} {:>9} {:>9} {:>9} {:>7}  query",
-        "p50 ms", "p99 ms", "max ms", "read", "found"
+        "{:>9} {:>9} {:>9} {:>9} {:>9} {:>7}  query",
+        "p50 ms", "p99 ms", "max ms", "instr k", "read", "found"
     );
     for case in cases(dir)?.iter().filter(|c| c.name.contains(only)) {
         // Once untimed, as a relay's memory has what's asked often.
@@ -661,6 +669,7 @@ fn run(dir: &Path, only: &str) -> anyhow::Result<()> {
         let mut took = Vec::new();
         let (mut found, mut refused) = (0, None);
         let read = capture::examined_here();
+        let ran = instructions();
         let start = Instant::now();
         while took.len() < case.queries.len()
             || (took.len() < 500 && start.elapsed() < Duration::from_secs(2))
@@ -674,13 +683,15 @@ fn run(dir: &Path, only: &str) -> anyhow::Result<()> {
                 took.push(began.elapsed());
             }
         }
+        let ran = instructions() - ran;
         let n = took.len() as f64;
         took.sort_unstable();
         println!(
-            "{:>9.3} {:>9.3} {:>9.3} {:>9.0} {:>7.0}  {}{}",
+            "{:>9.3} {:>9.3} {:>9.3} {:>9.0} {:>9.0} {:>7.0}  {}{}",
             quantile(&took, 0.5),
             quantile(&took, 0.99),
             quantile(&took, 1.0),
+            ran as f64 / n / 1e3,
             (capture::examined_here() - read) as f64 / n,
             found as f64 / n,
             case.name,

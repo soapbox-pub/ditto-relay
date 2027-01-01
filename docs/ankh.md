@@ -35,6 +35,9 @@ aren't in it yet, the branch `live-channels` at `cdcbee2`.
 - **The onion.** With [Tor](../README.md#tor) on, only Nostr is served there.
 - Rules that keep records for a time (`keep`), and challenges by a web page (`url`).
 - WebTransport for live channels, which go over WebSockets alone.
+- Queries that take reading more than 50,000 records at once, such as what matches best of
+  a word that most records have, and searches for more than 1,000 words. Their answer is
+  `unsupported`.
 
 ## Settings
 

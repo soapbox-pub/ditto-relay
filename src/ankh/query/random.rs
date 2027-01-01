@@ -45,6 +45,7 @@ const KINDS: [&str; 2] = [
         "plain":{"type":"string","max":20}}}}"#,
     r#"{"name":"random-page","slot":{"type":"string","max":20},"body":{"type":"object","fields":{
         "title":{"type":"string","max":100,"index":["exact","autocomplete","text"]},
+        "notes":{"type":"array","max":3,"of":{"type":"string","max":100},"index":["text"]},
         "tags":{"type":"array","max":8,"of":{"type":"string","max":20},"index":["exact"]},
         "stars":{"type":"integer","index":["exact","sort"]}}}}"#,
 ];
@@ -60,10 +61,34 @@ struct Made {
 const START: i64 = 1_760_000_000_000;
 
 fn texts_of(r: &mut Random, n: usize) -> String {
-    (0..1 + r.below(n))
-        .map(|_| *r.of(&WORDS))
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut out = String::new();
+    for _ in 0..1 + r.below(n) {
+        let word = *r.of(&WORDS);
+        out += &if r.one_in(5) {
+            word.to_uppercase()
+        } else {
+            word.to_owned()
+        };
+        out += *r.of(&[" ", " ", " ", ", ", "-", " é", "\"\n"]);
+    }
+    out.trim_end().to_owned()
+}
+
+/// What to search for: a word or more, perhaps in a row, and perhaps others
+/// left out.
+fn search(r: &mut Random) -> String {
+    let mut terms = Vec::new();
+    for i in 0..1 + r.below(3) {
+        let words = [*r.of(&WORDS), *r.of(&WORDS)];
+        let term = match r.below(5) {
+            0 => format!("\"{}\"", words.join(" ")),
+            1 => words.join("-"),
+            _ => words[0].to_owned(),
+        };
+        let minus = if i > 0 && r.one_in(3) { "-" } else { "" };
+        terms.push(format!("{minus}{term}"));
+    }
+    terms.join(" ")
 }
 
 fn make(r: &mut Random, records: usize) -> Made {
@@ -117,6 +142,10 @@ impl Made {
             body.insert("stars".into(), Value::Integer(r.below(12) as i64));
         }
         body.insert(["text", "title"][k].into(), texts_of(r, 6).into());
+        if k == 1 && r.one_in(4) {
+            let notes: Vec<Value> = (0..1 + r.below(3)).map(|_| texts_of(r, 3).into()).collect();
+            body.insert("notes".into(), notes.into());
+        }
         // Few enough times that many are at the same one.
         let at = START + r.below(records / 2 + 1) as i64 * 1_000;
         // Mostly the first author's.
@@ -217,10 +246,7 @@ impl Made {
                     (*r.of(&["ri", "del", "stone b", "a"])).into(),
                 )]),
             ),
-            10 => (
-                "$text",
-                format!("{}{}", r.of(&["", "-reed "]), r.of(&WORDS)).into(),
-            ),
+            10 => ("$text", search(r).into()),
             _ => (
                 *r.of(&["body.tags", "body.stars", "slot"]),
                 ops(vec![("$exists", Value::Bool(r.one_in(2)))]),
@@ -268,7 +294,16 @@ impl Made {
     }
 
     fn query(&self, r: &mut Random, records: usize) -> Value {
-        let mut filter = self.filter(r, records);
+        let mut filter = if r.one_in(4) {
+            // As people search, which the indexes mostly decide.
+            let mut filter = object([("$text", search(r).into())]);
+            if !r.one_in(3) {
+                filter.insert("kind".into(), r.of(&self.kinds).clone().into());
+            }
+            filter
+        } else {
+            self.filter(r, records)
+        };
         if r.one_in(8) {
             let mut from = self.filter(r, records);
             from.remove("$text");
@@ -481,7 +516,7 @@ fn compare(seed: u64, records: usize, queries: usize) {
 
 #[test]
 fn finds_what_looking_at_everything_does() {
-    compare(0x5eed, 400, 200);
+    compare(0x5eed, 400, 400);
 }
 
 /// Streams that are told what they're filed by say what they would if they

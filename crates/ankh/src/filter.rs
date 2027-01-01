@@ -301,7 +301,11 @@ impl Reading<'_> {
                     if !top {
                         return Err(Error::invalid("$text goes only at the top level of a query's where"));
                     }
-                    Clause::Text(Search::parse(value.as_str().ok_or_else(|| Error::invalid("$text takes a string"))?)?)
+                    let search = Search::parse(value.as_str().ok_or_else(|| Error::invalid("$text takes a string"))?)?;
+                    if search.size() > self.limits.query_values {
+                        return Err(Error::new("unsupported", format!("$text: more than {} words", self.limits.query_values)));
+                    }
+                    Clause::Text(search)
                 }
                 _ if name.starts_with('$') => return Err(refused(name, format!("there's no {name} here"))),
                 path => {
@@ -590,10 +594,9 @@ impl Filter {
     }
 }
 
-/// The words of each of a record's texts that its kind indexes `text`.
-pub fn texts(record: &Record, kind: &Kind) -> Vec<Vec<String>> {
-    let paths = kind.indexes().iter().filter(|(_, modes)| modes.iter().any(|m| m == "text"));
-    paths.flat_map(|(path, _)| kind.values(record, path)).filter_map(Value::as_str).map(text::words).collect()
+/// A record's texts that its kind indexes `text`.
+pub fn texts<'a>(record: &'a Record, kind: &Kind) -> Vec<&'a str> {
+    kind.texts().iter().flat_map(|path| kind.values(record, path)).filter_map(Value::as_str).collect()
 }
 
 /// The values at a path, through arrays of objects.
@@ -686,7 +689,7 @@ fn decide_ops<'a>(ops: &[Op], field: &Field, values: &[Cow<'a, Value>], d: &Deci
             Op::Only(list) => leaves().next().is_some() && leaves().all(|l| list.has(l)),
             Op::Range(bounds) => leaves().any(|l| bounds.iter().all(|(bound, v)| meets(*bound, l, v))),
             Op::Exists(exists) => leaves().next().is_some() == *exists,
-            Op::Autocomplete(want) => leaves().filter_map(Value::as_str).any(|l| text::starts(&text::words(l), want)),
+            Op::Autocomplete(want) => leaves().filter_map(Value::as_str).any(|l| text::starts(l, want)),
             Op::Not(ops) => return decide_ops(ops, field, values, d).map(|b| !b),
             Op::Unknown(_) => return None,
             Op::Element(filter) => return any(elements().map(|e| if e.as_object().is_some() { filter.decide(d, Some(e)) } else { Some(false) })),

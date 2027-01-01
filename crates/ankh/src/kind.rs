@@ -91,6 +91,8 @@ pub struct Kind {
     scope: Vec<Path>,
     signer: Signer,
     indexes: BTreeMap<String, Vec<String>>,
+    /// Those of them that it indexes `text`.
+    texts: Vec<String>,
     /// Whether a union has a variant that's a `ref`, which no path goes through.
     hides: bool,
 }
@@ -610,11 +612,13 @@ impl Kind {
             scope: scope.unwrap_or_default(),
             signer,
             indexes: BTreeMap::new(),
+            texts: Vec::new(),
             hides: false,
         };
         kind.hides = kind.body.fields.values().any(Type::hides);
         kind.check_members(given)?;
         kind.check_types()?;
+        kind.texts = kind.indexes.keys().filter(|path| kind.is_indexed(path, "text")).cloned().collect();
         Ok(kind)
     }
 
@@ -895,6 +899,11 @@ impl Kind {
 
     pub fn is_indexed(&self, path: &str, mode: &str) -> bool {
         self.indexes.get(path).is_some_and(|modes| modes.iter().any(|m| m == mode))
+    }
+
+    /// The paths that it indexes `text`.
+    pub(crate) fn texts(&self) -> &[String] {
+        &self.texts
     }
 
     /// Whether its records can delete others (03 §6.2).

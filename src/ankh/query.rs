@@ -171,6 +171,19 @@ impl<'t> Hit<'t> {
         Ok(View::select(self.held(view)?, field))
     }
 
+    fn score(&self, view: &View, q: &Prepared) -> Result<i64> {
+        if self.held.get().is_none()
+            && let Some(search) = q.filter.text()
+        {
+            view.spend(SEEK)?;
+            let kind = self.kind.clone().or_else(|| view.kind(self.text.kind()));
+            if let Some(texts) = kind.and_then(|kind| self.text.texts(&kind)) {
+                return Ok(search.score(&texts));
+            }
+        }
+        Ok(View::score(self.held(view)?, q))
+    }
+
     /// What to send of it (08 §6).
     pub fn shape(
         &self,
@@ -219,6 +232,8 @@ pub(super) enum Cond<'q> {
     Range(&'q Field, &'q [(Bound, Scalar)]),
     Exists(&'q Field),
     Autocomplete(&'q Field, &'q [String]),
+    /// One of its texts has this word.
+    Word(&'q str),
     /// It matches one of these.
     Either(&'q [Filter]),
 }
@@ -239,7 +254,11 @@ pub(super) fn conditions<'q>(
                 }
             }
             Clause::Or(filters) => out.push(Cond::Either(filters)),
-            Clause::Text(_) | Clause::Unknown(_) => all = false,
+            Clause::Text(search) => {
+                out.extend(search.required().map(Cond::Word));
+                all &= search.is_by_words();
+            }
+            Clause::Unknown(_) => all = false,
             Clause::On(field, ops) => {
                 for op in ops {
                     let cond = match op {
@@ -363,7 +382,7 @@ impl ByHeader {
                 Some(bounds.map_or(ByHeader::Never, |bounds| ByHeader::Within(number, bounds)))
             }
             Cond::Exists(field) => Number::at(field).map(ByHeader::Has),
-            Cond::Autocomplete(..) | Cond::Either(_) => None,
+            Cond::Autocomplete(..) | Cond::Word(_) | Cond::Either(_) => None,
         }
     }
 
@@ -489,17 +508,20 @@ fn narrowest(all: Vec<Candidate>, any_kind: bool) -> Vec<Candidate> {
     let is_within = |this: &Candidate, other: &Candidate| {
         let covers =
             !other.covers.is_empty() && other.covers.iter().all(|i| this.covers.contains(i));
-        // Words can't be read in any order but one.
-        !this.several && !this.words && (covers || (any_kind && other.always))
+        !this.several && (covers || (any_kind && other.always))
     };
-    let mut out = Vec::<Candidate>::with_capacity(all.len());
-    for candidate in all {
+    // Words, of which there may be many, can't be read in any order but one,
+    // so they don't do instead of others.
+    let (mut words, others): (Vec<_>, Vec<_>) = all.into_iter().partition(|c| c.words);
+    let mut out = Vec::<Candidate>::with_capacity(others.len());
+    for candidate in others {
         if !out.iter().any(|other| is_within(other, &candidate)) {
             out.retain(|other| !is_within(&candidate, other));
             out.push(candidate);
         }
     }
-    out
+    words.extend(out);
+    words
 }
 
 /// The condition on what kind a record is, if there's one and no more.
@@ -791,7 +813,7 @@ impl<'t> View<'t, '_> {
             SortBy::Published => Vec::new(),
             SortBy::Updated => return Ok(tail(Order::Updated).to_vec()),
             SortBy::Seq => return Ok(tail(Order::Seq).to_vec()),
-            SortBy::Score => View::score(hit.held(self)?, q).to_be_bytes().to_vec(),
+            SortBy::Score => hit.score(self, q)?.to_be_bytes().to_vec(),
             SortBy::Body(path) => hit
                 .select(self, &Field::Body(path.clone()))?
                 .first()
@@ -936,7 +958,7 @@ impl<'t> View<'t, '_> {
         conds: &[Cond],
         kinds: Option<&[Arc<Kind>]>,
     ) -> Result<Vec<Candidate>> {
-        let mut out = self.candidates_by(q.filter.text(), conds, kinds)?;
+        let mut out = self.candidates_by(conds, kinds)?;
         for (i, cond) in conds.iter().enumerate() {
             if let Cond::Either(filters) = cond
                 && let Some(candidate) = self.either(q, i, filters, kinds)?
@@ -979,7 +1001,7 @@ impl<'t> View<'t, '_> {
                 (None, Some(own)) => Some(self.listed(own)),
                 (None, None) => None,
             };
-            let candidates = self.candidates_by(None, &conds, kinds.as_deref())?;
+            let candidates = self.candidates_by(&conds, kinds.as_deref())?;
             let mut candidates = narrowest(candidates, kinds.is_none());
             let best = if candidates.len() == 1 {
                 0
@@ -1002,12 +1024,7 @@ impl<'t> View<'t, '_> {
         Ok(Some(out))
     }
 
-    fn candidates_by(
-        &self,
-        text: Option<&ankh::text::Search>,
-        conds: &[Cond],
-        kinds: Option<&[Arc<Kind>]>,
-    ) -> Result<Vec<Candidate>> {
+    fn candidates_by(&self, conds: &[Cond], kinds: Option<&[Arc<Kind>]>) -> Result<Vec<Candidate>> {
         // Those that only a filter naming their kind finds have terms of
         // their own, so where some are named, they're looked up beside the rest.
         let mut places: Vec<Option<&str>> = Vec::new();
@@ -1076,22 +1093,14 @@ impl<'t> View<'t, '_> {
                     let covers = kind.into_iter().chain([i]).collect();
                     self.candidate(many, terms, covers, values.len() > 1)?
                 }
+                Cond::Word(word) if places.len() <= MAX_RUNS => {
+                    let terms = places.iter().map(|p| term(*p, keys::TEXT, word.as_bytes()));
+                    Candidate {
+                        words: true,
+                        ..self.candidate(places.len(), terms, vec![i], false)?
+                    }
+                }
                 _ => continue,
-            });
-        }
-        let words = text
-            .into_iter()
-            .flat_map(|search| &search.terms)
-            .filter(|t| !t.exclude)
-            .flat_map(|t| &t.words)
-            .filter(|_| places.len() <= MAX_RUNS);
-        for word in words {
-            let terms = places.iter().map(|p| term(*p, keys::TEXT, word.as_bytes()));
-            // That they're there is less than what the filter says of them.
-            let candidate = self.candidate(places.len(), terms, Vec::new(), false)?;
-            out.push(Candidate {
-                words: true,
-                ..candidate
             });
         }
         // What's always there to read by.
@@ -1282,7 +1291,7 @@ impl<'t> View<'t, '_> {
         // and may read it, and that it has what it's sorted by.
         let all = all
             && q.accept == Accept::default()
-            && by_time.is_some()
+            && !matches!(q.sort.by, SortBy::Body(_))
             && !kinds.into_iter().flatten().any(|k| keys::is_hidden(k));
         if let Some((these, covers)) = self.these(q, &conds, kinds)? {
             let mut checks = Checks::of(&conds, &covers, all);

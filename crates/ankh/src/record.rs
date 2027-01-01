@@ -412,22 +412,7 @@ impl<'a> Text<'a> {
         let found = match field {
             Field::Header("updated") => json::member(self.0, "updated").or_else(|| json::member(self.0, "published")),
             Field::Header(name) => json::member(self.0, name),
-            Field::Body(path) => {
-                let path = &path["body.".len()..];
-                if kind.is_through_union(path) {
-                    return None;
-                }
-                let mut at = json::member(self.0, "body");
-                for name in path.split('.') {
-                    at = match at {
-                        Some(object) if object.starts_with(b"{") => json::member(object, name),
-                        // Each element may have some.
-                        Some(array) if array.starts_with(b"[") => return None,
-                        _ => None,
-                    };
-                }
-                at
-            }
+            Field::Body(path) => self.at(kind, path)?,
             _ => return None,
         };
         let Some(found) = found else { return Some(Vec::new()) };
@@ -436,6 +421,36 @@ impl<'a> Text<'a> {
         }
         let value = Value::parse(std::str::from_utf8(found).ok()?).ok()?;
         Some(value.as_array().unwrap_or(std::slice::from_ref(&value)).iter().filter_map(Scalar::of).collect())
+    }
+
+    /// Its texts that its kind indexes `text`, as [`texts`](crate::filter::texts) finds them. `None` if that takes reading
+    /// it.
+    pub fn texts(&self, kind: &Kind) -> Option<Vec<Cow<'a, str>>> {
+        let mut out = Vec::with_capacity(kind.texts().len());
+        for path in kind.texts() {
+            if let Some(found) = self.at(kind, path)? {
+                out.push(json::string(found)?);
+            }
+        }
+        Some(out)
+    }
+
+    /// What there is at a path in its body, if anything. `None` if that takes reading it.
+    fn at(&self, kind: &Kind, path: &str) -> Option<Option<&'a [u8]>> {
+        let path = &path["body.".len()..];
+        if kind.is_through_union(path) {
+            return None;
+        }
+        let mut at = json::member(self.0, "body");
+        for name in path.split('.') {
+            at = match at {
+                Some(object) if object.starts_with(b"{") => json::member(object, name),
+                // Each element may have some.
+                Some(array) if array.starts_with(b"[") => return None,
+                _ => None,
+            };
+        }
+        Some(at)
     }
 }
 
@@ -562,13 +577,17 @@ mod tests {
         let kinds: serde_json::Value = serde_json::from_str(&read("kinds.json")).unwrap();
         let kinds: Vec<Kind> = kinds["valid"].as_array().unwrap().iter().map(|k| Kind::parse(&Value::parse(&k["definition"].to_string()).unwrap()).unwrap()).collect();
         let cases: serde_json::Value = serde_json::from_str(&read("records.json")).unwrap();
-        let (mut told, mut left) = (0, 0);
+        let (mut told, mut left, mut texts) = (0, 0, 0);
         for case in cases["cases"].as_array().unwrap() {
             let Ok(record) = Value::parse(&case["record"].to_string()).and_then(Record::parse) else { continue };
             let Some(kind) = kinds.iter().find(|k| k.id() == record.kind()).filter(|k| k.check(&record).is_ok()) else { continue };
             let subject = Subject { record: &record, kind, meta: &|_| None, found: &|_, _| false };
             let text = Text(record.canonical().as_bytes());
             assert_eq!((text.author(), text.kind()), (record.author(), record.kind()));
+            if let Some(found) = text.texts(kind) {
+                assert_eq!(found, crate::filter::texts(&record, kind), "{}", record.canonical());
+                texts += found.len();
+            }
             let header = ["id", "author", "key", "kind", "slot", "published", "updated", "expires", "client", "source"].map(Field::Header);
             let under = kind.fields().keys().flat_map(|name| ["", ".uri", ".a.b"].map(|rest| Field::Body(format!("body.{name}{rest}"))));
             let indexed = kind.indexes().keys().map(|path| Field::Body(path.clone()));
@@ -582,7 +601,7 @@ mod tests {
                 }
             }
         }
-        assert!(told > 1000 && left > 10, "{told} {left}");
+        assert!(told > 1000 && left > 10 && texts > 10, "{told} {left} {texts}");
     }
 
     #[test]

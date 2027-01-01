@@ -24,10 +24,8 @@
 //! If `BENCH_WITH` names a program, such as a profiler, it runs while each is
 //! done, with the relay's process id for its argument.
 
-use std::fs::File;
-use std::io::{Read, Write as _};
+use std::io::Write as _;
 use std::net::SocketAddr;
-use std::os::fd::FromRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -57,6 +55,10 @@ use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{Semaphore, mpsc};
 
+mod counter;
+
+use counter::Counter;
+
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
@@ -78,7 +80,7 @@ struct Used {
 struct Meter {
     clock: libc::clockid_t,
     /// A counter for each thread it had at first, and all that they start.
-    counters: Vec<File>,
+    counters: Vec<Counter>,
 }
 
 impl Meter {
@@ -90,7 +92,7 @@ impl Meter {
         let mut counters = Vec::new();
         for task in std::fs::read_dir(format!("/proc/{pid}/task"))? {
             let id = task?.file_name().to_string_lossy().parse()?;
-            counters.extend(count_instructions(id));
+            counters.extend(Counter::of(id));
         }
         Ok(Meter { clock, counters })
     }
@@ -102,55 +104,11 @@ impl Meter {
         };
         // SAFETY: it only writes to `now`.
         unsafe { libc::clock_gettime(self.clock, &mut now) };
-        let count = |mut counter: &File| {
-            let mut n = [0; 8];
-            counter
-                .read_exact(&mut n)
-                .map_or(0, |()| u64::from_ne_bytes(n))
-        };
         Used {
             cpu: now.tv_sec as f64 + now.tv_nsec as f64 / 1e9,
-            instructions: self.counters.iter().map(count).sum(),
+            instructions: self.counters.iter().map(Counter::read).sum(),
             at: Instant::now(),
         }
-    }
-}
-
-/// A counter of a thread's own instructions, if the kernel gives one.
-fn count_instructions(thread: libc::pid_t) -> Option<File> {
-    /// `perf_event_attr`, as it first was.
-    #[repr(C)]
-    #[derive(Default)]
-    struct Attributes {
-        kind: u32,
-        size: u32,
-        config: u64,
-        unused: [u64; 3],
-        flags: u64,
-        unused_too: [u64; 2],
-    }
-    const INSTRUCTIONS: u64 = 1;
-    const INHERIT: u64 = 1 << 1;
-    const EXCLUDE_KERNEL: u64 = 1 << 5;
-    const EXCLUDE_HYPERVISOR: u64 = 1 << 6;
-    let attributes = Attributes {
-        size: size_of::<Attributes>() as u32,
-        config: INSTRUCTIONS,
-        flags: INHERIT | EXCLUDE_KERNEL | EXCLUDE_HYPERVISOR,
-        ..Attributes::default()
-    };
-    // SAFETY: it only reads the attributes, whose size they say, and the file
-    // it gives is nobody else's.
-    unsafe {
-        let fd = libc::syscall(
-            libc::SYS_perf_event_open,
-            &raw const attributes,
-            thread,
-            -1,
-            -1,
-            0,
-        );
-        (fd >= 0).then(|| File::from_raw_fd(fd as i32))
     }
 }
 
