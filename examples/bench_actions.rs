@@ -1183,6 +1183,51 @@ async fn ankh_relay(relay: &Relay, people: &[Person]) {
         let (posts, https) = (posts(90_000_000, 2_000), https(relay, 1).await);
         relay.time(name, share(&posts, https, publish)).await;
     }
+
+    // Last, as they stay.
+    let name = "ankh: store a post, as 500 are pushed others";
+    if relay.wants(name) {
+        let others: Vec<String> = (0..500).map(|n| stranger(&author(0), n)).collect();
+        for (n, others) in others.chunks(PUSHED_EACH).enumerate() {
+            register(relay, n, &kind, others).await;
+        }
+        let (posts, https) = (posts(91_000_000, 2_000), https(relay, 1).await);
+        relay.time(name, share(&posts, https, publish)).await;
+    }
+}
+
+/// As many as one may have registered.
+const PUSHED_EACH: usize = 20;
+
+/// Have someone's phones pushed what each of some others posts.
+async fn register(relay: &Relay, n: usize, kind: &str, others: &[String]) {
+    let (whose, mut http) = (Person::new(100 + n), Http::open(relay.addr).await);
+    publish(&mut http, &to_publish(whose.record.clone(), &keys())).await;
+    let token = whose.token(&format!("http://{}/", relay.addr));
+    let headers = format!("authorization: {token}\r\n");
+    for (i, author) in others.iter().enumerate() {
+        // The keys are RFC 8291's example.
+        let registration = json!({
+            "name": "phone",
+            "target": {
+                "url": format!("https://push.invalid/{n}/{i}"),
+                "p256dh": "BKLToWS6z2C08EeiTt9ClKolKNZykFM0wLuOZLhis7dRQAbVLwted9tJrNLtwqM0XIL1kOqWDAXVaxXV71rST6g",
+                "auth": "RIj7a9FQLNpBj2Rdyfl8yQ",
+                "vapid": "f39GcVqiak0BuURcP70dpaW4MGQsa2GQvDQYZ0THbsY",
+            },
+            "queries": {"posts": {"where": {"kind": kind, "author": author}}},
+        });
+        let request = http.request("POST", "/push", &headers, &registration.to_string());
+        let (status, answer) = http.ask(&request).await;
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&answer));
+    }
+}
+
+/// The kind of key records.
+fn keys() -> Value {
+    let mut kinds = ankh::kind::protocol().iter();
+    let found = kinds.find(|k| k.id() == ankh::kind::SIGNING_KEY);
+    Value::parse(found.expect("a kind").canonical()).expect("JSON")
 }
 
 /// As [`spread`], to event streams.
@@ -1435,12 +1480,8 @@ fn main() -> anyhow::Result<()> {
         );
         let people = many(PEOPLE, Person::new);
         let mut http = Http::open(relay.addr).await;
-        let definition = ankh::kind::protocol()
-            .iter()
-            .find(|k| k.id() == ankh::kind::SIGNING_KEY);
-        let definition = Value::parse(definition.expect("a kind").canonical()).expect("JSON");
         for person in &people {
-            publish(&mut http, &to_publish(person.record.clone(), &definition)).await;
+            publish(&mut http, &to_publish(person.record.clone(), &keys())).await;
         }
         // First, as the others leave some of it behind.
         if relay.wants_any("memory: ") {

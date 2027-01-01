@@ -137,11 +137,11 @@ impl Live {
         }
     }
 
-    /// What every record is filed by that may be for it.
-    fn keys(&self) -> Keys {
+    /// What every record is filed by that may be for it: nothing, until it's
+    /// ready.
+    pub fn keys(&self) -> Keys {
         let mut out = Keys::default();
         let Some(ready) = &self.ready else {
-            out.of_all();
             return out;
         };
         for q in ready.subqueries.iter().chain([&ready.query]) {
@@ -177,19 +177,6 @@ impl Live {
                     .iter()
                     .any(|q| View::admits(i64::MIN, held, q))
             })
-    }
-
-    /// Whether anything of a change could be of use to it: if not, there's
-    /// nothing to read.
-    fn concerns(&self, change: &Change) -> bool {
-        if !self.query.subqueries.is_empty() || !self.query.includes.is_empty() {
-            return true;
-        }
-        let Some(kinds) = self.query.filter.kinds() else {
-            return true;
-        };
-        let named = |held: &Held| kinds.contains(&held.record.kind());
-        change.arrived.iter().any(|a| named(&a.held)) || change.gone.iter().any(|g| named(&g.held))
     }
 
     /// What to send of the records stored, up to `limit` of them.
@@ -352,30 +339,40 @@ impl Live {
         Ok(out)
     }
 
-    /// Whether a query's a match for a record that just arrived, and that's
-    /// news, for who is pushed it (12 §3.1). One whose subqueries find too
-    /// much matches nothing until they don't.
-    pub fn pushes(&mut self, change: &Change, arrived: &Arrived) -> Result<bool> {
-        if !self.concerns(change) {
-            return Ok(false);
+    /// Get ready, unless it is, and a change didn't change what its
+    /// subqueries find. One whose subqueries find too much isn't, and matches
+    /// nothing, until they don't.
+    pub fn keep_up(&mut self, change: Option<&Change>) -> Result<()> {
+        if self.ready.is_some() && !change.is_some_and(|change| self.is_stale(change)) {
+            return Ok(());
         }
         let store = self.store.clone();
-        if self.ready.is_none() || self.is_stale(change) {
-            match store.read(|view| self.refresh(view)) {
-                Ok(()) => {}
-                Err(Fail::Refused(_)) => return Ok(false),
-                Err(fail) => return Err(fail),
-            }
+        match store.read(|view| self.refresh(view)) {
+            Err(Fail::Failed(err)) => Err(Fail::Failed(err)),
+            _ => Ok(()),
         }
-        let now = store.now();
-        let matches = |held: &Held| {
-            self.ready
-                .as_ref()
-                .is_some_and(|ready| View::admits(now, held, &ready.query))
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.ready.is_some()
+    }
+
+    /// Be as it was before it first got ready.
+    pub fn start_over(&mut self) {
+        (self.ready, self.filing) = (None, Filing::Anew);
+    }
+
+    /// Whether a query's a match for a record that just arrived, and that's
+    /// news, for who is pushed it (12 §3.1).
+    pub fn pushes(&self, arrived: &Arrived) -> bool {
+        let Some(ready) = &self.ready else {
+            return false;
         };
-        Ok(!arrived.back
+        let now = self.store.now();
+        let matches = |held: &Held| View::admits(now, held, &ready.query);
+        !arrived.back
             && arrived.current
             && matches(&arrived.held)
-            && !arrived.before.as_ref().is_some_and(matches))
+            && !arrived.before.as_ref().is_some_and(matches)
     }
 }

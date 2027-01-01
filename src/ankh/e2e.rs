@@ -4,6 +4,7 @@
 mod files;
 mod follows;
 mod live;
+mod push;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -63,15 +64,20 @@ impl Person {
     }
 
     fn key_record(&self) -> Value {
+        self.key_record_with(-1000, [])
+    }
+
+    fn key_record_with<const N: usize>(&self, ahead: i64, more: [(&str, Value); N]) -> Value {
         let root = key::name(&self.root.identity(), &self.root.public_key(), None);
-        let body = object([("publicKey", self.key.public_key().into())]);
+        let mut body = object([("publicKey", self.key.public_key().into())]);
+        body.extend(object(more));
         let record = object([
             ("author", self.root.identity().into()),
             ("kind", SIGNING_KEY.into()),
             ("key", root.into()),
             ("slot", self.slot.clone().into()),
             ("published", now(-1000)),
-            ("updated", now(-1000)),
+            ("updated", now(ahead)),
             ("body", body.into()),
         ]);
         id_of(record, |id| self.root.sign(id, RECORD).unwrap())
@@ -527,72 +533,4 @@ async fn takes_long_urls_and_headers() {
         "{status} {}",
         answer.canonical()
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn pushes_what_arrives() {
-    let mut relay = Relay::start().await;
-    let (mut ann, mut ben) = (Person::new(1), Person::new(2));
-    relay.publish(ann.key_record()).await;
-    relay.publish(ben.key_record()).await;
-    let token = ann.token();
-    let registration = REGISTRATION.replace("KIND", &cid::of(&note()));
-    let (status, answer) = relay
-        .send("POST", "/push", Some(&token), registration.clone())
-        .await;
-    assert_eq!(status, 200, "{}", answer.canonical());
-
-    relay.note(&mut ben, "one").await;
-    relay.pushed().await;
-    relay.quiet().await;
-
-    // Up to 30 in ten minutes, and no more until later.
-    for i in 0..32 {
-        relay.note(&mut ben, &format!("note {i}")).await;
-    }
-    for _ in 0..29 {
-        relay.pushed().await;
-    }
-    relay.quiet().await;
-    assert_eq!(relay.registrations(&token).await, 1);
-
-    // Its push service knows it no more.
-    let (status, _) = relay
-        .send(
-            "DELETE",
-            &format!(
-                "/push/{}",
-                answer.get("id").and_then(Value::as_str).unwrap()
-            ),
-            Some(&token),
-            String::new(),
-        )
-        .await;
-    assert_eq!(status, 204);
-    assert_eq!(relay.registrations(&token).await, 0);
-    relay
-        .send("POST", "/push", Some(&token), registration.clone())
-        .await;
-    relay.answers.store(410, Ordering::Relaxed);
-    relay.note(&mut ben, "gone").await;
-    relay.pushed().await;
-    let gone = async {
-        while relay.registrations(&token).await > 0 {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    };
-    tokio::time::timeout(WAIT, gone)
-        .await
-        .expect("it's forgotten");
-
-    // One that fails is kept, and what waits isn't sent at once.
-    relay.answers.store(503, Ordering::Relaxed);
-    relay
-        .send("POST", "/push", Some(&token), registration)
-        .await;
-    relay.note(&mut ben, "fails").await;
-    relay.pushed().await;
-    relay.note(&mut ben, "waits").await;
-    relay.quiet().await;
-    assert_eq!(relay.registrations(&token).await, 1);
 }

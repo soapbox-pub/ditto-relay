@@ -87,12 +87,11 @@ impl Keys {
         self.by.extend(kinds.map(by_kind));
     }
 
-    /// Those of every record.
-    pub fn of_all(&mut self) {
-        self.all = true;
+    pub fn of_author(&mut self, kind: &str, author: &str) {
+        self.by.push(by_author(kind, author));
     }
 
-    fn extend(&mut self, other: Keys) {
+    pub fn extend(&mut self, other: Keys) {
         self.all |= other.all;
         self.by.extend(other.by);
         self.fields.extend(other.fields);
@@ -121,7 +120,7 @@ impl Keys {
                 (Few::OfAKind, keys)
             }
             None => {
-                keys.of_all();
+                keys.all = true;
                 (Few::All, keys)
             }
         };
@@ -162,8 +161,9 @@ impl Keys {
     }
 }
 
-/// Some who ask, by what it's filed by.
-struct Filed {
+/// Some who ask, by their numbers, and by what they ask for.
+#[derive(Default)]
+pub struct Filed {
     all: HashSet<u64>,
     by: HashMap<u64, SmallVec<[u64; 2]>, RandomState>,
     /// The fields whose values some are filed by, and how often.
@@ -171,7 +171,7 @@ struct Filed {
 }
 
 impl Filed {
-    fn add(&mut self, id: u64, keys: &Keys) {
+    pub fn add(&mut self, id: u64, keys: &Keys) {
         if keys.all {
             self.all.insert(id);
         }
@@ -183,7 +183,8 @@ impl Filed {
         }
     }
 
-    fn remove(&mut self, id: u64, keys: &Keys) {
+    /// The `keys` are those that it was added with.
+    pub fn remove(&mut self, id: u64, keys: &Keys) {
         self.all.remove(&id);
         for key in &keys.by {
             if let Some(ids) = self.by.get_mut(key)
@@ -206,7 +207,7 @@ impl Filed {
     }
 
     /// Those whom a change may be for, each once.
-    fn find(&self, change: &Change, out: &mut Vec<u64>) {
+    pub fn find(&self, change: &Change, out: &mut Vec<u64>) {
         out.extend(&self.all);
         let arrived = change.arrived.iter();
         let arrived = arrived.flat_map(|a| [Some(&a.held), a.before.as_ref()]);
@@ -295,11 +296,7 @@ pub struct Listeners(Mutex<Inner>);
 impl Default for Listeners {
     fn default() -> Listeners {
         Listeners(Mutex::new(Inner {
-            filed: Filed {
-                all: HashSet::new(),
-                by: HashMap::default(),
-                fields: HashMap::new(),
-            },
+            filed: Filed::default(),
             ears: HashMap::new(),
             next: 0,
             recent: Queue::default(),

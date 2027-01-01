@@ -2,11 +2,11 @@
 //! a record that arrives is pushed to, and sending it.
 //!
 //! Registrations are kept in the store's `waiting`, by `p`, identity and id,
-//! and in memory with their queries ready. What waits to be sent is only in
-//! memory: if the relay stops, the records are there to be queried.
+//! and in memory with their queries ready, filed by what those name. What
+//! waits to be sent is only in memory: if the relay stops, the records are
+//! there to be queried.
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -21,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::answer;
 use super::keys::{self, id_key};
+use super::listeners::{Filed, Keys};
 use super::live::Live;
 use super::query::Bounds;
 use super::store::{Change, Result, Store, refuse};
@@ -62,6 +63,9 @@ struct Job {
 }
 
 struct Entry {
+    number: u64,
+    /// What it's filed by.
+    filed_by: Keys,
     /// The key that registered it last.
     key: String,
     created: i64,
@@ -88,7 +92,59 @@ struct Entry {
 /// Whose a registration is, and its id.
 type At = (String, String);
 
-type Entries = HashMap<At, Entry>;
+#[derive(Default)]
+struct Entries {
+    all: BTreeMap<At, Entry>,
+    /// Each by what its queries name, so that a record is only matched with
+    /// those that it may be for.
+    filed: Filed,
+    numbers: HashMap<u64, At>,
+    last: u64,
+}
+
+impl Entries {
+    /// Someone's.
+    fn of<'e>(&'e self, identity: &'e str) -> impl Iterator<Item = (&'e At, &'e Entry)> {
+        let from = (identity.to_owned(), String::new());
+        let all = self.all.range(from..);
+        all.take_while(move |((who, _), _)| who == identity)
+    }
+
+    fn insert(&mut self, at: At, mut entry: Entry) {
+        self.remove(&at);
+        self.last += 1;
+        entry.number = self.last;
+        self.numbers.insert(entry.number, at.clone());
+        self.all.insert(at.clone(), entry);
+        self.file(&at);
+    }
+
+    fn remove(&mut self, at: &At) {
+        if let Some(entry) = self.all.remove(at) {
+            self.numbers.remove(&entry.number);
+            self.filed.remove(entry.number, &entry.filed_by);
+        }
+    }
+
+    /// File one anew, if what its queries look for changed.
+    fn file(&mut self, at: &At) {
+        let Some(entry) = self.all.get_mut(at) else {
+            return;
+        };
+        let lives = entry.lives.iter_mut();
+        if lives.filter_map(|(_, live)| live.to_file()).count() == 0 {
+            return;
+        }
+        self.filed.remove(entry.number, &entry.filed_by);
+        entry.filed_by = Keys::default();
+        // It ends when its key does.
+        entry.filed_by.of_author(SIGNING_KEY, &at.0);
+        for (_, live) in &entry.lives {
+            entry.filed_by.extend(live.keys());
+        }
+        self.filed.add(entry.number, &entry.filed_by);
+    }
+}
 
 pub struct Pusher {
     store: Arc<Store>,
@@ -99,8 +155,6 @@ pub struct Pusher {
     max_registrations: usize,
     max_queries: usize,
     entries: Mutex<Entries>,
-    /// How many there are, to look at without the lock.
-    count: AtomicUsize,
     registering: tokio::sync::Mutex<()>,
     places: Semaphore,
     deliver: Deliver,
@@ -127,7 +181,6 @@ impl Pusher {
             max_registrations: 20,
             max_queries: 10,
             entries: Mutex::default(),
-            count: AtomicUsize::new(0),
             registering: tokio::sync::Mutex::default(),
             places: Semaphore::new(AT_ONCE),
             deliver,
@@ -167,16 +220,11 @@ impl Pusher {
                 .lock()
                 .insert((text("identity").to_owned(), registration.id()), entry);
         }
-        pusher.count();
         Ok(Arc::new(pusher))
     }
 
     fn lock(&self) -> MutexGuard<'_, Entries> {
         self.entries.lock().expect("unpoisoned")
-    }
-
-    fn count(&self) {
-        self.count.store(self.lock().len(), Ordering::Relaxed);
     }
 
     fn parse(&self, value: &Value) -> std::result::Result<Registration, ankh::Error> {
@@ -201,6 +249,8 @@ impl Pusher {
             )
         };
         Entry {
+            number: 0,
+            filed_by: Keys::default(),
             key: key.to_owned(),
             created,
             expires,
@@ -243,9 +293,8 @@ impl Pusher {
         }
         {
             let mut entries = self.lock();
-            gone.iter().for_each(|at| drop(entries.remove(at)));
+            gone.iter().for_each(|at| entries.remove(at));
         }
-        self.count();
         self.store
             .write(move |w| {
                 for (identity, id) in &gone {
@@ -262,8 +311,8 @@ impl Pusher {
     async fn end(&self, identity: &str) -> Result<()> {
         let over = self
             .lock()
-            .iter()
-            .filter(|((who, _), e)| who == identity && self.has_ended(identity, e))
+            .of(identity)
+            .filter(|(_, e)| self.has_ended(identity, e))
             .map(|(at, _)| at.clone())
             .collect();
         self.forget(over).await
@@ -295,11 +344,9 @@ impl Pusher {
         let at = (identity.clone(), registration.id());
         {
             let entries = self.lock();
-            match entries.get(&at) {
+            match entries.all.get(&at) {
                 Some(old) => entry.created = old.created,
-                None if entries.keys().filter(|(who, _)| *who == identity).count()
-                    >= self.max_registrations =>
-                {
+                None if entries.of(&identity).count() >= self.max_registrations => {
                     return Err(refuse(
                         "rate-limited",
                         format!(
@@ -333,7 +380,7 @@ impl Pusher {
         let out = answer::object([("id", at.1.clone().into()), ("expires", expires.into())]);
         {
             let mut entries = self.lock();
-            if let Some(old) = entries.get_mut(&at) {
+            if let Some(old) = entries.all.get_mut(&at) {
                 // How much it was pushed goes on, or registering again would
                 // get around the limit.
                 entry.sent = std::mem::take(&mut old.sent);
@@ -341,7 +388,6 @@ impl Pusher {
             }
             entries.insert(at, entry);
         }
-        self.count();
         Ok(out.into())
     }
 
@@ -350,10 +396,8 @@ impl Pusher {
         self.end(identity).await?;
         let all = self.store.read(|view| view.sees_all(identity, key))?;
         let entries = self.lock();
-        let mut mine: Vec<_> = entries
-            .iter()
-            .filter(|((who, _), e)| who == identity && (all || e.key == key))
-            .collect();
+        let mine = entries.of(identity);
+        let mut mine: Vec<_> = mine.filter(|(_, e)| all || e.key == key).collect();
         mine.sort_by_key(|((_, id), e)| (std::cmp::Reverse(e.created), id.clone()));
         let listed = mine.into_iter().map(|((_, id), e)| {
             answer::object([
@@ -374,52 +418,83 @@ impl Pusher {
     pub async fn remove(&self, identity: &str, id: &str, key: &str) -> Result<bool> {
         let all = self.store.read(|view| view.sees_all(identity, key))?;
         let at = (identity.to_owned(), id.to_owned());
-        if !self.lock().get(&at).is_some_and(|e| all || e.key == key) {
+        let mine = |e: &Entry| all || e.key == key;
+        if !self.lock().all.get(&at).is_some_and(mine) {
             return Ok(false);
         }
         self.forget(vec![at]).await?;
         Ok(true)
     }
 
-    /// Match what arrived with every registration: those that have ended,
-    /// which are to be forgotten, and those that there's something for.
-    fn arrive(&self, change: &Change) -> (Vec<At>, Vec<At>) {
+    /// Have all get ready anew: what their subqueries find may have changed.
+    fn start_over(&self) {
+        let entries = &mut *self.lock();
+        let lives = entries.all.values_mut().flat_map(|e| &mut e.lives);
+        lives.for_each(|(_, live)| live.start_over());
+    }
+
+    /// Get those ready that aren't: that the store had, or whose subqueries
+    /// found too much.
+    fn get_ready(&self) {
+        let is_ready = |entry: &Entry| entry.lives.iter().all(|(_, live)| live.is_ready());
+        let entries = self.lock();
+        let others = entries.all.iter().filter(|(_, entry)| !is_ready(entry));
+        let others: Vec<At> = others.map(|(at, _)| at.clone()).collect();
+        drop(entries);
+        for at in others {
+            self.keep_up(&mut self.lock(), &at, None);
+        }
+    }
+
+    /// Have what one's subqueries find be what they'd find now.
+    fn keep_up(&self, entries: &mut Entries, at: &At, change: Option<&Change>) {
+        let Some(entry) = entries.all.get_mut(at) else {
+            return;
+        };
+        for (_, live) in &mut entry.lives {
+            if let Err(err) = live.keep_up(change) {
+                tracing::error!("preparing a query for Ankh pushes failed: {err:?}");
+            }
+        }
+        entries.file(at);
+    }
+
+    /// Match a change with the registrations that it may be for: those that
+    /// have ended, which are to be forgotten, and those that there's
+    /// something for.
+    fn arrive(&self, change: &Change, found: &[u64]) -> (Vec<At>, Vec<At>) {
         let now = self.store.now();
         let (mut over, mut ready) = (Vec::new(), Vec::new());
-        let mut entries = self.lock();
-        for ((identity, id), entry) in entries.iter_mut() {
-            let at = || (identity.clone(), id.clone());
+        let entries = &mut *self.lock();
+        for number in found {
+            let Some(at) = entries.numbers.get(number).cloned() else {
+                continue;
+            };
+            self.keep_up(entries, &at, Some(change));
+            let (identity, Some(entry)) = (&at.0, entries.all.get_mut(&at)) else {
+                continue;
+            };
+            let mut some = false;
             for arrived in &change.arrived {
                 let record = &arrived.held.record;
-                if record.kind() == SIGNING_KEY
+                let own = record.kind() == SIGNING_KEY
                     && record.author() == identity
-                    && record.slot() == Some(entry.key.as_str())
-                    && self.has_ended(identity, entry)
-                {
-                    over.push(at());
+                    && record.slot() == Some(entry.key.as_str());
+                let lives = entry.lives.iter();
+                let names: Vec<String> = lives
+                    .filter(|(_, live)| live.pushes(arrived))
+                    .map(|(name, _)| name.clone())
+                    .collect();
+                let news = !names.is_empty() && time::millis(record.time()) >= now - MAX_AGE;
+                if (own || news) && self.has_ended(identity, entry) {
+                    over.push(at.clone());
+                    some = false;
                     break;
                 }
-                let old = time::millis(record.time()) < now - MAX_AGE;
-                let mut names = Vec::new();
-                for (name, live) in &mut entry.lives {
-                    match live.pushes(change, arrived) {
-                        Ok(true) if !old => names.push(name.clone()),
-                        Ok(_) => {}
-                        Err(err) => {
-                            tracing::error!("matching an Ankh record for a push failed: {err:?}")
-                        }
-                    }
-                }
-                if names.is_empty() {
-                    continue;
-                }
-                if self.has_ended(identity, entry) {
-                    over.push(at());
-                    break;
-                }
-                if entry.offer(names, Some(record.clone()), now) {
-                    ready.push(at());
-                }
+                some |= news && entry.offer(names, Some(record.clone()), now);
+            }
+            if some {
+                ready.push(at);
             }
         }
         (over, ready)
@@ -430,7 +505,7 @@ impl Pusher {
     fn send(self: &Arc<Self>, at: At) {
         {
             let mut entries = self.lock();
-            let Some(entry) = entries.get_mut(&at) else {
+            let Some(entry) = entries.all.get_mut(&at) else {
                 return;
             };
             if entry.sending || entry.retry_at > self.store.now() {
@@ -461,7 +536,7 @@ impl Pusher {
     fn next(&self, at: &At) -> Option<(String, String, Vec<u8>)> {
         let now = self.store.now();
         let mut entries = self.lock();
-        let entry = entries.get_mut(at)?;
+        let entry = entries.all.get_mut(at)?;
         entry
             .queue
             .retain(|job| now - job.since < i64::from(TTL) * 1000);
@@ -494,7 +569,7 @@ impl Pusher {
     fn sent(&self, at: &At, delivered: Delivered) -> bool {
         let now = self.store.now();
         let mut entries = self.lock();
-        let Some(entry) = entries.get_mut(at) else {
+        let Some(entry) = entries.all.get_mut(at) else {
             return true;
         };
         match delivered.status {
@@ -519,7 +594,7 @@ impl Pusher {
     async fn tick(self: &Arc<Self>) -> Result<()> {
         let now = self.store.now();
         let (mut over, mut ready) = (Vec::new(), Vec::new());
-        for (at, entry) in self.lock().iter_mut() {
+        for (at, entry) in &mut self.lock().all {
             if entry.expires <= now {
                 over.push(at.clone());
                 continue;
@@ -542,10 +617,18 @@ impl Pusher {
         use tokio::sync::broadcast::error::RecvError;
         let mut changes = self.store.changes();
         let mut tick = tokio::time::interval(Duration::from_secs(60));
+        let get_ready = || {
+            let pusher = self.clone();
+            tokio::task::spawn_blocking(move || pusher.get_ready())
+        };
         loop {
             let change = tokio::select! {
+                // In this order, as it ticks at once, before which those
+                // that the store had aren't ready.
+                biased;
                 () = stop.cancelled() => return,
                 _ = tick.tick() => {
+                    let _ = get_ready().await;
                     if let Err(err) = self.tick().await {
                         tracing::error!("looking after Ankh pushes failed: {err:?}");
                     }
@@ -557,17 +640,20 @@ impl Pusher {
                 Ok(change) => change,
                 Err(RecvError::Lagged(n)) => {
                     tracing::warn!("{n} changes to the Ankh store came too fast to be pushed");
+                    self.start_over();
+                    let _ = get_ready().await;
                     continue;
                 }
                 Err(RecvError::Closed) => return,
             };
-            if self.count.load(Ordering::Relaxed) == 0 || change.arrived.is_empty() {
+            let mut found = Vec::new();
+            self.lock().filed.find(&change, &mut found);
+            if found.is_empty() {
                 continue;
             }
             let pusher = self.clone();
-            let Ok((over, ready)) =
-                tokio::task::spawn_blocking(move || pusher.arrive(&change)).await
-            else {
+            let arrive = move || pusher.arrive(&change, &found);
+            let Ok((over, ready)) = tokio::task::spawn_blocking(arrive).await else {
                 continue;
             };
             ready.into_iter().for_each(|at| self.send(at));
