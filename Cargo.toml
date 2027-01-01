@@ -153,8 +153,8 @@ web-time-compat          = { git = "https://git.shakespeare.diy/npub1q3sle0kvfse
 # needs a run of overflow pages takes them from the end of the map when the
 # freelist already loaded has none, rather than merging up to 60 freeDB
 # records a page looking for one. In a fragmented freelist that took tens of
-# seconds a record, holding up every write. See the ditto-relay comment in
-# its mdb.c.
+# seconds a record, holding up every write. And mdb_node_search compares the
+# start of keys by itself. See the ditto-relay comments in its mdb.c.
 lmdb-master-sys          = { path = "vendor/lmdb-master-sys" }
 
 [build-dependencies]

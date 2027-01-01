@@ -6152,6 +6152,18 @@ mdb_node_search(MDB_cursor *mc, MDB_val *key, int *exactp)
 				high = i - 1;
 		}
 	} else {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+		/* ditto-relay: comparing keys is most of what it takes to look
+		 * one up, and most differ in their first eight bytes. So those
+		 * are compared here, as numbers, which order as memcmp does,
+		 * and only keys that start the same are for cmp to compare. */
+		const int by_start = cmp == mdb_cmp_memn && key->mv_size >= sizeof(uint64_t);
+		uint64_t start = 0;
+		if (by_start) {
+			memcpy(&start, key->mv_data, sizeof(start));
+			start = __builtin_bswap64(start);
+		}
+#endif
 		while (low <= high) {
 			i = (low + high) >> 1;
 
@@ -6159,6 +6171,16 @@ mdb_node_search(MDB_cursor *mc, MDB_val *key, int *exactp)
 			nodekey.mv_size = NODEKSZ(node);
 			nodekey.mv_data = NODEKEY(node);
 
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+			rc = 0;
+			if (by_start && nodekey.mv_size >= sizeof(start)) {
+				uint64_t nodestart;
+				memcpy(&nodestart, nodekey.mv_data, sizeof(nodestart));
+				nodestart = __builtin_bswap64(nodestart);
+				rc = (start > nodestart) - (start < nodestart);
+			}
+			if (rc == 0)
+#endif
 			rc = cmp(key, &nodekey);
 #if MDB_DEBUG
 			if (IS_LEAF(mp))
