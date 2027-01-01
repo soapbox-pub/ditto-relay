@@ -166,6 +166,15 @@ pub struct Metrics {
     /// Whom the Ankh relay follows for its users, and what it got of theirs.
     pub ankh_followed: Gauge,
     pub ankh_copies: Counter,
+    /// Ankh's live channels, and those in them.
+    pub ankh_live_channels: Gauge,
+    pub ankh_live_people: Gauge,
+    /// What they said, counted for each that it was passed on to, and its
+    /// bytes.
+    pub ankh_live_passed: Counter,
+    pub ankh_live_bytes: Counter,
+    /// What was left out, for those who couldn't keep up or sent too much.
+    pub ankh_live_dropped: Counter,
 }
 
 pub static METRICS: Metrics = Metrics {
@@ -212,6 +221,11 @@ pub static METRICS: Metrics = Metrics {
     ankh_failed: Counter::new(),
     ankh_followed: Gauge::new(),
     ankh_copies: Counter::new(),
+    ankh_live_channels: Gauge::new(),
+    ankh_live_people: Gauge::new(),
+    ankh_live_passed: Counter::new(),
+    ankh_live_bytes: Counter::new(),
+    ankh_live_dropped: Counter::new(),
 };
 
 /// Counts a connection open for as long as it's held.
@@ -765,6 +779,33 @@ pub fn render(store: &Store, search: Option<&SearchIndex>) -> anyhow::Result<Str
         "Records the Ankh relay got from other relays for its users.",
         m.ankh_copies.get() as f64,
     );
+    for (name, help, gauge) in [
+        ("channels", "Ankh's live channels.", &m.ankh_live_channels),
+        (
+            "people",
+            "Connections in Ankh's live channels.",
+            &m.ankh_live_people,
+        ),
+    ] {
+        let name = format!("ankh_live_{name}");
+        out.one(&name, "gauge", help, gauge.get() as f64);
+    }
+    for (name, help, counter) in [
+        (
+            "passed",
+            "Messages passed on in live channels, for each that got them.",
+            &m.ankh_live_passed,
+        ),
+        ("bytes", "Their bytes.", &m.ankh_live_bytes),
+        (
+            "dropped",
+            "Messages left out of live channels, as someone couldn't keep up or sent too much.",
+            &m.ankh_live_dropped,
+        ),
+    ] {
+        let name = format!("ankh_live_{name}_total");
+        out.one(&name, "counter", help, counter.get() as f64);
+    }
 
     let usage = store.usage()?;
     let txn = store.read()?;

@@ -46,6 +46,7 @@ The vectors are of the commit in [`vectors/COMMIT`](vectors/COMMIT).
 | `auth` | Who a request is from |
 | `push` | Registering for push notifications, and sending them |
 | `files` | Telling the types of files, and requests to keep them |
+| `live` | What goes over the wire of a live channel, which is an experiment of Ankh's: its keys are later |
 
 ## Falcon
 

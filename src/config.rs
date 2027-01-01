@@ -6,8 +6,10 @@
 //! `ditto-relay.example.toml` lists every key with its default. Only `url`
 //! is required.
 
+use std::collections::HashSet;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context, anyhow, bail};
 use serde::Deserialize;
@@ -300,6 +302,8 @@ pub struct Ankh {
     pub files: Option<crate::ankh::files::Settings>,
     /// How it gets what those whom its users follow publish, if it does.
     pub follows: Option<crate::ankh::follows::Settings>,
+    /// How much its live channels take, if it has any.
+    pub live: Option<crate::ankh::channels::Settings>,
     /// The `[[ankh.rules]]` as written, or the one there is without them,
     /// to show.
     pub rules_table: Vec<toml::Table>,
@@ -387,6 +391,69 @@ struct AnkhFile {
     rules: Option<Vec<AnkhRuleFile>>,
     files: Option<AnkhFilesFile>,
     follows: Option<AnkhFollowsFile>,
+    live: Option<AnkhLiveFile>,
+}
+
+/// The `[ankh.live]` table as written.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnkhLiveFile {
+    enabled: Option<bool>,
+    max_people: Option<usize>,
+    max_bits_per_second: Option<u64>,
+    max_minutes: Option<u64>,
+    max_channels: Option<usize>,
+    max_buffered: Option<usize>,
+    authors: Option<Vec<String>>,
+}
+
+impl AnkhLiveFile {
+    /// The settings, for those that the rules let in to open channels unless
+    /// it says who may.
+    fn resolve(
+        self,
+        let_in: Option<HashSet<String>>,
+    ) -> anyhow::Result<crate::ankh::channels::Settings> {
+        let given = crate::ankh::channels::Settings::default();
+        let live = crate::ankh::channels::Settings {
+            max_people: self.max_people.unwrap_or(given.max_people),
+            max_bits_per_second: self
+                .max_bits_per_second
+                .unwrap_or(given.max_bits_per_second),
+            lasts: self
+                .max_minutes
+                .map_or(given.lasts, |m| Duration::from_secs(m.saturating_mul(60))),
+            max_channels: self.max_channels.unwrap_or(given.max_channels),
+            max_buffered: self.max_buffered.unwrap_or(given.max_buffered),
+            authors: match self.authors {
+                Some(authors) => Some(identities(authors)?),
+                None => let_in,
+            },
+            ..given
+        };
+        let most = crate::ankh::channels::MAX_PEOPLE;
+        anyhow::ensure!(
+            (2..=most).contains(&live.max_people),
+            "max_people must be from 2 to {most}"
+        );
+        for (name, value, most) in [
+            ("max_bits_per_second", live.max_bits_per_second, 1 << 40),
+            ("max_minutes", live.minutes(), 525_600),
+            ("max_channels", live.max_channels as u64, 1_000_000),
+        ] {
+            anyhow::ensure!(
+                (1..=most).contains(&value),
+                "{name} must be from 1 to {most}"
+            );
+        }
+        // Less would leave no room for two of the largest messages.
+        anyhow::ensure!(
+            live.max_buffered >= 16 << 20,
+            "max_buffered must be at least {}",
+            16 << 20
+        );
+        Ok(live)
+    }
 }
 
 /// The `[ankh.follows]` table as written.
@@ -420,7 +487,7 @@ impl AnkhFollowsFile {
     /// The settings, for the users that the rules let in unless it says.
     fn resolve(
         self,
-        let_in: Option<std::collections::HashSet<String>>,
+        let_in: Option<HashSet<String>>,
     ) -> anyhow::Result<crate::ankh::follows::Settings> {
         let given = crate::ankh::follows::Settings::default();
         let by = match self.by {
@@ -479,7 +546,7 @@ struct AnkhFilesFile {
 const ANKH_FILE_BYTES: u64 = 100 << 20;
 
 /// These, if each is an identity of Ankh's.
-fn identities(authors: Vec<String>) -> anyhow::Result<std::collections::HashSet<String>> {
+fn identities(authors: Vec<String>) -> anyhow::Result<HashSet<String>> {
     let is_one = |a: &str| ankh::key::Identity::parse(a).is_some_and(|i| i.is_supported());
     if let Some(bad) = authors.iter().find(|a| !is_one(a)) {
         bail!("authors: {bad:?} is not a DID");
@@ -752,7 +819,10 @@ impl Config {
         }
         let follows = ankh.follows.unwrap_or_default();
         let follows_enabled = follows.enabled.unwrap_or(false);
-        let follows = follows.resolve(let_in).context("[ankh.follows]")?;
+        let follows = follows.resolve(let_in.clone()).context("[ankh.follows]")?;
+        let live = ankh.live.unwrap_or_default();
+        let live_enabled = live.enabled.unwrap_or(false);
+        let live = live.resolve(let_in).context("[ankh.live]")?;
         if ankh_enabled {
             crate::ankh::Place::parse(&public_url).context("[ankh]")?;
         }
@@ -761,6 +831,7 @@ impl Config {
             files_dir,
             files: files.enabled.unwrap_or(true).then_some(settings),
             follows: follows_enabled.then_some(follows),
+            live: live_enabled.then_some(live),
             rules: Rules {
                 publish,
                 auth_work: ankh.auth_work.unwrap_or(0).into(),
@@ -1101,6 +1172,21 @@ impl Config {
                 follows.insert("by".into(), Value::Array(by.collect()));
             }
             ankh.insert("follows".into(), Value::Table(follows));
+            let mut live = toml::Table::new();
+            live.insert("enabled".into(), Value::Boolean(a.live.is_some()));
+            if let Some(l) = &a.live {
+                live.insert("max_people".into(), int(l.max_people as u64));
+                live.insert("max_bits_per_second".into(), int(l.max_bits_per_second));
+                live.insert("max_minutes".into(), int(l.minutes()));
+                live.insert("max_channels".into(), int(l.max_channels as u64));
+                live.insert("max_buffered".into(), int(l.max_buffered as u64));
+                if let Some(authors) = &l.authors {
+                    let mut authors: Vec<String> = authors.iter().cloned().collect();
+                    authors.sort();
+                    live.insert("authors".into(), authors.into());
+                }
+            }
+            ankh.insert("live".into(), Value::Table(live));
         }
         file.insert("ankh".into(), Value::Table(ankh));
         toml::to_string(&file).expect("a table serializes")
@@ -1272,6 +1358,12 @@ mod tests {
             "[ankh.follows]\nusers = [\"someone\"]",
             "[ankh.follows]\nby = []",
             "[ankh.follows]\nby = [{ from = { author = \"x\" }, select = \"body.subject\" }]",
+            "[ankh.live]\nmax_people = 1",
+            "[ankh.live]\nmax_people = 257",
+            "[ankh.live]\nmax_bits_per_second = 0",
+            "[ankh.live]\nmax_minutes = 0",
+            "[ankh.live]\nmax_buffered = 1000",
+            "[ankh.live]\nauthors = [\"someone\"]",
         ] {
             let text = format!("url = \"ws://x\"\n[ankh]\n{bad}");
             assert!(config(&text).is_err(), "{bad}");
@@ -1300,14 +1392,15 @@ mod tests {
         assert!(files.authors.is_none() && files.types.is_none() && files.quota.is_none());
         let c = config("url = \"ws://x\"\n[ankh]\nenabled = true\nfiles.enabled = false").unwrap();
         let ankh = c.ankh.unwrap();
-        assert!(ankh.files.is_none() && ankh.follows.is_none());
+        assert!(ankh.files.is_none() && ankh.follows.is_none() && ankh.live.is_none());
 
         let c = config(
             "url = \"ws://x\"\n[ankh]\nenabled = true\nwork = 0\n\
              [[ankh.rules]]\nwhere = { \"body.text\" = { \"$exists\" = true } }\nwork = 12\n\
              [[ankh.rules]]\nauthors = [\"did:null:null\"]\n\
              [ankh.files]\ntypes = [\"image/*\"]\nquota = 5\n\
-             [ankh.follows]\nenabled = true\nkeep = \"forever\"",
+             [ankh.follows]\nenabled = true\nkeep = \"forever\"\n\
+             [ankh.live]\nenabled = true\nmax_people = 5\nmax_minutes = 90",
         )
         .unwrap();
         let shown = c.to_toml();
@@ -1320,6 +1413,12 @@ mod tests {
         let follows = c.ankh.as_ref().unwrap().follows.as_ref().unwrap();
         assert_eq!((follows.max, follows.keep), (2_000, None));
         assert_eq!(follows.users, rules[1].authors);
+        let live = c.ankh.as_ref().unwrap().live.as_ref().unwrap();
+        assert_eq!(
+            (live.max_people, live.minutes(), live.max_channels),
+            (5, 90, 1_000)
+        );
+        assert_eq!(live.authors, rules[1].authors);
         // What's shown can be put in a file.
         let again = config(&shown).unwrap();
         assert_eq!(again.to_toml(), shown);

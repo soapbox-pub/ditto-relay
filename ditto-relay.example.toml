@@ -389,3 +389,29 @@ url = "wss://relay.example.com/"
 # Days that what it gets is kept, or "forever". Profiles and the like are kept
 # as long as their author is followed.
 #keep = 30
+
+# Live channels: what a few people say right now, as in a game or a call, passed
+# on among them and not kept, at /live. What each sends goes to everyone else
+# there. An experiment of Ankh's, which may still change.
+#[ankh.live]
+#enabled = false
+
+# The most people in a channel: at most 256.
+#max_people = 32
+
+# The most that each may send.
+#max_bits_per_second = 4000000
+
+# How long a channel may last.
+#max_minutes = 240
+
+# The most channels at once.
+#max_channels = 1000
+
+# The most bytes, for all of them together, that wait for those who can't keep
+# up: at least 16777216.
+#max_buffered = 268435456
+
+# Who may open a channel. Without it, those in the authors of any of the rules
+# above, or anyone if none has them. Whoever knows of a channel may join it.
+#authors = ["did:key:u…"]

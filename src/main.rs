@@ -258,6 +258,7 @@ fn check(config: &Config, json: bool) -> anyhow::Result<()> {
                 "url": place.as_ref().map(ankh::Place::base),
                 "database": ankh.dir,
                 "files": ankh.files.as_ref().map(|files| &files.dir),
+                "live": ankh.live.is_some(),
             })),
         });
         println!("{}", serde_json::to_string_pretty(&report)?);
@@ -311,12 +312,16 @@ fn check(config: &Config, json: bool) -> anyhow::Result<()> {
     }
     match &config.ankh {
         Some(ankh) => println!(
-            "ankh: {}, with its records in {}, and {}",
+            "ankh: {}, with its records in {}, {}, and {}",
             place.map_or_else(String::new, |place| place.base()),
             ankh.dir.display(),
             match &ankh.files {
                 Some(files) => format!("files in {}", files.dir.display()),
                 None => "no files".into(),
+            },
+            match &ankh.live {
+                Some(_) => "live channels",
+                None => "no live channels",
             }
         ),
         None => println!("ankh: off"),

@@ -25,6 +25,11 @@ it is tagged.
   `[ankh.follows]`: it gets what those people publish from their own homes,
   and keeps it for 30 days. It's off by default, as anyone can name a relay
   as their home; `users` says who it's for.
+- An Ankh relay can have live channels, with `enabled = true` under
+  `[ankh.live]`: a game's moves, voice or video, encrypted among up to 32
+  people, which the relay passes on over WebSockets at `/live` and doesn't
+  keep. They're off by default, as what each sends goes to everyone else
+  there; `authors` says who may open one.
 - WebSockets are read and written as the TCP streams they are. Since 2.5.2
   each went through a lock and two wrappers of the HTTP server's, as the
   relay looked for the stream in the wrong one.

@@ -4,6 +4,9 @@
 //! flushed, an EVENT message's JSON, if it's big, written from where it's
 //! kept rather than copied in. No extensions are taken: a client offering
 //! compression is answered without it.
+//!
+//! Ankh's live channels have connections of their own, with the frames and
+//! the upgrade from here: see [`crate::ankh::channels`].
 
 use std::collections::VecDeque;
 use std::future::Future;
@@ -24,7 +27,7 @@ use hyper::upgrade::{OnUpgrade, Upgraded};
 use hyper_util::rt::TokioIo;
 use hyper_util::server::conn::auto::upgrade::downcast;
 use sha1::{Digest, Sha1};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio::sync::Notify;
 
@@ -40,12 +43,12 @@ const KEEP_BUFFER: usize = 1 << 20;
 
 const GUID: &[u8] = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
-const CONTINUATION: u8 = 0x0;
-const TEXT: u8 = 0x1;
-const BINARY: u8 = 0x2;
-const CLOSE: u8 = 0x8;
-const PING: u8 = 0x9;
-const PONG: u8 = 0xa;
+pub(crate) const CONTINUATION: u8 = 0x0;
+pub(crate) const TEXT: u8 = 0x1;
+pub(crate) const BINARY: u8 = 0x2;
+pub(crate) const CLOSE: u8 = 0x8;
+pub(crate) const PING: u8 = 0x9;
+pub(crate) const PONG: u8 = 0xa;
 
 /// A request to upgrade to a WebSocket.
 pub struct Upgrade {
@@ -57,6 +60,21 @@ impl<S: Send + Sync> FromRequestParts<S> for Upgrade {
     type Rejection = StatusCode;
 
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        Upgrade::of(parts)
+    }
+}
+
+/// `Sec-WebSocket-Accept` for a `Sec-WebSocket-Key`.
+fn accept(key: &[u8]) -> HeaderValue {
+    let mut sha1 = Sha1::new();
+    sha1.update(key);
+    sha1.update(GUID);
+    HeaderValue::from_str(&STANDARD.encode(sha1.finalize())).expect("base64 is a header value")
+}
+
+impl Upgrade {
+    /// The request, if it's one to upgrade to a WebSocket.
+    pub(crate) fn of(parts: &mut Parts) -> Result<Upgrade, StatusCode> {
         let headers = &parts.headers;
         let has = |name, token: &str| {
             headers.get_all(name).iter().any(|value| {
@@ -89,29 +107,48 @@ impl<S: Send + Sync> FromRequestParts<S> for Upgrade {
             accept: accept(key.as_bytes()),
         })
     }
-}
 
-/// `Sec-WebSocket-Accept` for a `Sec-WebSocket-Key`.
-fn accept(key: &[u8]) -> HeaderValue {
-    let mut sha1 = Sha1::new();
-    sha1.update(key);
-    sha1.update(GUID);
-    HeaderValue::from_str(&STANDARD.encode(sha1.finalize())).expect("base64 is a header value")
-}
-
-impl Upgrade {
-    /// Switch protocols, then run `f` with the socket, messages of up to
-    /// `max` bytes.
+    /// Switch protocols, then run `f` with the connection's halves, messages
+    /// of up to `max` bytes.
     pub fn on_upgrade<F, Fut>(self, max: usize, f: F) -> Response
     where
         F: FnOnce(Reader, Writer) -> Fut + Send + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
+        self.then(move |upgraded| {
+            let (reader, writer) = split(upgraded, max);
+            f(reader, writer)
+        })
+    }
+
+    /// Switch protocols, then run `f` with the connection itself, and what's
+    /// been read of it already.
+    pub(crate) fn with_socket<F, Fut>(self, f: F) -> Response
+    where
+        F: FnOnce(Socket, Bytes) -> Fut + Send + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.then(move |upgraded| {
+            let (socket, read) = match tcp(upgraded) {
+                Ok((tcp, read)) => (Socket::Tcp(tcp), read),
+                Err(upgraded) => (
+                    Socket::Other(Box::new(TokioIo::new(upgraded))),
+                    Bytes::new(),
+                ),
+            };
+            f(socket, read)
+        })
+    }
+
+    fn then<F, Fut>(self, f: F) -> Response
+    where
+        F: FnOnce(Upgraded) -> Fut + Send + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
         let Upgrade { on_upgrade, accept } = self;
         tokio::spawn(async move {
             if let Ok(upgraded) = on_upgrade.await {
-                let (reader, writer) = split(upgraded, max);
-                f(reader, writer).await;
+                f(upgraded).await;
             }
         });
         let mut headers = HeaderMap::new();
@@ -152,6 +189,67 @@ fn split(upgraded: Upgraded, max: usize) -> (Reader, Writer) {
         partial: None,
     };
     (reader, Writer::new(write))
+}
+
+/// A connection, not split: a TCP stream, or one with something between, as
+/// TLS.
+pub(crate) enum Socket {
+    Tcp(TcpStream),
+    Other(Box<dyn Stream>),
+}
+
+pub(crate) trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
+
+impl AsyncRead for Socket {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Socket::Tcp(tcp) => Pin::new(tcp).poll_read(cx, buf),
+            Socket::Other(other) => Pin::new(other).poll_read(cx, buf),
+        }
+    }
+}
+
+impl AsyncWrite for Socket {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        match self.get_mut() {
+            Socket::Tcp(tcp) => Pin::new(tcp).poll_write(cx, buf),
+            Socket::Other(other) => Pin::new(other).poll_write(cx, buf),
+        }
+    }
+
+    fn poll_write_vectored(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        slices: &[IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        match self.get_mut() {
+            Socket::Tcp(tcp) => Pin::new(tcp).poll_write_vectored(cx, slices),
+            Socket::Other(other) => Pin::new(other).poll_write_vectored(cx, slices),
+        }
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Socket::Tcp(tcp) => Pin::new(tcp).poll_flush(cx),
+            Socket::Other(other) => Pin::new(other).poll_flush(cx),
+        }
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Socket::Tcp(tcp) => Pin::new(tcp).poll_shutdown(cx),
+            Socket::Other(other) => Pin::new(other).poll_shutdown(cx),
+        }
+    }
 }
 
 trait Read: AsyncRead + Send + Unpin {}
@@ -323,7 +421,41 @@ impl Reader {
 
     /// The next frame, if it's all been read.
     fn frame(&mut self) -> Result<Option<Frame>, Error> {
-        let buf = &self.buf[..];
+        let Some(head) = Head::read(&self.buf, self.max)? else {
+            return Ok(None);
+        };
+        let whole = head.at + head.len;
+        if self.buf.len() < whole {
+            self.buf.reserve(whole - self.buf.len());
+            return Ok(None);
+        }
+        let mut payload = self.buf.split_to(whole);
+        payload.advance(head.at);
+        unmask(&mut payload, head.mask);
+        Ok(Some(Frame {
+            fin: head.fin,
+            opcode: head.opcode,
+            payload,
+        }))
+    }
+}
+
+/// What comes before the payload of a client's frame.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Head {
+    /// Whether it's the last of its message.
+    pub fin: bool,
+    pub opcode: u8,
+    pub mask: [u8; 4],
+    /// Where its payload begins, and how long that is.
+    pub at: usize,
+    pub len: usize,
+}
+
+impl Head {
+    /// That of the frame that `buf` begins with, whose payload is of up to
+    /// `max` bytes, once it's all there.
+    pub(crate) fn read(buf: &[u8], max: usize) -> Result<Option<Head>, Error> {
         let [first, second, ..] = *buf else {
             return Ok(None);
         };
@@ -348,26 +480,18 @@ impl Reader {
         if opcode >= CLOSE && len > 125 {
             return Err(Error::Protocol("a control frame over 125 bytes"));
         }
-        if len > self.max as u64 {
+        if len > max as u64 {
             return Err(Error::TooBig);
         }
-        let len = len as usize;
         let Some(mask) = buf.get(at..at + 4) else {
             return Ok(None);
         };
-        let mask: [u8; 4] = mask.try_into().expect("4 bytes");
-        let whole = at + 4 + len;
-        if buf.len() < whole {
-            self.buf.reserve(whole - buf.len());
-            return Ok(None);
-        }
-        let mut payload = self.buf.split_to(whole);
-        payload.advance(at + 4);
-        unmask(&mut payload, mask);
-        Ok(Some(Frame {
+        Ok(Some(Head {
             fin: first & 0x80 != 0,
             opcode,
-            payload,
+            mask: mask.try_into().expect("4 bytes"),
+            at: at + 4,
+            len: len as usize,
         }))
     }
 }
@@ -388,7 +512,7 @@ fn is_utf8(bytes: &[u8]) -> bool {
 }
 
 /// XOR the payload with the mask, eight bytes at a time.
-fn unmask(payload: &mut [u8], mask: [u8; 4]) {
+pub(crate) fn unmask(payload: &mut [u8], mask: [u8; 4]) {
     let word = u64::from_ne_bytes([
         mask[0], mask[1], mask[2], mask[3], mask[0], mask[1], mask[2], mask[3],
     ]);
@@ -441,21 +565,27 @@ const SPLICE_AT: usize = 1024;
 /// The most pieces written at once.
 const MAX_SLICES: usize = 64;
 
+/// Write what comes before the payload of a frame of the relay's, a whole
+/// message.
+pub(crate) fn header(out: &mut Vec<u8>, opcode: u8, len: usize) {
+    out.push(0x80 | opcode);
+    match len {
+        0..=125 => out.push(len as u8),
+        126..=0xffff => {
+            out.push(126);
+            out.extend_from_slice(&(len as u16).to_be_bytes());
+        }
+        _ => {
+            out.push(127);
+            out.extend_from_slice(&(len as u64).to_be_bytes());
+        }
+    }
+}
+
 impl OutState {
     fn header(&mut self, opcode: u8, len: usize) {
         let framed = self.buf.len();
-        self.buf.push(0x80 | opcode);
-        match len {
-            0..=125 => self.buf.push(len as u8),
-            126..=0xffff => {
-                self.buf.push(126);
-                self.buf.extend_from_slice(&(len as u16).to_be_bytes());
-            }
-            _ => {
-                self.buf.push(127);
-                self.buf.extend_from_slice(&(len as u64).to_be_bytes());
-            }
-        }
+        header(&mut self.buf, opcode, len);
         // The payload's counted as it's framed, or spliced.
         self.unsent += self.buf.len() - framed;
     }

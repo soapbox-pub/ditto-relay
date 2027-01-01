@@ -27,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::Place;
 use super::answer::{self, object};
+use super::channels::{self, Channels};
 use super::files::Files;
 use super::follows::{self, Follower};
 use super::internet::Outside;
@@ -40,6 +41,7 @@ use crate::capture::{self, Asks, Ended};
 use crate::metrics::METRICS;
 use crate::plugin::Peer;
 use crate::relay::throttle::{Client, Throttle, Verdict};
+use crate::relay::ws::Upgrade;
 
 /// What a request may have at most (10 §1.2), beside what [`Bounds`] has:
 /// the least they may be.
@@ -87,6 +89,8 @@ pub struct Settings {
     pub bounds: Bounds,
     /// How it follows whom its users follow, if it does.
     pub follows: Option<follows::Settings>,
+    /// How much its live channels take, if it has any.
+    pub live: Option<channels::Settings>,
 }
 
 /// A token whose signature was checked, when key records had changed so
@@ -116,6 +120,7 @@ enum Operation {
     FileUpload,
     FileList,
     FileDelete,
+    Live,
 }
 
 pub struct Ankh {
@@ -126,7 +131,7 @@ pub struct Ankh {
     info: Value,
     schemas: Bytes,
     openapi: Bytes,
-    operations: [String; 8],
+    operations: [String; 9],
     tokens: Mutex<HashMap<String, Arc<Checked>>>,
     /// Streams open, by client.
     streams: Arc<Mutex<HashMap<String, usize>>>,
@@ -141,6 +146,8 @@ pub struct Ankh {
     pub files: Option<Arc<Files>>,
     /// Gets what those whom its users follow publish, if it does.
     pub follower: Option<Arc<Follower>>,
+    /// Passes on what people say right now, if it does.
+    pub channels: Option<Arc<Channels>>,
     scheduled: Arc<Notify>,
     stop: CancellationToken,
 }
@@ -457,10 +464,19 @@ impl Ankh {
                 stop.clone(),
             )
         });
+        let channels = settings.live.clone().map(|live| {
+            let channels = Channels::start(live, &stop)?;
+            anyhow::Ok(Arc::new(channels))
+        });
+        let has = Has {
+            files: files.is_some(),
+            live: channels.is_some(),
+        };
         Ok(Arc::new(Ankh {
             info,
-            schemas: linked(SCHEMAS, None, true)?,
-            openapi: linked(OPENAPI, Some(&settings.place), files.is_some())?,
+            schemas: linked(SCHEMAS, None, has)?,
+            openapi: linked(OPENAPI, Some(&settings.place), has)?,
+            channels: channels.transpose()?,
             operations: [
                 "relay-publish",
                 "relay-query",
@@ -470,6 +486,7 @@ impl Ankh {
                 "file-upload",
                 "file-list",
                 "file-delete",
+                "relay-live",
             ]
             .map(operation),
             base: settings.place.base(),
@@ -540,7 +557,7 @@ impl Ankh {
 
     /// Answer a request for any path but `/`.
     pub async fn handle(self: Arc<Self>, ip: IpAddr, request: Request<Body>) -> Response<Body> {
-        let (parts, body) = request.into_parts();
+        let (mut parts, body) = request.into_parts();
         let path = parts.uri.path();
         // A proxy may pass on where the endpoints are, or leave it out.
         let path = path
@@ -548,6 +565,9 @@ impl Ankh {
             .filter(|p| p.starts_with('/'))
             .unwrap_or(path)
             .to_owned();
+        let upgrade = (path == "/live")
+            .then(|| Upgrade::of(&mut parts).ok())
+            .flatten();
         let head = Head {
             method: parts.method,
             path,
@@ -557,6 +577,12 @@ impl Ankh {
         };
         if head.method == Method::OPTIONS {
             return preflight();
+        }
+        if head.path == "/live" {
+            return match self.live(&head, upgrade) {
+                Ok(response) => response,
+                Err(refused) => self.refused(&head, refused).await,
+            };
         }
         // Files are apart from what the store is asked for: one video would
         // use up all that a client may have of its records.
@@ -817,64 +843,13 @@ impl Ankh {
         let Some(given) = head.headers.get(header::AUTHORIZATION) else {
             return Ok(None);
         };
-        let given = given
-            .to_str()
-            .map_err(|_| refuse("auth-required", "Authorization isn't text"))?
-            .to_owned();
-        // As the client sent it, whatever a proxy did.
-        let target = format!("{}{}", self.settings.place.path, head.target());
-        let asked = Asked {
-            method: head.method.as_str(),
-            target: &target,
-            operation: Some(&self.operations[operation as usize]),
-        };
-        let keys = self.store.keys_changed();
-        let known = self
-            .tokens
-            .lock()
-            .expect("unpoisoned")
-            .get(&given)
-            .filter(|c| c.keys == keys)
-            .cloned();
         let now = self.store.now();
-        let token = match known {
-            Some(known) => {
-                known
-                    .token
-                    .check_again(&self.settings.place.url, asked, now)?;
-                known.token.clone()
-            }
-            None => {
-                let token = Token::parse(&given)?;
-                let record = token.record();
-                let state = self.store.read(|view| {
-                    Ok(view.key_state(record.author(), record.key().unwrap_or_default())?)
-                })?;
-                token
-                    .check(&self.settings.place.url, asked, state.as_ref(), now)
-                    .map_err(|e| match e.code {
-                        "key-missing" => refuse_with(
-                            e.code,
-                            e.message,
-                            With::Key(record.key().unwrap_or_default().to_owned()),
-                        ),
-                        _ => e.into(),
-                    })?;
-                rules::check_work(record, self.store.rules.auth_work)?;
-                let mut tokens = self.tokens.lock().expect("unpoisoned");
-                if tokens.len() >= MAX_TOKENS {
-                    tokens.clear();
-                }
-                tokens.insert(
-                    given,
-                    Arc::new(Checked {
-                        token: token.clone(),
-                        keys,
-                    }),
-                );
-                token
-            }
-        };
+        let token = self.token(
+            given.as_bytes(),
+            head.method.as_str(),
+            &head.target(),
+            operation,
+        )?;
         let has_body = head.headers.contains_key(header::TRANSFER_ENCODING)
             || head.text(header::CONTENT_LENGTH).is_some_and(|n| n != "0");
         // What has a body is held to it once that's read.
@@ -890,6 +865,67 @@ impl Ankh {
             token,
         };
         Ok(Some(viewer))
+    }
+
+    /// What an `Authorization` header has, checked for a request (09 §3), but
+    /// for the body that it may be for.
+    fn token(
+        &self,
+        given: &[u8],
+        method: &str,
+        target: &str,
+        operation: Operation,
+    ) -> Result<Token> {
+        let given = std::str::from_utf8(given)
+            .map_err(|_| refuse("auth-required", "Authorization isn't text"))?;
+        // As the client sent it, whatever a proxy did.
+        let target = format!("{}{target}", self.settings.place.path);
+        let asked = Asked {
+            method,
+            target: &target,
+            operation: Some(&self.operations[operation as usize]),
+        };
+        let keys = self.store.keys_changed();
+        let known = self
+            .tokens
+            .lock()
+            .expect("unpoisoned")
+            .get(given)
+            .filter(|c| c.keys == keys)
+            .cloned();
+        let now = self.store.now();
+        if let Some(known) = known {
+            known
+                .token
+                .check_again(&self.settings.place.url, asked, now)?;
+            return Ok(known.token.clone());
+        }
+        let token = Token::parse(given)?;
+        let record = token.record();
+        let state = self
+            .store
+            .read(|view| Ok(view.key_state(record.author(), record.key().unwrap_or_default())?))?;
+        token
+            .check(&self.settings.place.url, asked, state.as_ref(), now)
+            .map_err(|e| match e.code {
+                "key-missing" => refuse_with(
+                    e.code,
+                    e.message,
+                    With::Key(record.key().unwrap_or_default().to_owned()),
+                ),
+                _ => e.into(),
+            })?;
+        rules::check_work(record, self.store.rules.auth_work)?;
+        let mut tokens = self.tokens.lock().expect("unpoisoned");
+        if tokens.len() >= MAX_TOKENS {
+            tokens.clear();
+        }
+        let checked = Checked {
+            token: token.clone(),
+            keys,
+        };
+        tokens.insert(given.to_owned(), Arc::new(checked));
+        Ok(token)
     }
 
     /// As [`Self::viewer`], where there has to be one.
@@ -1295,6 +1331,52 @@ impl Ankh {
         Ok(answer.with(header::CACHE_CONTROL, "no-store"))
     }
 
+    /// `/live` (15 §6.2): a WebSocket, over which all else is said.
+    fn live(self: &Arc<Self>, head: &Head, upgrade: Option<Upgrade>) -> Answered<Response<Body>> {
+        let Some(channels) = self.channels.clone() else {
+            return Err(refuse("unsupported", "this relay has no live channels").into());
+        };
+        if head.method != Method::GET {
+            let refused = Refused::http(StatusCode::METHOD_NOT_ALLOWED, "/live takes GET");
+            return Err(refused.with(header::ALLOW, "GET"));
+        }
+        let Some(upgrade) = upgrade else {
+            let refused = Refused::http(StatusCode::UPGRADE_REQUIRED, "/live takes a WebSocket");
+            return Err(refused
+                .with(header::CONNECTION, "Upgrade")
+                .with(header::UPGRADE, "websocket"));
+        };
+        let (ankh, client) = (self.clone(), Client::of(Peer::Ip(head.ip), 0));
+        Ok(upgrade.with_socket(move |socket, read| async move {
+            let may_open = |token: &[u8]| ankh.may_open(token);
+            channels.welcome(socket, read, client, may_open).await;
+        }))
+    }
+
+    /// Whether whoever this token is of may open a live channel (15 §3): it's
+    /// what the header of a request would have, and bound to `GET /live` if to
+    /// any.
+    fn may_open(&self, token: &[u8]) -> Result<()> {
+        let refused = |why| refuse("auth-required", why);
+        if token.is_empty() {
+            return Err(refused(
+                "nobody is there, and opening a channel takes a token",
+            ));
+        }
+        let token = self.token(token, "GET", "/live", Operation::Live)?;
+        if !token.is_of_body(b"") {
+            return Err(refused("the token is for another body"));
+        }
+        let authors = self.settings.live.as_ref().and_then(|l| l.authors.as_ref());
+        if authors.is_some_and(|a| !a.contains(token.record().author())) {
+            return Err(refuse(
+                "restricted",
+                "only those this relay knows open channels here",
+            ));
+        }
+        Ok(())
+    }
+
     // Streams (08 §10).
 
     /// A place among the streams that a client may have open.
@@ -1639,6 +1721,9 @@ fn info(settings: &Settings, rules: &rules::Rules, files: Option<&Files>) -> Val
     if let Some(follows) = &settings.follows {
         out.insert("follows".into(), follows::info(follows));
     }
+    if let Some(live) = &settings.live {
+        out.insert("live".into(), Channels::info(live));
+    }
     let publish = rules.publish.iter().map(|rule| {
         let mut out = object([("where", rule.given.clone())]);
         if rule.work > 0 {
@@ -1656,9 +1741,17 @@ fn info(settings: &Settings, rules: &rules::Rules, files: Option<&Files>) -> Val
     out.into()
 }
 
+/// What the relay has that not all do.
+#[derive(Clone, Copy)]
+struct Has {
+    files: bool,
+    live: bool,
+}
+
 /// A document of the specification, its links to the specification made
-/// links to the site's pages, and with where the relay is if it says so.
-fn linked(document: &str, place: Option<&Place>, files: bool) -> anyhow::Result<Bytes> {
+/// links to the site's pages, and with where the relay is if it says so, and
+/// no endpoints but those it has.
+fn linked(document: &str, place: Option<&Place>, has: Has) -> anyhow::Result<Bytes> {
     fn link(value: &mut serde_json::Value) {
         match value {
             serde_json::Value::Object(members) => {
@@ -1678,16 +1771,18 @@ fn linked(document: &str, place: Option<&Place>, files: bool) -> anyhow::Result<
     let mut document: serde_json::Value = serde_json::from_str(document)?;
     link(&mut document);
     if let Some(place) = place {
-        // But for files, if it stores none.
         if let Some(paths) = document.get_mut("paths").and_then(|p| p.as_object_mut()) {
             // Wherever the rest is, this is at its origin.
             if let Some(info) = paths.get_mut(INFO_PATH) {
                 info["servers"] = serde_json::json!([{ "url": place.origin() }]);
             }
-            if !files {
+            if !has.live {
+                paths.shift_remove("/live");
+            }
+            if !has.files {
                 paths.shift_remove("/files");
             }
-            if !files
+            if !has.files
                 && let Some(file) = paths
                     .get_mut("/files/{cid}")
                     .and_then(|f| f.as_object_mut())

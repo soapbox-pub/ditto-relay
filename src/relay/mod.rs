@@ -50,7 +50,7 @@ mod preparers;
 mod queue;
 mod stats;
 pub mod throttle;
-mod ws;
+pub(crate) mod ws;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -232,6 +232,7 @@ impl AppState {
             max_subscriptions: config.max_subscriptions,
             bounds: Bounds::default(),
             follows: config.follows.clone(),
+            live: config.live.clone(),
             place,
         };
         let (queries, throttle) = (self.queries.clone(), self.throttle.clone());
@@ -284,6 +285,13 @@ impl AppState {
                 .is_err()
         {
             tracing::warn!("following Ankh authors at other relays didn't stop in time");
+        }
+        if let Some(channels) = self.ankh.as_ref().and_then(|ankh| ankh.channels.as_ref())
+            && tokio::time::timeout(CLOSE_TIMEOUT, channels.stopped())
+                .await
+                .is_err()
+        {
+            tracing::warn!("live channels didn't close in time");
         }
         let (writer, ankh) = (self.writer.clone(), self.ankh.clone());
         let _ = tokio::task::spawn_blocking(move || {

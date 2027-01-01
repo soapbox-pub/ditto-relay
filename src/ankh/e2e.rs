@@ -3,6 +3,7 @@
 
 mod files;
 mod follows;
+mod live;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -182,6 +183,7 @@ impl Relay {
                 fetch: true,
             }),
             follows: None,
+            live: None,
             rules: Rules::default(),
             max_subscriptions: 50,
             rules_table: vec![],
@@ -443,9 +445,7 @@ async fn speaks_both_on_one_port() {
         Some("{}")
     );
     assert_eq!(info.get("path").and_then(Value::as_str), Some(""));
-    for gone in ["/info", "/live"] {
-        assert_eq!(relay.send("GET", gone, None, String::new()).await.0, 404);
-    }
+    assert_eq!(relay.send("GET", "/info", None, String::new()).await.0, 404);
 
     // It all stops when it's told to, streams too.
     tokio::time::timeout(6 * WAIT, relay.state.shut_down())

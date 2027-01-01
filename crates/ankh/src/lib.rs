@@ -13,6 +13,7 @@ mod hashwx;
 pub mod json;
 pub mod key;
 pub mod kind;
+pub mod live;
 pub mod pattern;
 mod percent;
 pub mod push;

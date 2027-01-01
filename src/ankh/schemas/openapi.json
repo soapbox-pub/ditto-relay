@@ -2506,6 +2506,78 @@
         }
       }
     },
+    "/live": {
+      "get": {
+        "operationId": "connectLive",
+        "summary": "Connect with a WebSocket, to join a live channel",
+        "externalDocs": {
+          "description": "15 §6",
+          "url": "../../spec/15-live.md#6-on-the-wire"
+        },
+        "security": [],
+        "responses": {
+          "101": {
+            "description": "A WebSocket, over which all else is said."
+          },
+          "422": {
+            "description": "`unsupported`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "It wasn’t a request for a WebSocket.",
+            "headers": {
+              "Upgrade": {
+                "description": "`websocket`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate-limited`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait, if waiting helps.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/push/{id}": {
       "delete": {
         "operationId": "removeRegistration",
@@ -2639,7 +2711,7 @@
       "ankh": {
         "type": "http",
         "scheme": "Ankh",
-        "description": "A signed `auth` record, whole, in base64url: `Authorization: Ankh <token>`. Its `url` is the relay’s, without the `path`. If it has `kinds`, they list the operation: `relay-publish`, `relay-query`, `relay-count`, `relay-schedule`, `relay-push`, `file-upload`, `file-list` or `file-delete`."
+        "description": "A signed `auth` record, whole, in base64url: `Authorization: Ankh <token>`. Its `url` is the relay’s, without the `path`. If it has `kinds`, they list the operation: `relay-publish`, `relay-query`, `relay-count`, `relay-schedule`, `relay-push`, `relay-live`, `file-upload`, `file-list` or `file-delete`."
       }
     },
     "schemas": {
@@ -6018,6 +6090,14 @@
               "url": "../../spec/13-homes.md#41-what-a-home-gets-for-its-users"
             }
           },
+          "live": {
+            "$ref": "#/components/schemas/live-info",
+            "description": "Its live channels, and how much they take. Absent: it has none.",
+            "externalDocs": {
+              "description": "15 §2",
+              "url": "../../spec/15-live.md#2-channels"
+            }
+          },
           "nostr": {
             "type": "object",
             "properties": {},
@@ -6772,6 +6852,84 @@
         "externalDocs": {
           "description": "11 §5",
           "url": "../../spec/11-files.md#5-listing"
+        }
+      },
+      "live-info": {
+        "title": "Live channels of a relay",
+        "type": "object",
+        "properties": {
+          "maxPeople": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The most in a channel.",
+            "externalDocs": {
+              "description": "15 §2",
+              "url": "../../spec/15-live.md#2-channels"
+            }
+          },
+          "maxBitsPerSecond": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The most that each may send.",
+            "externalDocs": {
+              "description": "15 §2",
+              "url": "../../spec/15-live.md#2-channels"
+            }
+          },
+          "maxMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How long a channel may last.",
+            "externalDocs": {
+              "description": "15 §2",
+              "url": "../../spec/15-live.md#2-channels"
+            }
+          },
+          "webtransport": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "Where to connect.",
+                "externalDocs": {
+                  "description": "15 §6.2",
+                  "url": "../../spec/15-live.md#62-transports"
+                }
+              },
+              "certificates": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/base64url"
+                },
+                "description": "SHA-256 hashes of the relay’s certificates, if no authority signed them.",
+                "externalDocs": {
+                  "description": "15 §2",
+                  "url": "../../spec/15-live.md#2-channels"
+                }
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "description": "How to connect with WebTransport. Absent: the relay hasn’t got it.",
+            "externalDocs": {
+              "description": "15 §6.2",
+              "url": "../../spec/15-live.md#62-transports"
+            }
+          }
+        },
+        "required": [
+          "maxPeople",
+          "maxBitsPerSecond",
+          "maxMinutes"
+        ],
+        "description": "How much a relay’s live channels take, and how else to connect.",
+        "externalDocs": {
+          "description": "15 §2",
+          "url": "../../spec/15-live.md#2-channels"
         }
       },
       "signer-request": {

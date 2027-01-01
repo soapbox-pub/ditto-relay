@@ -15,7 +15,8 @@ find the other. The
 two are otherwise apart: no event becomes a record, or the other way round, and
 Nostr's web of trust, search and write policy plugin have no say in Ankh.
 
-The relay follows the specification at commit `49cbf6d`.
+The relay follows the specification at commit `49cbf6d`, and for live channels, which
+aren't in it yet, the branch `live-channels` at `cdcbee2`.
 
 ## What it does
 
@@ -27,11 +28,13 @@ The relay follows the specification at commit `49cbf6d`.
 - Undoing what a stolen key did, deletion and erasure
 - [Files](#files): pictures, videos and whatever else records name
 - [Following](#following) those whom its users follow, if it's turned on
+- [Live channels](#live-channels), for games, voice and video, if they're turned on
 
 ## What it leaves out
 
 - **The onion.** With [Tor](../README.md#tor) on, only Nostr is served there.
 - Rules that keep records for a time (`keep`), and challenges by a web page (`url`).
+- WebTransport for live channels, which go over WebSockets alone.
 
 ## Settings
 
@@ -141,6 +144,45 @@ from = { kind = "bafkrei…" }
 select = "body.subject"
 ```
 
+## Live channels
+
+A live channel carries what's worth something only now, among a few people: a game's moves,
+voice, video. The relay passes each message on as it comes, keeps none of it, and can't read
+it. It's an experiment of Ankh's, which may still change or go, and off unless you turn it on:
+
+```toml
+[ankh.live]
+enabled = true
+```
+
+Apps connect with a WebSocket, at `/live`. Whoever opens a channel signs in, and the others
+need only know where it is.
+
+**What someone sends, the relay sends to everyone else there**, so a channel of 32 who each
+send all they may, 4 Mbit/s, takes 4 Gbit/s of the relay's. Anyone can open one, unless the
+rules name people in `authors`. On a relay that others can reach, consider this:
+
+```toml
+[ankh.live]
+enabled = true
+authors = ["did:key:u…"]         # only these open channels, and anyone they ask joins
+max_people = 16
+max_bits_per_second = 1000000    # for each
+max_channels = 100
+```
+
+- **Each message takes little**: no signature is checked, nothing is written, and what several
+  people say at once goes out in one piece. The relay gives channels up to four threads of their
+  own, so that they and the rest of what it does don't wait for each other.
+- **Someone who can't keep up** misses what may be lost, the least important first: what the
+  next message replaces, such as a position. If they're too far behind for what has to arrive
+  too, their connection ends. All that waits is in memory, at most `max_buffered` bytes.
+- **Someone who sends too much** has what may be lost left out, and otherwise their connection
+  ends.
+- A channel ends when its last person leaves, or after `max_minutes`. Restarting the relay ends
+  them all.
+- It doesn't count toward `req_bytes_per_second`.
+
 ## Behind a reverse proxy
 
 The relay's URL is the origin of `public_url`, which the tokens that people sign in with
@@ -152,6 +194,8 @@ name: it must be the one that clients use. The proxy has to:
 - take request lines and headers of 16 KB: in nginx, `large_client_header_buffers 4 32k`;
 - take request bodies as large as `max_bytes`, and pass them on as they come: in nginx,
   `client_max_body_size 100m` and `proxy_request_buffering off`;
+- pass WebSockets on at `/live`, if there are [live channels](#live-channels), as it does at
+  `/` for Nostr;
 - offer clients HTTP/2, as they send many requests at once.
 
 With `[tls]` on, the relay does all that itself.
@@ -193,3 +237,8 @@ uploaded, each with a `…_seconds_total` of how long they took.
 `ditto_relay_ankh_failed_total` how many requests failed on the relay's side.
 `ditto_relay_ankh_followed` is how many authors the relay follows for its users, and
 `ditto_relay_ankh_copies_total` how many of their records it got.
+
+`ditto_relay_ankh_live_channels` and `ditto_relay_ankh_live_people` are how many live channels
+there are, and how many connections are in them. `ditto_relay_ankh_live_passed_total` and
+`ditto_relay_ankh_live_bytes_total` count what was passed on, once for each who got it, and
+`ditto_relay_ankh_live_dropped_total` what was left out.
