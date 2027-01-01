@@ -1,19 +1,23 @@
 //! Records (02), and what their keys say of them (01).
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+
+use sha2::{Digest, Sha256};
 
 use crate::cid::{self, Cid};
 use crate::filter::Filter;
 use crate::hashwx::HashWx;
-use crate::json::{self, MAX_INTEGER, Object, Value};
+use crate::json::{self, Apart, MAX_INTEGER, Object, Value};
 use crate::key::{self, Identity, Key, NOBODY};
-use crate::kind::{Kind, Lookup, SIGNING_KEY, Signer};
-use crate::sign::{self, RECORD};
+use crate::kind::{Definitions, Kind, Lookup, SIGNING_KEY, Signer};
+use crate::sign::{self, RECORD, Verifier};
 use crate::uri::{self, RecordUri};
 use crate::{Error, time};
 
-/// The members of a record. Those the id doesn't cover are `id`, `work` and `sig`.
+/// The members of a record.
 pub const MEMBERS: [&str; 13] = ["id", "author", "key", "kind", "slot", "published", "updated", "expires", "client", "source", "work", "body", "sig"];
+/// Those that the id doesn't cover.
+const UNCOVERED: [&str; 3] = ["id", "work", "sig"];
 const REQUIRED: [&str; 7] = ["id", "author", "key", "kind", "published", "body", "sig"];
 
 /// How many levels a body may have, itself among them (02 §3).
@@ -28,29 +32,49 @@ const NONCES: u64 = 65_536;
 pub const WORK: [&str; 1] = ["hashwx"];
 
 /// A record whose envelope is well formed, and whose id is right (02 §2).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Record(Object);
+#[derive(Clone, Debug)]
+pub struct Record {
+    object: Object,
+    /// Its canonical form, once it was written.
+    canonical: OnceLock<String>,
+    /// Its bits of work by `hashwx`, once they were worked out.
+    hashwx: OnceLock<u32>,
+}
+
+impl PartialEq for Record {
+    fn eq(&self, other: &Self) -> bool {
+        self.object == other.object
+    }
+}
+
+impl Eq for Record {}
 
 impl Record {
     /// Checks all that needs no definition or key.
     pub fn parse(value: Value) -> Result<Self, Error> {
         let Value::Object(object) = value else { return Err(Error::invalid("a record is an object")) };
-        let record = Record(object);
+        let record = Record::trusted(object);
         record.check()?;
         Ok(record)
     }
 
-    /// A record that was checked before, such as one from a relay's own database.
+    /// A record that was checked before.
     pub fn trusted(object: Object) -> Self {
-        Record(object)
+        Record { object, canonical: OnceLock::new(), hashwx: OnceLock::new() }
+    }
+
+    /// A record that was checked before, in its canonical form, such as one from a relay's own database.
+    pub fn from_canonical(json: &str) -> Result<Self, Error> {
+        let Value::Object(object) = Value::parse(json)? else { return Err(Error::invalid("a record is an object")) };
+        Ok(Record { canonical: OnceLock::from(json.to_owned()), ..Record::trusted(object) })
     }
 
     fn check(&self) -> Result<(), Error> {
         let no = |why: &str| Err(Error::invalid(why));
-        if let Some(name) = REQUIRED.iter().find(|name| !self.0.contains_key(**name)) {
+        if let Some(name) = REQUIRED.iter().find(|name| !self.object.contains_key(**name)) {
             return Err(Error::invalid(format!("a record has {name}")));
         }
-        if let Some(name) = self.0.keys().find(|name| !MEMBERS.contains(&name.as_str())) {
+        if let Some(name) = self.object.keys().find(|name| !MEMBERS.contains(&name.as_str())) {
             // A later version may have added it, and may not hash it, so this goes before the id is checked (02 §2.13).
             return Err(if name == "meta" || !json::is_name(name) {
                 Error::invalid(format!("{name} is no part of a record"))
@@ -58,11 +82,11 @@ impl Record {
                 Error::new("unsupported", format!("this version doesn't have the member {name}"))
             });
         }
-        let string = |name: &str| self.0[name].as_str().ok_or_else(|| Error::invalid(format!("{name} must be a string")));
+        let string = |name: &str| self.object[name].as_str().ok_or_else(|| Error::invalid(format!("{name} must be a string")));
         let author = string("author")?;
         let nobody = author == NOBODY;
         for name in ["key", "sig"] {
-            if nobody != (self.0[name] == Value::Null) {
+            if nobody != (self.object[name] == Value::Null) {
                 return no("a record has null as its key and sig if it's by nobody, and only then");
             }
         }
@@ -71,10 +95,10 @@ impl Record {
             Some(identity) if !identity.is_supported() => return Err(Error::new("unsupported", "the author is an identity of a type that this version doesn't have")),
             Some(_) => {}
         }
-        let own_cid = |name: &str| match Cid::parse(string(name)?) {
-            None => Err(Error::invalid(format!("{name} must be a CID"))),
-            Some(cid) if !cid.is_supported() => Err(Error::new("unsupported", format!("{name} is a CID of a type that this version doesn't have"))),
-            Some(_) => Ok(()),
+        let own_cid = |name: &str| match string(name)? {
+            cid if cid::is_supported(cid) => Ok(()),
+            cid if cid::is_well_formed(cid) => Err(Error::new("unsupported", format!("{name} is a CID of a type that this version doesn't have"))),
+            _ => Err(Error::invalid(format!("{name} must be a CID"))),
         };
         own_cid("kind")?;
         if !nobody {
@@ -83,10 +107,10 @@ impl Record {
         }
         let timestamp = |name: &str| string(name).ok().filter(|s| time::is_timestamp(s)).ok_or_else(|| Error::invalid(format!("{name} must be a timestamp")));
         let mut time = timestamp("published")?;
-        if self.0.contains_key("slot") != self.0.contains_key("updated") {
+        if self.object.contains_key("slot") != self.object.contains_key("updated") {
             return no("a record has both slot and updated, or neither");
         }
-        if self.0.contains_key("slot") {
+        if self.object.contains_key("slot") {
             if string("slot")?.len() > uri::MAX_SLOT {
                 return no("slot has over 512 bytes");
             }
@@ -96,48 +120,72 @@ impl Record {
             }
             time = updated;
         }
-        if self.0.contains_key("expires") && timestamp("expires")? <= time {
+        if self.object.contains_key("expires") && timestamp("expires")? <= time {
             return no("expires must be later than the record's time");
         }
-        if nobody && (self.0.contains_key("client") || self.0.contains_key("source")) {
+        if nobody && (self.object.contains_key("client") || self.object.contains_key("source")) {
             return no("a record by nobody has no client or source");
         }
         for name in ["client", "source"] {
-            if self.0.contains_key(name) {
+            if self.object.contains_key(name) {
                 let given = string(name)?;
                 if given.chars().count() > MAX_URI || !uri::is_url(given) {
                     return Err(Error::invalid(format!("{name} must be a URI in its one form, of at most 2,048 characters")));
                 }
             }
         }
-        if let Some(work) = self.0.get("work") {
+        if let Some(work) = self.object.get("work") {
             check_work(work)?;
         }
-        if self.0["body"].as_object().is_none() {
+        if self.object["body"].as_object().is_none() {
             return no("body must be an object");
         }
-        check_body(&self.0["body"], 1)?;
+        check_body(&self.object["body"], 1)?;
         own_cid("id")?;
-        if self.id() != cid::without(&self.0, &["id", "work", "sig"]) {
+        if self.id() != self.write() {
             return no("the id isn't that of what's in it");
         }
         Ok(())
     }
 
+    /// Writes its canonical form, and gives the id that it has by what's in that. It has all that records must.
+    fn write(&self) -> String {
+        let mut out = String::with_capacity(json::ROOM);
+        let mut hash = Sha256::new();
+        let mut hashed = 0;
+        out.push('{');
+        for (i, (name, value)) in self.object.iter().enumerate() {
+            let start = out.len();
+            // What's first is covered, `author`, so what's left out of the hash takes its comma with it.
+            if i > 0 {
+                out.push(',');
+            }
+            json::write_member(name, value, &mut out);
+            if UNCOVERED.contains(&name.as_str()) {
+                hash.update(&out[hashed..start]);
+                hashed = out.len();
+            }
+        }
+        out.push('}');
+        hash.update(&out[hashed..]);
+        self.canonical.get_or_init(|| out);
+        cid::of_hash(&hash.finalize().into())
+    }
+
     pub fn as_object(&self) -> &Object {
-        &self.0
+        &self.object
     }
 
     pub fn into_object(self) -> Object {
-        self.0
+        self.object
     }
 
     pub(crate) fn get(&self, name: &str) -> Option<&Value> {
-        self.0.get(name)
+        self.object.get(name)
     }
 
     fn string(&self, name: &str) -> Option<&str> {
-        self.0.get(name)?.as_str()
+        self.object.get(name)?.as_str()
     }
 
     fn known(&self, name: &str) -> &str {
@@ -184,7 +232,7 @@ impl Record {
 
     pub fn body(&self) -> &Object {
         static NONE: Object = Object::new();
-        self.0.get("body").and_then(Value::as_object).unwrap_or(&NONE)
+        self.object.get("body").and_then(Value::as_object).unwrap_or(&NONE)
     }
 
     pub fn is_by_nobody(&self) -> bool {
@@ -202,12 +250,12 @@ impl Record {
     /// Its size, without `work` (02 §4.4).
     pub fn bytes(&self) -> usize {
         // What `,"work":…` takes of the whole.
-        let work = self.0.get("work").map_or(0, |work| r#","work":"#.len() + work.canonical().len());
+        let work = self.object.get("work").map_or(0, |work| r#","work":"#.len() + work.canonical().len());
         self.canonical().len() - work
     }
 
-    pub fn canonical(&self) -> String {
-        self.0.canonical()
+    pub fn canonical(&self) -> &str {
+        self.canonical.get_or_init(|| self.object.canonical())
     }
 
     /// Whether it names its author's root as the key that signed it (03 §3.11).
@@ -218,21 +266,22 @@ impl Record {
 
     /// Its proofs of work, by algorithm.
     pub fn proofs(&self) -> impl Iterator<Item = (&str, &Value)> {
-        self.0.get("work").and_then(Value::as_object).into_iter().flatten().map(|(name, proof)| (name.as_str(), proof))
+        self.object.get("work").and_then(Value::as_object).into_iter().flatten().map(|(name, proof)| (name.as_str(), proof))
     }
 
     /// Its work by an algorithm that this version has, in bits (02 §7).
     pub fn work(&self, algorithm: &str) -> i64 {
         let proof = self.proofs().find(|(name, _)| *name == algorithm);
         match (algorithm, proof.and_then(|(_, proof)| proof.as_integer())) {
-            ("hashwx", Some(nonce)) => i64::from(hashwx_bits(self.id(), nonce as u64)),
+            ("hashwx", Some(nonce)) => i64::from(*self.hashwx.get_or_init(|| hashwx_bits(self.id(), nonce as u64))),
             _ => 0,
         }
     }
 
     /// Puts a proof in place of any that it has by the same algorithm.
     pub fn set_proof(&mut self, algorithm: &str, proof: Value) {
-        let work = self.0.get_or_insert_with("work", || Object::new().into());
+        (self.canonical, self.hashwx) = (OnceLock::new(), OnceLock::new());
+        let work = self.object.get_or_insert_with("work", || Object::new().into());
         if let Value::Object(work) = work {
             work.insert(algorithm.to_owned(), proof);
         }
@@ -240,11 +289,16 @@ impl Record {
 
     /// Leaves out the proofs that this version can't check, which relays don't keep (02 §7).
     pub fn drop_unknown_work(&mut self) {
-        let Some(Value::Object(work)) = self.0.get_mut("work") else { return };
+        let Some(Value::Object(work)) = self.object.get_mut("work") else { return };
+        let before = work.len();
         work.retain(|name, _| WORK.contains(&name));
-        if work.is_empty() {
-            self.0.remove("work");
+        if work.len() == before {
+            return;
         }
+        if work.is_empty() {
+            self.object.remove("work");
+        }
+        self.canonical = OnceLock::new();
     }
 
     /// Checks that it follows its kind (03 §8.1), whose definition `lookup` gives. The error is
@@ -269,10 +323,13 @@ impl Record {
             }
             Signer::Key => {
                 let key = key.ok_or_else(|| Error::new("key-missing", "publish the key record first"))?;
-                if matches!(Key::parse(&key.public_key), Some(Key::Unsupported { .. })) {
-                    return Err(Error::new("unsupported", "its key is of a type that this version doesn't have"));
-                }
-                if !sign::verify(&key.public_key, sig, &id, RECORD) {
+                let Some(verifier) = &key.verifier else {
+                    return Err(match Key::parse(&key.public_key) {
+                        Some(Key::Unsupported { .. }) => Error::new("unsupported", "its key is of a type that this version doesn't have"),
+                        _ => bad(),
+                    });
+                };
+                if !verifier.verify(sig, &id, RECORD) {
                     return Err(bad());
                 }
                 match key.allows(self, kind) {
@@ -322,9 +379,11 @@ pub(crate) fn check_body(value: &Value, depth: usize) -> Result<(), Error> {
 }
 
 /// What the current version of a key record says of the key it issues (01 §6).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct KeyState {
     pub public_key: String,
+    /// The same, ready to check signatures with, if this version can.
+    verifier: Option<Verifier>,
     /// What it may sign, if it's limited (01 §4.1).
     pub allow: Option<Filter>,
     pub until: Option<String>,
@@ -342,7 +401,8 @@ impl KeyState {
         let text = |name: &str| record.body().get(name).and_then(Value::as_str).map(str::to_owned);
         let compromised = record.body().contains_key("revoked");
         let allow = record.body().get("allow").map(Filter::parse_alone).transpose().ok()?;
-        Some(KeyState { public_key: text("publicKey")?, allow, until: text("until"), compromised, since: text("since").filter(|_| compromised) })
+        let public_key = text("publicKey")?;
+        Some(KeyState { verifier: Verifier::of(&public_key), public_key, allow, until: text("until"), compromised, since: text("since").filter(|_| compromised) })
     }
 
     /// Whether its limits allow it to sign a record (01 §4.1). `None` if that depends on something in them that
@@ -380,32 +440,79 @@ pub struct Publish {
 }
 
 impl Publish {
-    /// Reads one, and checks the record but for its signature. `known` gives kinds that were checked before,
-    /// which saves doing it again, but a request must have the definition anyway.
-    pub fn parse(body: Value, known: Lookup) -> Result<Self, Error> {
-        let Value::Object(mut body) = body else { return Err(Error::invalid("a request to publish is an object")) };
-        if let Some(name) = body.keys().find(|name| !["record", "definition", "replaces"].contains(&name.as_str())) {
-            return Err(Error::invalid(format!("a request to publish has no {name}")));
+    /// Reads one, and checks the record but for its signature.
+    pub fn parse(body: &str, definitions: &dyn Definitions) -> Result<Self, Error> {
+        enum Definition<'a> {
+            Seen(Arc<Kind>),
+            Text(&'a str),
         }
-        let record = Record::parse(body.remove("record").ok_or_else(|| Error::invalid("a request to publish has a record"))?)?;
-        let replaces = match body.remove("replaces") {
+        let (mut record, mut definition, mut replaces) = (None, None, None);
+        let mut members = Apart::new(body);
+        while let Some(name) = members.name()? {
+            let twice = match &name[..] {
+                "record" => record.replace(members.value()?).is_some(),
+                "replaces" => replaces.replace(members.value()?).is_some(),
+                "definition" => {
+                    let found = match definitions.seen(members.rest()) {
+                        Some((kind, length)) => {
+                            members.take(length);
+                            Definition::Seen(kind)
+                        }
+                        None => Definition::Text(members.text()?),
+                    };
+                    definition.replace(found).is_some()
+                }
+                _ => return Err(Error::invalid(format!("a request to publish has no {name}"))),
+            };
+            if twice {
+                return Err(Error::invalid("a member is given twice"));
+            }
+        }
+        let record = Record::parse(record.ok_or_else(|| Error::invalid("a request to publish has a record"))?)?;
+        let replaces = match replaces {
             None => None,
             Some(_) if record.slot().is_none() => return Err(Error::invalid("a regular record replaces nothing")),
             Some(Value::Null) => Some(None),
             Some(Value::String(id)) if cid::is_well_formed(&id) => Some(Some(id)),
             Some(_) => return Err(Error::invalid("replaces is the id of a version, or null")),
         };
-        let Some(definition @ Value::Object(_)) = body.remove("definition") else {
-            return Err(Error::invalid("a request to publish has a definition, that of the record's kind"));
+        let kind = match definition.ok_or_else(|| Error::invalid("a request to publish has a definition, that of the record's kind"))? {
+            Definition::Seen(kind) if kind.id() == record.kind() => kind,
+            Definition::Seen(_) => return Err(Error::invalid(format!("the definition isn't that of {}, the record's kind", record.kind()))),
+            Definition::Text(text) => definitions.read(record.kind(), text)?,
         };
-        if cid::of(&definition) != record.kind() {
-            return Err(Error::invalid(format!("the definition isn't that of {}, the record's kind", record.kind())));
-        }
-        let kind = match known(record.kind()) {
-            Some(kind) => kind,
-            None => Arc::new(Kind::parse(&definition)?),
-        };
-        record.check_kind(&|_| Some(kind.clone()))?;
+        kind.check(&record)?;
         Ok(Publish { record, kind, replaces })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::derive;
+    use crate::sign::SigningKey;
+    use crate::signer::issue;
+
+    #[test]
+    fn keeps_what_it_worked_out_up_to_date() {
+        let (root, key) = (derive::root_key(&[7; 24]), SigningKey::generate());
+        let mut record = issue(&root, &key.public_key(), 0, 1).unwrap();
+        let (bytes, written) = (record.bytes(), record.canonical().to_owned());
+        assert_eq!((written.len(), &written), (bytes, &record.as_object().canonical()));
+        record.set_proof("hashwx", 5.into());
+        let (canonical, work) = (record.canonical().to_owned(), record.work("hashwx"));
+        assert_eq!((&canonical, record.bytes()), (&record.as_object().canonical(), bytes));
+        let more = (6..).find(|n| i64::from(hashwx_bits(record.id(), *n)) != work).unwrap();
+        record.set_proof("hashwx", (more as i64).into());
+        assert_eq!(record.work("hashwx"), i64::from(hashwx_bits(record.id(), more)));
+        record.set_proof("later", "a".into());
+        assert!(record.canonical().contains("later"));
+        record.drop_unknown_work();
+        assert_eq!(record.canonical(), record.as_object().canonical());
+        let again = Record::from_canonical(record.canonical()).unwrap();
+        assert_eq!((again.canonical(), again.work("hashwx"), &again), (record.canonical(), record.work("hashwx"), &record));
+        // As one that's just read writes itself, with what its id covers and what it doesn't.
+        let read = Record::parse(Value::parse(record.canonical()).unwrap()).unwrap();
+        assert_eq!(read.canonical.get().map(String::as_str), Some(record.canonical()));
     }
 }

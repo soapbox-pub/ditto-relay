@@ -293,7 +293,7 @@ impl Write<'_, '_> {
                 continue;
             };
             for s in self.view().scheduled_of(who)? {
-                let sent = Publish::parse(s.request.clone(), &|id| self.view().kind(id));
+                let sent = Publish::parse(&s.request.canonical(), &self.view());
                 if let Ok(sent) = &sent
                     && rules::cancels(who, &sent.record, &sent.kind)
                 {
@@ -367,12 +367,11 @@ pub async fn run_due(store: &Arc<Store>) -> Result<Option<i64>> {
             if at > reading.now() {
                 return Ok(Err(Some(at)));
             }
-            let checked = Sent::parse(s.request.clone(), Some(&s.identity), &|id| reading.kind(id))
-                .map_err(Fail::from)
-                .and_then(|sent| {
-                    let taken = reading.read(|view| rules::check(view, &sent, What::Release))?;
-                    Ok((sent, taken))
-                });
+            let checked = reading.read(|view| {
+                let sent = Sent::parse(&s.request.canonical(), Some(&s.identity), view)?;
+                let taken = rules::check(view, &sent, What::Release)?;
+                Ok((sent, taken))
+            });
             Ok(Ok((s, checked)))
         });
         match next.await.map_err(anyhow::Error::from)?? {

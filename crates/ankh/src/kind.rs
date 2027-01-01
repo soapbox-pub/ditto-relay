@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::sync::{Arc, LazyLock};
 
 use crate::json::{self, MAX_INTEGER, Object, Value};
@@ -43,6 +44,34 @@ pub const INDEX_MODES: [&str; 4] = ["exact", "text", "autocomplete", "sort"];
 
 /// Finds a kind by its id.
 pub type Lookup<'a> = &'a dyn Fn(&str) -> Option<Arc<Kind>>;
+
+/// Where the definitions that requests have are read (07 §2). They're most of what's in one, and a relay has seen nearly
+/// all of them before.
+pub trait Definitions {
+    /// If a text starts with the definition of a kind in a form that was [read](Self::read) before, that kind, and how long
+    /// it is.
+    fn seen(&self, text: &str) -> Option<(Arc<Kind>, usize)>;
+
+    /// Reads a definition, which must be that of the kind with this id.
+    fn read(&self, id: &str, definition: &str) -> Result<Arc<Kind>, Error>;
+}
+
+/// Reads each definition anew.
+pub struct Anew;
+
+impl Definitions for Anew {
+    fn seen(&self, _: &str) -> Option<(Arc<Kind>, usize)> {
+        None
+    }
+
+    fn read(&self, id: &str, definition: &str) -> Result<Arc<Kind>, Error> {
+        let definition = Value::parse(definition)?;
+        if cid::of(&definition) != id {
+            return Err(Error::invalid(format!("the definition isn't that of {id}, the record's kind")));
+        }
+        Kind::parse(&definition).map(Arc::new)
+    }
+}
 
 /// A kind, by its valid definition.
 #[derive(Debug)]
@@ -197,8 +226,26 @@ impl<'a> Deleted<'a> {
     }
 }
 
-fn invalid(at: &str, why: impl std::fmt::Display) -> Error {
+fn invalid(at: impl fmt::Display, why: impl fmt::Display) -> Error {
     Error::invalid(format!("{at}: {why}"))
+}
+
+/// Where in a record a value is, which is only written out if something is wrong with it.
+#[derive(Clone, Copy)]
+enum At<'a> {
+    Top(&'a str),
+    Member(&'a At<'a>, &'a str),
+    Element(&'a At<'a>, usize),
+}
+
+impl fmt::Display for At<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            At::Top(name) => f.write_str(name),
+            At::Member(of, name) => write!(f, "{of}.{name}"),
+            At::Element(of, n) => write!(f, "{of}[{n}]"),
+        }
+    }
 }
 
 // Reading a definition (03 §8.2).
@@ -910,8 +957,10 @@ impl Kind {
         if let Some(path) = path.strip_prefix("body.") {
             collect_object(&self.body, record.body(), path, &mut out);
         }
-        let mut seen = BTreeSet::new();
-        out.retain(|v| seen.insert(v.canonical()));
+        if out.len() > 1 {
+            let mut seen = BTreeSet::new();
+            out.retain(|v| seen.insert(*v));
+        }
         out
     }
 
@@ -941,7 +990,7 @@ impl Kind {
             }
             _ => {}
         }
-        self.check_object(&self.body, record.body(), "body")?;
+        self.check_object(&self.body, record.body(), At::Top("body"))?;
         if !self.from().is_empty() && record.slot() != Some(&self.slot_of(record)) {
             return no("have a slot made from what they hold, and this isn't it");
         }
@@ -977,14 +1026,14 @@ impl Kind {
         cid::of(&out.into())
     }
 
-    fn check_object(&self, t: &Fields, object: &Object, at: &str) -> Result<(), Error> {
+    fn check_object(&self, t: &Fields, object: &Object, at: At) -> Result<(), Error> {
         self.check_members_of(t, object.iter(), &|name| object.contains_key(name), at)
     }
 
-    fn check_members_of<'a>(&self, t: &Fields, members: impl Iterator<Item = (&'a String, &'a Value)>, has: &dyn Fn(&str) -> bool, at: &str) -> Result<(), Error> {
+    fn check_members_of<'a>(&self, t: &Fields, members: impl Iterator<Item = (&'a String, &'a Value)>, has: &dyn Fn(&str) -> bool, at: At) -> Result<(), Error> {
         for (name, value) in members {
             let t = t.fields.get(name).ok_or_else(|| invalid(at, format_args!("unknown member {name}")))?;
-            self.check_value(t, value, &format!("{at}.{name}"))?;
+            self.check_at(t, value, At::Member(&at, name))?;
         }
         if let Some(name) = t.required.iter().find(|name| !has(name)) {
             return Err(invalid(at, format_args!("missing {name}")));
@@ -997,6 +1046,10 @@ impl Kind {
 
     /// Checks a value against a type, all the way down.
     pub fn check_value(&self, t: &Type, value: &Value, at: &str) -> Result<(), Error> {
+        self.check_at(t, value, At::Top(at))
+    }
+
+    fn check_at(&self, t: &Type, value: &Value, at: At) -> Result<(), Error> {
         let no = |why: &str| Err(invalid(at, why));
         let string = || value.as_str().ok_or_else(|| invalid(at, "must be a string"));
         let within = |n: usize, min: Option<i64>, max: Option<i64>, what: &str| {
@@ -1041,9 +1094,9 @@ impl Kind {
                 let items = value.as_array().ok_or_else(|| invalid(at, "must be an array"))?;
                 within(items.len(), *min, *max, "elements")?;
                 for (i, item) in items.iter().enumerate() {
-                    self.check_value(of, item, &format!("{at}[{i}]"))?;
+                    self.check_at(of, item, At::Element(&at, i))?;
                 }
-                ensure(!unique || items.iter().map(Value::canonical).collect::<BTreeSet<_>>().len() == items.len(), "has an element twice")
+                ensure(!unique || items.len() < 2 || items.iter().collect::<BTreeSet<_>>().len() == items.len(), "has an element twice")
             }
             Shape::Object(t) => self.check_object(t, value.as_object().ok_or_else(|| invalid(at, "must be an object"))?, at),
             Shape::Map { of, max } => {
@@ -1051,11 +1104,11 @@ impl Kind {
                 within(object.len(), None, *max, "members")?;
                 for (name, value) in object {
                     ensure(json::is_name(name), "has a member whose name isn't one")?;
-                    self.check_value(of, value, &format!("{at}.{name}"))?;
+                    self.check_at(of, value, At::Member(&at, name))?;
                 }
                 Ok(())
             }
-            Shape::Ref { to } => self.check_value(&self.types[to], value, at),
+            Shape::Ref { to } => self.check_at(&self.types[to], value, at),
             Shape::Union(variants) => {
                 let object = value.as_object().ok_or_else(|| invalid(at, "must be an object"))?;
                 let t = object.get("variant").and_then(Value::as_str).and_then(|name| variants.get(name)).ok_or_else(|| invalid(at, "names no variant that it may be"))?;

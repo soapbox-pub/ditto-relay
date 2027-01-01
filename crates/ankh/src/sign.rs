@@ -14,23 +14,42 @@ use crate::key::{self, Algorithm, Key};
 /// The context of records' signatures.
 pub const RECORD: &str = "ankh/v1/record";
 
-/// Whether `sig`, in base64url, is this key's signature of a CID. The key may be
-/// a root or a signing key; its role is for whoever calls this to check.
-pub fn verify(key: &str, sig: &str, cid: &Cid, context: &str) -> bool {
-    let (Some(Key::Supported { algorithm, bytes }), Ok(sig)) = (Key::parse(key), BASE64URL_NOPAD.decode(sig.as_bytes())) else {
-        return false;
-    };
-    match algorithm {
-        Algorithm::SlhDsa => {
-            let key = slh_dsa::VerifyingKey::<Sha2_128s>::try_from(&bytes[..]);
-            let sig = slh_dsa::Signature::<Sha2_128s>::try_from(&sig[..]);
-            matches!((key, sig), (Ok(key), Ok(sig)) if key.try_verify_with_context(cid.as_bytes(), context.as_bytes(), &sig).is_ok())
+/// A public key that's ready to check signatures with, as whoever checks several by one wants it. It may be a root or a
+/// signing key; its role is for whoever makes this to check.
+#[derive(Clone, Debug)]
+pub struct Verifier(Ready);
+
+#[derive(Clone, Debug)]
+enum Ready {
+    SlhDsa(slh_dsa::VerifyingKey<Sha2_128s>),
+    Falcon(Box<VerifyingKey512>),
+}
+
+impl Verifier {
+    /// Reads a key, as a string. `None` if nothing is signed with one like it.
+    pub fn of(key: &str) -> Option<Self> {
+        let Key::Supported { algorithm, bytes } = Key::parse(key)? else { return None };
+        match algorithm {
+            Algorithm::SlhDsa => slh_dsa::VerifyingKey::try_from(&bytes[..]).ok().map(Ready::SlhDsa),
+            Algorithm::Falcon => VerifyingKey512::decode(&bytes).map(|key| Ready::Falcon(Box::new(key))),
+            Algorithm::MlKem | Algorithm::ChaCha => None,
         }
-        Algorithm::Falcon => {
-            VerifyingKey512::decode(&bytes).is_some_and(|key| key.verify(&sig, &DOMAIN_NONE, &HASH_ID_ORIGINAL_FALCON, &falcon_message(cid, context)))
-        }
-        Algorithm::MlKem | Algorithm::ChaCha => false,
+        .map(Verifier)
     }
+
+    /// Whether `sig`, in base64url, is this key's signature of a CID.
+    pub fn verify(&self, sig: &str, cid: &Cid, context: &str) -> bool {
+        let Ok(sig) = BASE64URL_NOPAD.decode(sig.as_bytes()) else { return false };
+        match &self.0 {
+            Ready::SlhDsa(key) => slh_dsa::Signature::try_from(&sig[..]).is_ok_and(|sig| key.try_verify_with_context(cid.as_bytes(), context.as_bytes(), &sig).is_ok()),
+            Ready::Falcon(key) => key.verify(&sig, &DOMAIN_NONE, &HASH_ID_ORIGINAL_FALCON, &falcon_message(cid, context)),
+        }
+    }
+}
+
+/// Whether `sig`, in base64url, is this key's signature of a CID: see [`Verifier`].
+pub fn verify(key: &str, sig: &str, cid: &Cid, context: &str) -> bool {
+    Verifier::of(key).is_some_and(|key| key.verify(sig, cid, context))
 }
 
 /// Falcon has no context parameter, so it's in what's signed.

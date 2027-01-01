@@ -226,7 +226,7 @@ impl Pusher {
     /// Whether a registration has ended, by its time or its key's (12 §1.4).
     fn has_ended(&self, identity: &str, entry: &Entry) -> bool {
         let now = self.store.now();
-        let taken = |state: ankh::record::KeyState| state.takes(&time::timestamp(now)).is_ok();
+        let taken = |state: Arc<ankh::record::KeyState>| state.takes(&time::timestamp(now)).is_ok();
         entry.expires <= now
             || !self
                 .store

@@ -4,7 +4,7 @@ use data_encoding::BASE64URL_NOPAD;
 use zeroize::Zeroizing;
 
 use crate::cid;
-use crate::json::{Object, Value};
+use crate::json::{self, Value};
 use crate::varint;
 
 /// The author of records that nobody signs (01 §1.1).
@@ -190,11 +190,18 @@ pub(crate) fn format(algorithm: Algorithm, bytes: &[u8]) -> String {
 /// A key's name: a CID that says whose it is and what it is, with its limits if
 /// it has any (01 §4).
 pub fn name(author: &str, key: &str, allow: Option<&Value>) -> String {
-    let mut body = Object::from([("publicKey".to_owned(), key.into())]);
+    // The canonical form of `{"author": …, "body": {"allow": …, "publicKey": …}}`.
+    let mut out = String::with_capacity(2 * json::ROOM);
+    out.push('{');
+    json::write_member("author", &author.into(), &mut out);
+    out.push_str(r#","body":{"#);
     if let Some(allow) = allow {
-        body.insert("allow".to_owned(), allow.clone());
+        json::write_member("allow", allow, &mut out);
+        out.push(',');
     }
-    cid::of(&Value::Object(Object::from([("author".to_owned(), author.into()), ("body".to_owned(), Value::Object(body))])))
+    json::write_member("publicKey", &key.into(), &mut out);
+    out.push_str("}}");
+    cid::of_bytes(out.as_bytes())
 }
 
 /// A well-formed identity: a DID.

@@ -42,9 +42,9 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
 use ankh::json::Value;
-use ankh::kind::{self, Deleted, HOMES, Kind, SIGNING_KEY};
+use ankh::kind::{self, Definitions, Deleted, HOMES, Kind, SIGNING_KEY};
 use ankh::record::{KeyState, Record, is_ahead};
-use ankh::{time, uri};
+use ankh::{cid, time, uri};
 use anyhow::Context;
 use tokio::sync::{broadcast, oneshot};
 
@@ -398,12 +398,64 @@ pub fn seq_tail(seq: u64) -> [u8; TAIL] {
 /// The kinds the relay knows: the protocol's own, and those it learned with
 /// records (07 §4).
 pub struct Kinds {
-    known: RwLock<HashMap<String, Arc<Kind>>>,
     protocol: HashMap<&'static str, Arc<Kind>>,
+    known: RwLock<Known>,
+    texts: RwLock<Texts>,
 }
 
-/// Definitions kept in memory; those looked up seldom are read anew.
-const MAX_KINDS: usize = 4_096;
+/// Definitions kept in memory; those looked up seldom are read anew, as all
+/// are once there are too many.
+#[derive(Default)]
+struct Known {
+    by_id: HashMap<String, Arc<Kind>>,
+    size: usize,
+}
+
+/// Definitions of kinds the relay knows, in the forms that requests have
+/// them, which each client writes its own way: by how they start, so that
+/// one is found without looking for where it ends.
+#[derive(Default)]
+struct Texts {
+    by_start: HashMap<[u8; START], Vec<(Box<str>, Arc<Kind>)>, foldhash::fast::RandomState>,
+    size: usize,
+}
+
+const START: usize = 64;
+/// Those that start alike, of which the last ones are kept.
+const MAX_ALIKE: usize = 8;
+/// The largest that's kept as it was sent.
+const MAX_TEXT: usize = 32 << 10;
+/// How large the definitions of each of these are together, which in memory
+/// are a few times larger.
+const MAX_KINDS: usize = 8 << 20;
+
+/// What one counts for: its text, and as much as even the smallest takes.
+fn size_of(text: &str) -> usize {
+    text.len() + 1_024
+}
+
+impl Texts {
+    fn add(&mut self, text: &str, kind: &Arc<Kind>) {
+        let Some(start) = text.as_bytes().first_chunk::<START>() else {
+            return;
+        };
+        if text.len() > MAX_TEXT {
+            return;
+        }
+        if self.size + size_of(text) > MAX_KINDS {
+            *self = Texts::default();
+        }
+        let alike = self.by_start.entry(*start).or_default();
+        if alike.iter().any(|(known, _)| **known == *text) {
+            return;
+        }
+        if alike.len() == MAX_ALIKE {
+            self.size -= size_of(&alike.remove(0).0);
+        }
+        self.size += size_of(text);
+        alike.push((text.into(), kind.clone()));
+    }
+}
 
 impl Kinds {
     fn new() -> Kinds {
@@ -413,24 +465,52 @@ impl Kinds {
             .map(|k| (k.id(), k.clone()))
             .collect();
         Kinds {
-            known: RwLock::default(),
             protocol,
+            known: RwLock::default(),
+            texts: RwLock::default(),
         }
     }
 
     fn cached(&self, id: &str) -> Option<Arc<Kind>> {
-        self.protocol
-            .get(id)
-            .cloned()
-            .or_else(|| self.known.read().expect("unpoisoned").get(id).cloned())
+        self.protocol.get(id).cloned().or_else(|| {
+            let known = self.known.read().expect("unpoisoned");
+            known.by_id.get(id).cloned()
+        })
     }
 
     fn remember(&self, kind: Arc<Kind>) {
+        let size = size_of(kind.canonical());
         let mut known = self.known.write().expect("unpoisoned");
-        if known.len() >= MAX_KINDS {
-            known.clear();
+        if known.size + size > MAX_KINDS {
+            *known = Known::default();
         }
-        known.insert(kind.id().to_owned(), kind);
+        if known.by_id.insert(kind.id().to_owned(), kind).is_none() {
+            known.size += size;
+        }
+    }
+}
+
+/// What keys' records say of them, by the records' `meta.seq`, which is never
+/// another's: those that sign much are asked for with each record. Once there
+/// are too many, all are read anew.
+#[derive(Default)]
+struct KeyStates(RwLock<HashMap<u64, Arc<KeyState>, foldhash::fast::RandomState>>);
+
+const MAX_KEY_STATES: usize = 4_096;
+/// The largest record of a key that's kept: a key with many limits has more.
+const MAX_KEY_RECORD: usize = 16 << 10;
+
+impl KeyStates {
+    fn get(&self, seq: u64) -> Option<Arc<KeyState>> {
+        self.0.read().expect("unpoisoned").get(&seq).cloned()
+    }
+
+    fn put(&self, seq: u64, state: Arc<KeyState>) {
+        let mut states = self.0.write().expect("unpoisoned");
+        if states.len() >= MAX_KEY_STATES {
+            states.clear();
+        }
+        states.insert(seq, state);
     }
 }
 
@@ -457,6 +537,7 @@ pub struct Store {
     pub files: PathBuf,
     boot_id: Option<String>,
     pub kinds: Kinds,
+    key_states: KeyStates,
     pub clock: Clock,
     pub rules: Rules,
     /// How long a key's `since` stays before it may be changed again: each
@@ -544,6 +625,7 @@ impl Store {
             files,
             boot_id,
             kinds: Kinds::new(),
+            key_states: KeyStates::default(),
             clock,
             rules,
             since_every,
@@ -587,7 +669,7 @@ impl Store {
             txn: &txn,
             store: self,
             now: self.now(),
-            learned: &NO_KINDS,
+            learned: None,
         })
     }
 
@@ -805,16 +887,55 @@ fn job<T: Send + 'static>(
     })
 }
 
-static NO_KINDS: std::sync::LazyLock<HashMap<String, Arc<Kind>>> =
-    std::sync::LazyLock::new(HashMap::new);
-
 /// What a transaction reads.
 pub struct View<'a, 'e> {
     pub txn: &'a Txn<'e>,
     pub store: &'a Store,
     pub now: i64,
-    /// The kinds that a write transaction learned.
-    learned: &'a HashMap<String, Arc<Kind>>,
+    /// The kinds that a write transaction learned, if it's one.
+    learned: Option<&'a HashMap<String, Arc<Kind>>>,
+}
+
+/// The most that a request's definition has in canonical form.
+pub const MAX_DEFINITION_BYTES: usize = 65_536;
+
+impl Definitions for View<'_, '_> {
+    fn seen(&self, text: &str) -> Option<(Arc<Kind>, usize)> {
+        let start = text.as_bytes().first_chunk::<START>()?;
+        let texts = self.store.kinds.texts.read().expect("unpoisoned");
+        let alike = texts.by_start.get(start)?;
+        alike
+            .iter()
+            .find(|(known, _)| text.starts_with(&known[..]))
+            .map(|(known, kind)| (kind.clone(), known.len()))
+    }
+
+    fn read(&self, id: &str, definition: &str) -> std::result::Result<Arc<Kind>, ankh::Error> {
+        let value = Value::parse(definition)?;
+        let canonical = value.canonical();
+        if canonical.len() > MAX_DEFINITION_BYTES {
+            return Err(ankh::Error::new(
+                "too-large",
+                format!(
+                    "a request's definition is at most {MAX_DEFINITION_BYTES} bytes in canonical form"
+                ),
+            ));
+        }
+        if let Some(kind) = self.kind(id)
+            && kind.canonical() == canonical
+        {
+            let mut texts = self.store.kinds.texts.write().expect("unpoisoned");
+            texts.add(definition, &kind);
+            return Ok(kind);
+        }
+        if cid::of_bytes(canonical.as_bytes()) != id {
+            return Err(ankh::Error::new(
+                "invalid",
+                format!("the definition isn't that of {id}, the record's kind"),
+            ));
+        }
+        Kind::parse(&value).map(Arc::new)
+    }
 }
 
 /// The first key after all those that start with this.
@@ -850,7 +971,7 @@ impl<'a> View<'a, '_> {
             .store
             .kinds
             .cached(id)
-            .or_else(|| self.learned.get(id).cloned())
+            .or_else(|| self.learned?.get(id).cloned())
         {
             return Some(kind);
         }
@@ -929,12 +1050,11 @@ impl<'a> View<'a, '_> {
     pub(super) fn decode(&self, seq: u64, value: &[u8]) -> lmdb::Result<Held> {
         let (header, json) = Header::decode(value)?;
         let corrupted = lmdb::Error::corrupted;
-        let Ok(Value::Object(object)) =
-            Value::parse(std::str::from_utf8(json).map_err(|_| corrupted())?)
-        else {
-            return Err(corrupted());
-        };
-        let record = Arc::new(Record::trusted(object));
+        let record = std::str::from_utf8(json)
+            .ok()
+            .and_then(|json| Record::from_canonical(json).ok())
+            .map(Arc::new)
+            .ok_or_else(corrupted)?;
         let kind = self.kind(record.kind()).ok_or_else(corrupted)?;
         Ok(Held {
             seq,
@@ -988,10 +1108,25 @@ impl<'a> View<'a, '_> {
     }
 
     /// What an author's key record says of one of their keys (01 §6).
-    pub fn key_state(&self, author: &str, key: &str) -> lmdb::Result<Option<KeyState>> {
-        Ok(self
-            .current(&uri::address(author, SIGNING_KEY, key))?
-            .and_then(|held| KeyState::of(&held.record)))
+    pub fn key_state(&self, author: &str, key: &str) -> lmdb::Result<Option<Arc<KeyState>>> {
+        let Some(seq) = self.current_seq(&uri::address(author, SIGNING_KEY, key))? else {
+            return Ok(None);
+        };
+        if let Some(state) = self.store.key_states.get(seq) {
+            return Ok(Some(state));
+        }
+        let Some(held) = self.load(seq)? else {
+            return Ok(None);
+        };
+        let state = KeyState::of(&held.record).map(Arc::new);
+        // What a write transaction has may never be committed, and its
+        // numbers then given to others.
+        if let (Some(state), None) = (&state, self.learned)
+            && held.record.canonical().len() <= MAX_KEY_RECORD
+        {
+            self.store.key_states.put(seq, state.clone());
+        }
+        Ok(state)
     }
 
     /// Whether the relay has a key record of this identity (10 §3).
@@ -1325,7 +1460,7 @@ impl<'a, 'e> Write<'a, 'e> {
             txn: self.txn,
             store: self.store,
             now: self.now,
-            learned: &self.learned,
+            learned: Some(&self.learned),
         }
     }
 
@@ -1446,7 +1581,7 @@ impl<'a, 'e> Write<'a, 'e> {
         self.put(
             self.t().records,
             &held.seq.to_be_bytes(),
-            &held.header.encode(&held.record.canonical()),
+            &held.header.encode(held.record.canonical()),
         )
     }
 
@@ -1532,7 +1667,7 @@ impl<'a, 'e> Write<'a, 'e> {
     /// Keep a record, and give it as it's held, and whether it's current.
     fn insert(
         &mut self,
-        record: Record,
+        record: Arc<Record>,
         kind: &Arc<Kind>,
         seq: u64,
         received: i64,
@@ -1543,7 +1678,7 @@ impl<'a, 'e> Write<'a, 'e> {
         let mut held = Held {
             seq,
             header,
-            record: Arc::new(record),
+            record,
             kind: kind.clone(),
         };
         let mut current = true;
@@ -1656,7 +1791,7 @@ impl<'a, 'e> Write<'a, 'e> {
             let held = Held {
                 seq: 0,
                 header: Header::of(record, kind, id, self.now),
-                record: Arc::new(record.clone()),
+                record: record.clone(),
                 kind: kind.clone(),
             };
             self.change.arrived.push(Arrived {
@@ -1751,7 +1886,7 @@ impl<'a, 'e> Write<'a, 'e> {
     /// Keep a record, then delete what it deletes. Whether it's current.
     fn keep(
         &mut self,
-        record: Record,
+        record: Arc<Record>,
         kind: &Arc<Kind>,
         received: i64,
         back: bool,
@@ -1972,7 +2107,7 @@ impl<'a, 'e> Write<'a, 'e> {
     fn put_in_bin(&mut self, b: &Binned) -> Result<()> {
         let mut value = b.at.to_be_bytes().to_vec();
         value.push(u8::from(b.rolled) | u8::from(b.marked) << 1);
-        value.extend(b.held.header.encode(&b.held.record.canonical()));
+        value.extend(b.held.header.encode(b.held.record.canonical()));
         self.put(self.t().bin, &b.held.header.id, &value)?;
         for key in self.bin_entries(b) {
             self.put(self.t().bin_index, &key, b"")?;
@@ -2074,7 +2209,7 @@ impl<'a, 'e> Write<'a, 'e> {
         let since = self
             .view()
             .key_state(held.record.author(), key)?
-            .and_then(|k| k.since);
+            .and_then(|k| k.since.clone());
         Ok(since.is_some_and(|since| held.header.received > time::millis(&since)))
     }
 
@@ -2092,7 +2227,7 @@ impl<'a, 'e> Write<'a, 'e> {
             let since = self
                 .view()
                 .key_state(&r.author, &r.key)?
-                .and_then(|k| k.since)
+                .and_then(|k| k.since.clone())
                 .map(|s| time::millis(&s));
             let done = self.reconsider_rolled(&r, since, &mut left)?
                 && self.undo_since(&mut r, since, &mut left)?
@@ -2246,12 +2381,7 @@ impl<'a, 'e> Write<'a, 'e> {
     }
 
     fn restore(&mut self, held: &Held) -> Result<()> {
-        self.keep(
-            Record::clone(&held.record),
-            &held.kind,
-            held.header.received,
-            true,
-        )?;
+        self.keep(held.record.clone(), &held.kind, held.header.received, true)?;
         Ok(())
     }
 

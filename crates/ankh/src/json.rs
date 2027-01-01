@@ -23,7 +23,7 @@ pub fn is_name(name: &str) -> bool {
 }
 
 /// The members of an object, each name once, in the order of its canonical form. Most are few, and come in that order.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Object(Vec<(String, Value)>);
 
 /// Goes through an object's members.
@@ -205,10 +205,49 @@ impl IntoIterator for Object {
 }
 
 /// Room for what's written, which most of what there is fits in, or nearly.
-const ROOM: usize = 1024;
+pub(crate) const ROOM: usize = 1024;
 
-/// A JSON value.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Reads an object member by member, so that one can be left as the text that it is.
+pub(crate) struct Apart<'a> {
+    parser: Parser<'a>,
+    begun: bool,
+}
+
+impl<'a> Apart<'a> {
+    pub fn new(text: &'a str) -> Self {
+        Apart { parser: Parser::new(text, false), begun: false }
+    }
+
+    /// The name of the next member, once the value of the one before was taken.
+    pub fn name(&mut self) -> Result<Option<String>, Error> {
+        let first = !std::mem::replace(&mut self.begun, true);
+        self.parser.name(first).map_err(No::error)
+    }
+
+    pub fn value(&mut self) -> Result<Value, Error> {
+        self.parser.value().map_err(No::error)
+    }
+
+    /// The text that the member's value starts.
+    pub fn rest(&self) -> &'a str {
+        &self.parser.text[self.parser.at..]
+    }
+
+    /// Takes so much of it, which is the value.
+    pub fn take(&mut self, length: usize) {
+        self.parser.at += length;
+    }
+
+    /// Takes the value as text, which is only JSON if it parses: all that's looked for is where it ends.
+    pub fn text(&mut self) -> Result<&'a str, Error> {
+        let text = self.rest();
+        if text.starts_with(['{', '[']) { self.parser.pass().map_err(No::error)? } else { self.value().map(drop)? }
+        Ok(&text[..text.len() - self.rest().len()])
+    }
+}
+
+/// A JSON value. Two are equal if their canonical forms are.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Value {
     Null,
     Bool(bool),
@@ -541,6 +580,53 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// The name of the next member of the object that the whole text is, up to its value, or `None` at the end.
+    fn name(&mut self, first: bool) -> Result<Option<String>, No> {
+        self.space();
+        if first {
+            self.expect(b'{')?;
+            self.space();
+        }
+        if self.take(b'}') {
+            self.space();
+            return if self.at == self.text.len() { Ok(None) } else { Err(No::NotJson) };
+        }
+        if !first {
+            self.expect(b',')?;
+            self.space();
+        }
+        let name = self.string()?;
+        self.space();
+        self.expect(b':')?;
+        self.space();
+        Ok(Some(name))
+    }
+
+    /// Passes over an object or an array, to its end.
+    fn pass(&mut self) -> Result<(), No> {
+        let bytes = self.text.as_bytes();
+        let mut open = 0;
+        loop {
+            let byte = *bytes.get(self.at).ok_or(No::NotJson)?;
+            self.at += 1;
+            match byte {
+                b'{' | b'[' => open += 1,
+                b'}' | b']' if open == 1 => return Ok(()),
+                b'}' | b']' => open -= 1,
+                b'"' => loop {
+                    self.at += plain(&bytes[self.at..]);
+                    match bytes.get(self.at) {
+                        Some(b'"') => break self.at += 1,
+                        // What's escaped is no end, whatever it is.
+                        Some(b'\\') if self.at + 1 < bytes.len() => self.at += 2,
+                        _ => return Err(No::NotJson),
+                    }
+                },
+                _ => {}
+            }
+        }
+    }
+
     fn digits(&mut self) -> Result<(), No> {
         let start = self.at;
         while matches!(self.peek(), Some(b'0'..=b'9')) {
@@ -694,6 +780,35 @@ mod tests {
                 assert_eq!(Value::parse(&json), Ok(whole.into()));
             }
         }
+    }
+
+    #[test]
+    fn takes_objects_apart() {
+        let apart = |json: &str| {
+            let (mut object, mut out) = (Apart::new(json), Vec::new());
+            while let Some(name) = object.name()? {
+                out.push(format!("{name}={}", object.text()?));
+            }
+            Ok::<_, Error>(out.join(" "))
+        };
+        for (json, members) in [
+            (r#" { } "#, ""),
+            (r#"{"a":1}"#, "a=1"),
+            (r#" {"a" : {"b":[1, "]}\\"] } , "\u0063":null,"d":[{}],"e":"}" } "#, r#"a={"b":[1, "]}\\"] } c=null d=[{}] e="}""#),
+            // What isn't JSON is for who reads the member to find, as long as it ends.
+            (r#"{"a":{"b" 1 é "\é"}}"#, r#"a={"b" 1 é "\é"}"#),
+        ] {
+            assert_eq!(apart(json).as_deref(), Ok(members), "{json}");
+        }
+        for json in
+            ["", "1", "[]", "{", "{}1", r#"{"a"}"#, r#"{"a":}"#, r#"{"a":1,}"#, r#"{,"a":1}"#, r#"{"a":1 "b":2}"#, r#"{"a":{"b":1}"#, r#"{"a":{"b}}"#, r#"{"a":["\"#, r#"{"a":nul}"#, r#"{"a":1}}"#]
+        {
+            assert!(apart(json).is_err(), "{json}");
+        }
+        let mut object = Apart::new(r#"{"a":{"b":1},"c":[2]}"#);
+        assert_eq!((object.name(), object.rest()), (Ok(Some("a".into())), r#"{"b":1},"c":[2]}"#));
+        object.take(7);
+        assert_eq!((object.name(), object.value(), object.name()), (Ok(Some("c".into())), Ok(vec![2.into()].into()), Ok(None)));
     }
 
     #[test]

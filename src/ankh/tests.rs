@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use ankh::json::{Object, Value};
+use ankh::kind::Definitions;
 use ankh::query::Query;
 use ankh::record::Record;
 use ankh::time;
@@ -115,8 +116,11 @@ impl Tested {
 
     /// Store a record, whatever the rules.
     pub fn put(&self, record: &Value) {
-        let sent =
-            Sent::parse(self.request(record, None), None, &|id| self.store.kind(id)).unwrap();
+        let body = self.request(record, None).canonical();
+        let sent = self
+            .store
+            .read(|view| Ok(Sent::parse(&body, None, view)?))
+            .unwrap();
         self.store.write_now(move |w| w.put_record(&sent)).unwrap();
     }
 
@@ -129,7 +133,10 @@ impl Tested {
             .to_owned();
         let mut unindexed = None;
         let out: Result<Taken> = (|| {
-            let sent = Sent::parse(body, viewer, &|id| self.store.kind(id))?;
+            let body = body.canonical();
+            let sent = self
+                .store
+                .read(|view| Ok(Sent::parse(&body, viewer, view)?))?;
             unindexed = sent.unindexed();
             match self.store.read(|view| rules::check(view, &sent, what))? {
                 Some(taken) => Ok(taken),
@@ -226,6 +233,51 @@ fn requests() {
             step,
             t.receive(step.get("body").unwrap().clone(), None, What::Publish),
         );
+    }
+}
+
+/// A definition is known again by its text, in each form that it's sent in,
+/// and is that of its own kind only.
+#[test]
+fn definitions() {
+    let v = read("queries.json");
+    let t = Tested::new(Rules::default()).with_keys(&v);
+    let record = cases(&v, "publishing")[0].get("record").unwrap();
+    let canonical = t.definitions[text(record, "kind")].canonical();
+    let spaced: serde_json::Value = serde_json::from_str(&canonical).unwrap();
+    let spaced = serde_json::to_string_pretty(&spaced).unwrap();
+    let publish = |definition: &str| {
+        let body = format!(
+            r#"{{"definition": {definition}, "record": {}}}"#,
+            record.canonical()
+        );
+        t.store.read(|view| Ok(Sent::parse(&body, None, view)?))
+    };
+    let seen = |text: &str| {
+        let seen = t.store.read(|view| Ok(view.seen(text))).unwrap();
+        seen.map(|(kind, length)| (kind.id().to_owned(), length))
+    };
+
+    // None is kept of a kind that no record is held of.
+    let sent = publish(&spaced).unwrap();
+    assert_eq!(seen(&spaced), None);
+    t.store.write_now(move |w| w.put_record(&sent)).unwrap();
+    for form in [&spaced, &canonical] {
+        assert_eq!(seen(form), None);
+        publish(form).unwrap();
+        let known = Some((text(record, "kind").to_owned(), form.len()));
+        assert_eq!(seen(&format!("{form}, more")), known);
+        assert_eq!(seen(&form[..form.len() - 1]), None);
+        publish(form).unwrap();
+    }
+
+    let key = v.get("judyKey").unwrap();
+    let other = t.definitions[text(key, "kind")].canonical();
+    let body = t.request(key, None).canonical();
+    let sent = t.store.read(|view| Ok(Sent::parse(&body, None, view)?));
+    assert!(sent.is_ok() && seen(&other).is_some());
+    for wrong in [&other[..], "{}", "null", &spaced[..spaced.len() - 1]] {
+        assert!(publish(wrong).is_err(), "{wrong}");
     }
 }
 

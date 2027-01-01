@@ -77,7 +77,7 @@ impl Default for Rules {
 /// A request to publish or schedule, as it's read.
 #[derive(Debug, Clone)]
 pub struct Sent {
-    pub record: Record,
+    pub record: Arc<Record>,
     pub kind: Arc<Kind>,
     pub replaces: Option<Option<String>>,
     /// Who the request is authenticated as.
@@ -98,16 +98,16 @@ pub enum Copied {
 
 impl Sent {
     pub fn parse(
-        body: Value,
+        body: &str,
         viewer: Option<&str>,
-        known: ankh::kind::Lookup,
+        definitions: &dyn ankh::kind::Definitions,
     ) -> std::result::Result<Sent, ankh::Error> {
-        let request = ankh::record::Publish::parse(body, known)?;
+        let request = ankh::record::Publish::parse(body, definitions)?;
         let mut record = request.record;
         // No proof is kept that the relay can't check (02 §7).
         record.drop_unknown_work();
         Ok(Sent {
-            record,
+            record: Arc::new(record),
             kind: request.kind,
             replaces: request.replaces,
             viewer: viewer.map(str::to_owned),
@@ -129,7 +129,7 @@ impl Sent {
         record.check_kind(&|_| Some(kind.clone()))?;
         record.drop_unknown_work();
         Ok(Ok(Sent {
-            record,
+            record: Arc::new(record),
             kind,
             replaces: None,
             viewer: None,
@@ -202,7 +202,7 @@ pub fn check(view: &View, sent: &Sent, what: What) -> Result<Option<Taken>> {
         (Signer::Key, Some(key)) => view.key_state(record.author(), key)?,
         _ => None,
     };
-    record.verify(kind, state.as_ref()).map_err(|e| {
+    record.verify(kind, state.as_deref()).map_err(|e| {
         if e.code == "key-missing" {
             refuse_with(
                 e.code,

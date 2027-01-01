@@ -112,10 +112,41 @@ impl Cid {
 
 /// Whether this is a well-formed CID, of any type.
 pub fn is_well_formed(cid: &str) -> bool {
-    Cid::parse(cid).is_some()
+    is_usual(cid) || Cid::parse(cid).is_some()
 }
 
 /// Whether this is a CID of the type that this version supports.
 pub fn is_supported(cid: &str) -> bool {
-    Cid::parse(cid).is_some_and(|c| c.is_supported())
+    is_usual(cid)
+}
+
+/// Whether this is a CID of the type that nearly all are, and that this version supports. They all start the same, but for
+/// two bits that are 0 in the first of the 52 letters left, and the last has two to spare, which are 0 too.
+fn is_usual(cid: &str) -> bool {
+    let Some(hash) = cid.strip_prefix("bafkrei") else { return false };
+    hash.len() == 52
+        && hash.bytes().all(|b| matches!(b, b'a'..=b'z' | b'2'..=b'7'))
+        && hash.starts_with(|c: char| matches!(c, 'a'..='h'))
+        && hash.ends_with(['a', 'e', 'i', 'm', 'q', 'u', 'y', '4'])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tells_the_usual_type_by_its_letters() {
+        for n in 0..1000u32 {
+            let cid = of_bytes(&n.to_be_bytes());
+            let as_parsed = |cid: &str| Cid::parse(cid).is_some_and(|c| c.is_supported());
+            assert!(is_usual(&cid) && as_parsed(&cid), "{cid}");
+            // Another in place of any one letter is as right as it parses.
+            let at = n as usize % cid.len();
+            for c in "abcdefghijklmnopqrstuvwxyz234567018=A".chars() {
+                let other = format!("{}{c}{}", &cid[..at], &cid[at + 1..]);
+                assert_eq!(is_usual(&other), as_parsed(&other), "{other}");
+            }
+        }
+        assert!(!is_usual("bafkrei") && !is_usual(""));
+    }
 }

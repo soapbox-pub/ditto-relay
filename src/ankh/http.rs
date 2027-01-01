@@ -36,7 +36,9 @@ use super::push::Pusher;
 use super::query::Bounds;
 use super::rules::{self, MAX_RECORD_BYTES, Sent, What};
 use super::schedule::{self, Scheduled};
-use super::store::{Fail, Refusal, Result, Store, Taken, With, refuse, refuse_with};
+use super::store::{
+    Fail, MAX_DEFINITION_BYTES, Refusal, Result, Store, Taken, With, refuse, refuse_with,
+};
 use crate::capture::{self, Asks, Ended};
 use crate::metrics::METRICS;
 use crate::plugin::Peer;
@@ -45,7 +47,6 @@ use crate::relay::ws::Upgrade;
 
 /// What a request may have at most (10 §1.2), beside what [`Bounds`] has:
 /// the least they may be.
-const MAX_DEFINITION_BYTES: usize = 65_536;
 const MAX_QUERY_BYTES: usize = 4_194_304;
 const MAX_PUSH_BYTES: usize = 65_536;
 const MAX_SCHEDULED: usize = 100;
@@ -59,6 +60,10 @@ const BODY_TIMEOUT: Duration = Duration::from_secs(60);
 const SMALL_BODY: usize = 128 * 1024;
 /// How much larger bodies may hold together, in KiB.
 const LARGE_BODIES: usize = 256 * 1024;
+/// A request to publish of up to this much is checked where it's read, in
+/// less time than it takes to have another thread do it. Those that a root
+/// key signed, which take far longer to check, are all larger.
+const SMALL_PUBLISH: usize = 16 * 1024;
 /// How long one write to a stream may take before its client is taken to
 /// have stopped reading.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -906,7 +911,7 @@ impl Ankh {
             .store
             .read(|view| Ok(view.key_state(record.author(), record.key().unwrap_or_default())?))?;
         token
-            .check(&self.settings.place.url, asked, state.as_ref(), now)
+            .check(&self.settings.place.url, asked, state.as_deref(), now)
             .map_err(|e| match e.code {
                 "key-missing" => refuse_with(
                     e.code,
@@ -999,22 +1004,17 @@ impl Ankh {
         Ok(out)
     }
 
-    async fn read_json(
+    async fn read_text(
         &self,
         head: &Head,
         body: Body,
         max: usize,
         viewer: Option<&Viewer>,
-        query: bool,
-    ) -> Answered<Value> {
+    ) -> Answered<String> {
         let bytes = self.read_body(head, body, max, viewer).await?;
         let text =
-            std::str::from_utf8(&bytes).map_err(|_| refuse("invalid", "the body isn't UTF-8"))?;
-        Ok(if query {
-            Value::parse_query(text)?
-        } else {
-            Value::parse(text)?
-        })
+            String::from_utf8(bytes).map_err(|_| refuse("invalid", "the body isn't UTF-8"))?;
+        Ok(text)
     }
 
     /// The query of a request (08 §1): in `q`, or in the body of a POST; and
@@ -1042,11 +1042,8 @@ impl Ankh {
                 Some(query_url::cursor(after)?)
             }
         };
-        Ok((
-            self.read_json(head, body, MAX_QUERY_BYTES, viewer, true)
-                .await?,
-            after,
-        ))
+        let text = self.read_text(head, body, MAX_QUERY_BYTES, viewer).await?;
+        Ok((Value::parse_query(&text)?, after))
     }
 
     /// Read from the store, off the runtime's threads, once there's a place.
@@ -1076,7 +1073,7 @@ impl Ankh {
         body: Body,
         viewer: Option<&Viewer>,
         what: What,
-    ) -> Answered<(Value, Sent, Option<Taken>)> {
+    ) -> Answered<(String, Sent, Option<Taken>)> {
         let most = self
             .store
             .rules
@@ -1086,26 +1083,22 @@ impl Ankh {
             .chain([MAX_RECORD_BYTES])
             .max()
             .unwrap_or(MAX_RECORD_BYTES);
-        let body = self
-            .read_json(
-                head,
-                body,
-                (most + MAX_DEFINITION_BYTES) * 2 + 4_096,
-                viewer,
-                false,
-            )
-            .await?;
+        let most = (most + MAX_DEFINITION_BYTES) * 2 + 4_096;
+        let text = self.read_text(head, body, most, viewer).await?;
         let identity = viewer.map(|v| v.identity.clone());
-        Ok(self
-            .reading(move |store| {
-                if body.get("definition").is_some_and(|d| d.canonical().len() > MAX_DEFINITION_BYTES) {
-                    return Err(refuse("too-large", format!("a request's definition is at most {MAX_DEFINITION_BYTES} bytes in canonical form")));
-                }
-                let sent = Sent::parse(body.clone(), identity.as_deref(), &|id| store.kind(id))?;
-                let taken = store.read(|view| rules::check(view, &sent, what))?;
-                Ok((body, sent, taken))
+        let small = text.len() <= SMALL_PUBLISH;
+        let check = move |store: &Arc<Store>| {
+            store.read(|view| {
+                let sent = Sent::parse(&text, identity.as_deref(), view)?;
+                let taken = rules::check(view, &sent, what)?;
+                Ok((text, sent, taken))
             })
-            .await?)
+        };
+        Ok(if small {
+            check(&self.store)?
+        } else {
+            self.reading(check).await?
+        })
     }
 
     /// `POST /records` (07 §2).
@@ -1235,7 +1228,7 @@ impl Ankh {
                 let taken = match taken {
                     Some(Taken::Duplicate) => Taken::Duplicate,
                     _ => {
-                        let scheduled = Scheduled::new(&identity, &key, body);
+                        let scheduled = Scheduled::new(&identity, &key, Value::parse(&body)?);
                         self.store
                             .write(move |w| w.schedule(scheduled, MAX_SCHEDULED))
                             .await?
@@ -1304,9 +1297,10 @@ impl Ankh {
                 headers: Vec::new(),
             }
         } else if head.method == Method::POST {
-            let body = self
-                .read_json(head, body, MAX_PUSH_BYTES * 2, Some(&viewer), true)
+            let text = self
+                .read_text(head, body, MAX_PUSH_BYTES * 2, Some(&viewer))
                 .await?;
+            let body = Value::parse_query(&text)?;
             if body.canonical().len() > MAX_PUSH_BYTES {
                 return Err(refuse(
                     "too-large",

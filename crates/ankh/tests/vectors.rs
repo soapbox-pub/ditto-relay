@@ -9,7 +9,7 @@ use ankh::filter::Filter;
 use ankh::json::Value;
 use ankh::key::{self, Algorithm, Identity, Key};
 use ankh::auth::{self, Request, Token};
-use ankh::kind::{self, Kind};
+use ankh::kind::{Anew, self, Kind};
 use ankh::pattern::Pattern;
 use ankh::query::{Limits, Query};
 use ankh::record::{KeyState, Publish, Record, is_ahead};
@@ -349,7 +349,7 @@ fn queries() {
 #[test]
 fn requests_to_publish() {
     for c in cases(&read("queries.json"), "requests") {
-        let result = Value::parse(&c["body"].to_string()).and_then(|body| Publish::parse(body, &|_| None));
+        let result = Publish::parse(&c["body"].to_string(), &Anew);
         match c["expected"]["body"]["error"]["code"].as_str() {
             Some(code @ ("invalid" | "unsupported")) => assert_eq!(result.map(|_| ()).map_err(|e| e.code.to_string()), Err(code.to_owned()), "{c}"),
             // What else there is to say of one takes a store.

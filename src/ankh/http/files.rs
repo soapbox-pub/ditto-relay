@@ -314,9 +314,10 @@ impl Ankh {
     async fn keep_files(&self, files: &Arc<Files>, head: &Head, body: Body) -> Answered<Answer> {
         head.no_search()?;
         let viewer = self.uploader(files, head).await?;
-        let body = self
-            .read_json(head, body, MAX_KEEP_BYTES, Some(&viewer), true)
+        let text = self
+            .read_text(head, body, MAX_KEEP_BYTES, Some(&viewer))
             .await?;
+        let body = Value::parse_query(&text)?;
         let Keep { files: asked, from } = Keep::parse(&body)?;
         let identity = viewer.identity;
         let fetching: HashSet<String> = asked

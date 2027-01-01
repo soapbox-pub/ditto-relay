@@ -128,7 +128,7 @@ fn make(r: &mut Random, records: usize) -> Made {
                     ("record", record.into()),
                     ("definition", definitions[k].clone()),
                 ]);
-                Sent::parse(request.into(), None, &|_| None)
+                Sent::parse(&Value::from(request).canonical(), None, &ankh::kind::Anew)
                     .unwrap_or_else(|e| panic!("{}", e.message))
             })
             .collect();
