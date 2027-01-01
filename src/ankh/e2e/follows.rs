@@ -289,6 +289,14 @@ async fn goes_on_where_it_was() {
     let second = ben.post("second", 0);
     there.publish(second.clone()).await;
     here.gets(&second).await;
+    // That it has it is noted after it's stored.
+    until("how far it got", async || {
+        here.follower().save().await;
+        let store = here.state.ankh_store().unwrap();
+        let saved = store.read(|v| Ok(v.followed(None, 10)?)).unwrap();
+        !saved.is_empty()
+    })
+    .await;
     let dir = here.stop().await;
 
     let third = ben.post("third", 0);

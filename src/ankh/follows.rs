@@ -542,7 +542,7 @@ impl Follower {
         }
     }
 
-    async fn save(&self) {
+    pub(super) async fn save(&self) {
         let changed: Vec<_> = {
             let mut state = self.state();
             // What isn't followed again yet is where it was.
