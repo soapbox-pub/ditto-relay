@@ -108,6 +108,14 @@ async fn a_relay_says_whether_it_has_them() {
     assert_eq!((status, &headers["allow"]), (405, &"GET".parse().unwrap()));
     // HTTP/2 has no such thing as an upgrade.
     assert_eq!(with.send("GET", "/live", None, String::new()).await.0, 426);
+
+    // It knows what people show each other, and takes none of those itself.
+    let hello = format!("/files/{}", live::HELLO);
+    let (status, _, definition) = with.raw("GET", &hello, None, &[], Bytes::new()).await;
+    assert_eq!(
+        (status, &definition[..]),
+        (200, live::hello().canonical().as_bytes())
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

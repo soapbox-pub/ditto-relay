@@ -3,6 +3,24 @@
 //! Nothing here is secret. What those in a channel agree on among themselves (15 §4), and what they say, is
 //! in [`Sent::sealed`], which a relay can't read.
 
+use std::sync::{Arc, LazyLock};
+
+use crate::json::Value;
+use crate::kind::Kind;
+
+/// The kind `live-hello` (15 §4.1).
+pub const HELLO: &str = "bafkreiekrjg6rkpqkvys2t3pk3qtjnshrrvx23pxyi4wovlo5nvys7agom";
+
+/// What those in a channel show each other, to agree on keys. It's one of the protocol's own, if it stays:
+/// until then it's apart from [`protocol`](crate::kind::protocol).
+pub fn hello() -> &'static Arc<Kind> {
+    static KIND: LazyLock<Arc<Kind>> = LazyLock::new(|| {
+        let definition = Value::parse(include_str!("live-hello.json")).expect("it's JSON");
+        Arc::new(Kind::parse(&definition).expect("it's valid"))
+    });
+    &KIND
+}
+
 /// The largest message, either way.
 pub const MAX_MESSAGE: usize = 1_048_576;
 /// The largest in [`KEYS_LANE`].
@@ -204,6 +222,11 @@ mod tests {
     /// As the relay passes something on.
     fn pass(way: Way, from: u16, sealed: &[u8]) -> Vec<u8> {
         [&passed(way, from), sealed].concat()
+    }
+
+    #[test]
+    fn has_the_kind_of_hellos() {
+        assert_eq!(hello().id(), HELLO);
     }
 
     #[test]

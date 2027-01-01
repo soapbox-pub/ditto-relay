@@ -1,0 +1,14 @@
+{
+  "name": "live-hello",
+  "publish": "refuse",
+  "expires": "forbidden",
+  "scope": ["body.channel"],
+  "body": {
+    "type": "object",
+    "fields": {
+      "channel": { "type": "string", "pattern": "[A-Za-z0-9_\\-]{43}" },
+      "publicKey": { "type": "key", "role": ["encryption"] }
+    },
+    "required": ["channel", "publicKey"]
+  }
+}

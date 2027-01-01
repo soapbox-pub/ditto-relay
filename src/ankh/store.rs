@@ -409,6 +409,7 @@ impl Kinds {
     fn new() -> Kinds {
         let protocol = kind::protocol()
             .iter()
+            .chain([ankh::live::hello()])
             .map(|k| (k.id(), k.clone()))
             .collect();
         Kinds {
