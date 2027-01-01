@@ -269,7 +269,7 @@ impl<'a> Reader<'a> {
     }
 
     fn error(&self, name: &str, why: impl std::fmt::Display) -> Error {
-        invalid(&format!("{}.{name}", self.at), why)
+        invalid(format!("{}.{name}", self.at), why)
     }
 
     fn need<T>(&self, name: &str, value: Option<T>) -> Result<T, Error> {
@@ -620,7 +620,7 @@ impl Kind {
 
     /// The rules on a definition's members and what they have beside them (03 §3).
     fn check_members(&self, deleters_given: bool) -> Result<(), Error> {
-        let no = |member: &str, why: &str| Err(invalid(&format!("definition.{member}"), why));
+        let no = |member: &str, why: &str| Err(invalid(format!("definition.{member}"), why));
         if let Some(slot) = &self.slot
             && !matches!(slot.shape, Shape::String { .. } | Shape::Identity { .. } | Shape::Id { .. } | Shape::Address { .. } | Shape::Cid { .. })
         {
@@ -943,6 +943,20 @@ impl Kind {
     /// Whether this identity may read a record of the kind (08 §12).
     pub fn may_read(&self, who: Option<&str>, record: &Record) -> bool {
         self.readers.as_ref().is_none_or(|readers| who.is_some_and(|who| names(readers, record, who)))
+    }
+
+    /// Whether a path in the body goes through a union, of which conditions may see less than there is: see
+    /// [`Kind::visible`].
+    pub(crate) fn is_through_union(&self, path: &str) -> bool {
+        let mut fields = Some(&self.body);
+        for name in path.split('.') {
+            fields = match fields.and_then(|f| f.fields.get(name)).map(|t| &t.element().shape) {
+                Some(Shape::Union(_)) => return true,
+                Some(Shape::Object(t)) => Some(t),
+                _ => None,
+            };
+        }
+        false
     }
 
     /// A record's body, as conditions on paths in it see it: without what's in a union's variant that's a `ref`.

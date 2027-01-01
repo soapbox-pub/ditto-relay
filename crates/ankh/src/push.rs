@@ -57,7 +57,7 @@ fn invalid(why: &str) -> Error {
 /// The members of an object that has these and no others.
 fn only<'a>(value: Option<&'a Value>, what: &str, members: &[&str]) -> Result<&'a Object, Error> {
     let object = value.and_then(Value::as_object).ok_or_else(|| Error::invalid(format!("{what} must be an object")))?;
-    if object.len() == members.len() && members.iter().all(|m| object.contains_key(*m)) {
+    if object.len() == members.len() && members.iter().all(|m| object.contains_key(m)) {
         Ok(object)
     } else {
         Err(Error::invalid(format!("{what} has {}, and nothing else", members.join(", "))))

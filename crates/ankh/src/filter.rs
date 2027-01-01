@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashSet;
+use std::sync::OnceLock;
 
 use crate::Error;
 use crate::json::{self, Object, Value};
@@ -207,22 +208,33 @@ pub enum Values {
     Page,
 }
 
-/// An array of values, and the same as a set.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// An array of values, and the same as a set, once something's looked for in it.
+#[derive(Clone, Debug)]
 pub struct List {
     pub values: Vec<Scalar>,
-    set: HashSet<Scalar>,
+    set: OnceLock<HashSet<Scalar>>,
 }
+
+impl PartialEq for List {
+    fn eq(&self, other: &Self) -> bool {
+        self.values == other.values
+    }
+}
+
+impl Eq for List {}
 
 impl List {
     pub fn new(values: Vec<Scalar>) -> Self {
-        // A few are found as fast without.
-        let set = if values.len() > 8 { values.iter().cloned().collect() } else { HashSet::new() };
-        List { values, set }
+        List { values, set: OnceLock::new() }
     }
 
     fn has(&self, value: &Value) -> bool {
-        if self.set.is_empty() { self.values.iter().any(|v| v.is(value)) } else { Scalar::of(value).is_some_and(|v| self.set.contains(&v)) }
+        // A few are found as fast without.
+        if self.values.len() <= 8 {
+            return self.values.iter().any(|v| v.is(value));
+        }
+        let set = self.set.get_or_init(|| self.values.iter().cloned().collect());
+        Scalar::of(value).is_some_and(|v| set.contains(&v))
     }
 }
 

@@ -11,7 +11,7 @@ use ankh::record::Record;
 use ankh::time;
 
 use super::answer;
-use super::query::Bounds;
+use super::query::{Bounds, Page};
 use super::rules::{self, Rule, Rules, Sent, What};
 use super::store::{Result, Store, Taken};
 
@@ -159,8 +159,13 @@ impl Tested {
 
     fn page(&self, query: &Value, viewer: Option<&str>) -> Result<Value> {
         let query = self.query(query)?;
-        self.store
-            .read(|view| Ok(view.page(&query, viewer, None, &Bounds::default())?.into()))
+        let page = self
+            .store
+            .read(|view| view.page(&query, viewer, None, &Bounds::default()))?;
+        let sent = value_of(&page);
+        // It's sent as it's written, so that has to be as the canonical form is.
+        assert_eq!(sent.canonical().as_bytes(), page.json);
+        Ok(sent)
     }
 
     /// Every id a query finds, a few at a time.
@@ -176,7 +181,9 @@ impl Tested {
                 .store
                 .read(|view| view.page(&query, viewer, after.as_deref(), &Bounds::default()))
                 .unwrap();
-            out.extend(page.records.iter().map(|r| text(r, "id").to_owned()));
+            let sent = value_of(&page);
+            let records = sent.get("records").and_then(Value::as_array).unwrap();
+            out.extend(records.iter().map(|r| text(r, "id").to_owned()));
             after = page.next;
             if after.is_none() {
                 break;
@@ -195,6 +202,10 @@ impl Tested {
         self.put(queries.get("judyKey").unwrap());
         self
     }
+}
+
+fn value_of(page: &Page) -> Value {
+    Value::parse(std::str::from_utf8(&page.json).unwrap()).unwrap()
 }
 
 /// An answer but for its message, which is each relay's own.
@@ -479,7 +490,9 @@ fn queries() {
         for case in cases(&v, name) {
             let count = |case: &Value| -> Result<Value> {
                 let (query, by) = Query::parse_count(&query(case), &Bounds::default().limits)?;
-                t.store.count(&query, &by, viewer(case), &Bounds::default())
+                t.store
+                    .reads()
+                    .count(&query, &by, viewer(case), &Bounds::default())
             };
             let got = told(count(case));
             let got = if name == "counts" {

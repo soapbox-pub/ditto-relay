@@ -18,7 +18,7 @@ const FORBIDDEN: [&str; 4] = ["id", "work", "sig", "meta"];
 /// template's kind, as the client sent it, and `now` is in milliseconds since 1970.
 pub fn sign(template: Value, definition: &Value, key: &mut SigningKey, key_record: &Record, now: i64) -> Result<Record, Error> {
     let Value::Object(mut fields) = template else { return Err(Error::invalid("a template is an object")) };
-    if let Some(name) = FORBIDDEN.iter().find(|name| fields.contains_key(**name)) {
+    if let Some(name) = FORBIDDEN.iter().find(|name| fields.contains_key(name)) {
         return Err(Error::invalid(format!("a template has no {name}")));
     }
     if let Some(name) = fields.keys().find(|name| !TEMPLATE.contains(&name.as_str())) {

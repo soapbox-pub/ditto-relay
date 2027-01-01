@@ -35,6 +35,7 @@
 //! users (13 §4.1), which it drops once they're old, or nobody follows their
 //! author: see [`super::follows`].
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -43,7 +44,7 @@ use std::time::Instant;
 
 use ankh::json::Value;
 use ankh::kind::{self, Definitions, Deleted, HOMES, Kind, SIGNING_KEY};
-use ankh::record::{KeyState, Record, is_ahead};
+use ankh::record::{KeyState, Record, Text, is_ahead};
 use ankh::{cid, time, uri};
 use anyhow::Context;
 use tokio::sync::{broadcast, oneshot};
@@ -372,7 +373,8 @@ impl Order {
     pub const EACH: [Order; 3] = [Order::Published, Order::Updated, Order::Seq];
 
     pub fn prefix(self, old: bool, term: &Hash) -> Vec<u8> {
-        let mut out = vec![(self as u8) << 1 | u8::from(old)];
+        let mut out = Vec::with_capacity(1 + term.len() + TAIL);
+        out.push((self as u8) << 1 | u8::from(old));
         out.extend(term);
         out
     }
@@ -398,7 +400,7 @@ pub fn seq_tail(seq: u64) -> [u8; TAIL] {
 /// The kinds the relay knows: the protocol's own, and those it learned with
 /// records (07 §4).
 pub struct Kinds {
-    protocol: HashMap<&'static str, Arc<Kind>>,
+    protocol: HashMap<&'static str, Arc<Kind>, foldhash::fast::RandomState>,
     known: RwLock<Known>,
     texts: RwLock<Texts>,
 }
@@ -407,7 +409,7 @@ pub struct Kinds {
 /// are once there are too many.
 #[derive(Default)]
 struct Known {
-    by_id: HashMap<String, Arc<Kind>>,
+    by_id: HashMap<String, Arc<Kind>, foldhash::fast::RandomState>,
     size: usize,
 }
 
@@ -416,9 +418,12 @@ struct Known {
 /// one is found without looking for where it ends.
 #[derive(Default)]
 struct Texts {
-    by_start: HashMap<[u8; START], Vec<(Box<str>, Arc<Kind>)>, foldhash::fast::RandomState>,
+    by_start: HashMap<[u8; START], Vec<Sent>, foldhash::fast::RandomState>,
     size: usize,
 }
+
+/// A definition as it was sent.
+type Sent = (Box<str>, Arc<Kind>);
 
 const START: usize = 64;
 /// Those that start alike, of which the last ones are kept.
@@ -664,13 +669,28 @@ impl Store {
 
     /// Read in one transaction. Keep it short: see [`crate::reads`].
     pub fn read<T>(&self, f: impl FnOnce(&View) -> Result<T>) -> Result<T> {
-        let txn = self.env.read_txn()?;
-        f(&View {
-            txn: &txn,
+        self.reads().read(f)
+    }
+
+    /// Reads that take as long as they do.
+    pub fn reads(&self) -> Reads<'_> {
+        Reads {
             store: self,
-            now: self.now(),
-            learned: None,
-        })
+            left: None,
+        }
+    }
+
+    /// Answer something where it's asked, if that takes less than handing it
+    /// to another thread, and else not: `None`.
+    pub fn quickly<T>(&self, f: impl FnOnce(&Reads) -> Result<T>) -> Result<Option<T>> {
+        let reads = Reads {
+            store: self,
+            left: Some(Cell::new(QUICK)),
+        };
+        match f(&reads) {
+            Err(Fail::Failed(err)) if err.is::<Slow>() => Ok(None),
+            answer => answer.map(Some),
+        }
     }
 
     pub fn kind(&self, id: &str) -> Option<Arc<Kind>> {
@@ -894,6 +914,28 @@ pub struct View<'a, 'e> {
     pub now: i64,
     /// The kinds that a write transaction learned, if it's one.
     learned: Option<&'a HashMap<String, Arc<Kind>>>,
+    /// How much more may be read, if that has to be quick.
+    left: Option<&'a Cell<usize>>,
+}
+
+/// What an answer is read by, in one transaction or several.
+pub struct Reads<'s> {
+    store: &'s Store,
+    left: Option<Cell<usize>>,
+}
+
+impl Reads<'_> {
+    /// Read in one transaction. Keep it short: see [`crate::reads`].
+    pub fn read<T>(&self, f: impl FnOnce(&View) -> Result<T>) -> Result<T> {
+        let txn = self.store.env.read_txn()?;
+        f(&View {
+            txn: &txn,
+            store: self.store,
+            now: self.store.now(),
+            learned: None,
+            left: self.left.as_ref(),
+        })
+    }
 }
 
 /// The most that a request's definition has in canonical form.
@@ -961,9 +1003,41 @@ pub fn seek_before<'t>(
     }
 }
 
+/// The most that answering takes of a thread that others wait for, in about
+/// as many thousand instructions: less than half a millisecond. That's a
+/// page of what a few hundred people said, with who they are.
+const QUICK: usize = 2_000;
+
+/// That an answer would take more than that: see [`Store::quickly`].
+#[derive(Debug)]
+struct Slow;
+
+impl std::fmt::Display for Slow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("it takes too long where it's asked")
+    }
+}
+
+impl std::error::Error for Slow {}
+
+impl From<Slow> for Fail {
+    fn from(slow: Slow) -> Fail {
+        Fail::Failed(slow.into())
+    }
+}
+
 impl<'a> View<'a, '_> {
     pub fn t(&self) -> Tables {
         self.store.t
+    }
+
+    /// Take so many thousand instructions, about, to read what's next,
+    /// unless it has to be quick and that's too much.
+    pub fn spend(&self, n: usize) -> Result<()> {
+        if let Some(left) = self.left {
+            left.set(left.get().checked_sub(n).ok_or(Slow)?);
+        }
+        Ok(())
     }
 
     pub fn kind(&self, id: &str) -> Option<Arc<Kind>> {
@@ -1049,8 +1123,12 @@ impl<'a> View<'a, '_> {
 
     pub(super) fn decode(&self, seq: u64, value: &[u8]) -> lmdb::Result<Held> {
         let (header, json) = Header::decode(value)?;
+        self.parse(seq, header, Text(json))
+    }
+
+    pub(super) fn parse(&self, seq: u64, header: Header, text: Text) -> lmdb::Result<Held> {
         let corrupted = lmdb::Error::corrupted;
-        let record = std::str::from_utf8(json)
+        let record = std::str::from_utf8(text.0)
             .ok()
             .and_then(|json| Record::from_canonical(json).ok())
             .map(Arc::new)
@@ -1461,6 +1539,7 @@ impl<'a, 'e> Write<'a, 'e> {
             store: self.store,
             now: self.now,
             learned: Some(&self.learned),
+            left: None,
         }
     }
 

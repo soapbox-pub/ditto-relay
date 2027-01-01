@@ -167,7 +167,9 @@ impl Kinds {
         record.insert("id".into(), id.into());
         record.insert("sig".into(), "A".repeat(888).into());
         Sent {
-            record: Record::parse(record.into()).expect("it's well formed"),
+            record: Record::parse(record.into())
+                .expect("it's well formed")
+                .into(),
             kind: kind.clone(),
             replaces: None,
             viewer: None,
@@ -633,17 +635,14 @@ fn quantile(sorted: &[Duration], share: f64) -> f64 {
 fn answer(store: &Arc<Store>, path: &str, query: &Value, bounds: &Bounds) -> Result<usize, Fail> {
     if path == "/count" {
         let (query, by) = Query::parse_count(query, &bounds.limits)?;
-        let count = store.count(&query, &by, None, bounds)?;
-        return Ok(match count.get("count") {
-            Some(Value::Integer(n)) => *n as usize,
-            _ => 0,
-        });
+        let count = store.reads().count(&query, &by, None, bounds)?;
+        let count = count.get("count").and_then(Value::as_integer);
+        return Ok(count.unwrap_or(0) as usize);
     }
     let query = Query::parse(query, &bounds.limits)?;
     let page = store.read(|view| view.page(&query, None, None, bounds))?;
-    let found = page.records.len();
-    std::hint::black_box(Value::from(page).canonical());
-    Ok(found)
+    std::hint::black_box(&page.json);
+    Ok(page.found)
 }
 
 fn run(dir: &Path, only: &str) -> anyhow::Result<()> {
@@ -738,7 +737,7 @@ fn streams(store: &Arc<Store>, bounds: &Bounds) -> anyhow::Result<()> {
         for i in 0..STREAMS {
             let query = Query::parse_live(&value(&json!({"where": make(i)})), &bounds.limits)
                 .map_err(|e| anyhow::anyhow!(e.message))?;
-            let mut live = Live::new(store.clone(), query, None, bounds.clone());
+            let mut live = Live::new(store.clone(), query.into(), None, bounds.clone());
             store.read(|view| live.refresh(view)).map_err(fail)?;
             streams.push(live);
         }

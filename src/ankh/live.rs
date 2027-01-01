@@ -1,19 +1,26 @@
 //! Queries that go on (08 §10): what a stream sends of the records stored,
 //! and of each change after them.
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use ankh::filter::Scalar;
 use ankh::json::Value;
 use ankh::query::Query;
+use hashbrown::HashSet;
 
 use super::answer;
-use super::query::{Bounds, Prepared, Ready, shape};
+use super::keys::{self, IdKey};
+use super::query::{Bounds, Hit, Prepared, Ready, shape};
 use super::store::{Arrived, Change, Fail, Held, Result, Store, View};
 
-/// An event's name, and its data.
-pub type Message = (&'static str, Value);
+/// An event's name, and its data, which is JSON.
+pub type Message = (&'static str, Vec<u8>);
+
+/// What says which record something is about.
+fn id(id: &IdKey) -> Vec<u8> {
+    let id = answer::object([("id", keys::id_of(id).into())]);
+    Value::from(id).canonical().into()
+}
 
 /// The values that an include has selected so far, by which it finds
 /// records that arrive later.
@@ -26,19 +33,24 @@ struct Known {
 
 pub struct Live {
     store: Arc<Store>,
-    query: Query,
+    query: Arc<Query>,
     viewer: Option<String>,
     bounds: Bounds,
     /// Absent while its subqueries find more than the limits allow.
     ready: Option<Ready>,
     known: Vec<Known>,
     /// The ids sent, if it has includes: none is sent again as included.
-    sent: HashSet<String>,
+    sent: HashSet<IdKey>,
 }
 
 impl Live {
     /// One that matches nothing until it's [refreshed](Self::refresh).
-    pub fn new(store: Arc<Store>, query: Query, viewer: Option<String>, bounds: Bounds) -> Live {
+    pub fn new(
+        store: Arc<Store>,
+        query: Arc<Query>,
+        viewer: Option<String>,
+        bounds: Bounds,
+    ) -> Live {
         let known = query.includes.iter().map(|_| Known::default()).collect();
         Live {
             store,
@@ -119,22 +131,17 @@ impl Live {
             view.first_of(&ready.query, limit, &self.bounds)?
         };
         let mut out = Vec::with_capacity(first.len());
-        for held in first {
-            self.record(view, &held, &mut out)?;
+        for hit in &first {
+            self.record(view, hit, &mut out)?;
         }
         Ok(out)
     }
 
-    fn record(&mut self, view: &View, held: &Held, out: &mut Vec<Message>) -> Result<()> {
-        self.before(view, held, 0, out)?;
-        out.push((
-            "record",
-            shape(
-                held,
-                self.query.fields.as_ref(),
-                self.ready.as_ref().map(|r| &r.query),
-            ),
-        ));
+    fn record(&mut self, view: &View, hit: &Hit, out: &mut Vec<Message>) -> Result<()> {
+        self.before(view, hit, 0, out)?;
+        let fields = self.query.fields.as_ref();
+        let query = self.ready.as_ref().map(|r| &r.query);
+        out.push(("record", hit.shape(view, fields, query)?));
         Ok(())
     }
 
@@ -143,14 +150,14 @@ impl Live {
     fn before(
         &mut self,
         view: &View,
-        held: &Held,
+        hit: &Hit,
         first: usize,
         out: &mut Vec<Message>,
     ) -> Result<()> {
         let Some(ready) = self.ready.as_ref().filter(|r| !r.includes.is_empty()) else {
             return Ok(());
         };
-        self.sent.insert(held.id().to_owned());
+        self.sent.insert(hit.header.id);
         let (known, most) = (&mut self.known, self.bounds.limits.query_values);
         let mut unknown = |i: usize, mut values: Vec<Scalar>| {
             let known = &mut known[i];
@@ -162,24 +169,19 @@ impl Live {
             values
         };
         let (found, over) = view.gather(
-            std::slice::from_ref(held),
+            &[hit],
             ready,
             first,
             &mut self.sent,
             &mut unknown,
             &self.bounds,
         )?;
-        out.extend(found.iter().map(|(i, held)| {
-            (
-                "included",
-                shape(held, self.query.includes[*i].fields.as_ref(), None),
-            )
-        }));
+        for (i, hit) in &found {
+            let fields = self.query.includes[*i].fields.as_ref();
+            out.push(("included", hit.shape(view, fields, None)?));
+        }
         if over {
-            out.push((
-                "incomplete",
-                answer::object([("id", held.id().into())]).into(),
-            ));
+            out.push(("incomplete", id(&hit.header.id)));
         }
         Ok(())
     }
@@ -236,21 +238,17 @@ impl Live {
             if (self.query.all_versions || arrived.current) && View::admits(now, held, &ready.query)
             {
                 if self.query.includes.is_empty() {
-                    out.push((
-                        "record",
-                        shape(held, self.query.fields.as_ref(), Some(&ready.query)),
-                    ));
+                    let json = shape(held, self.query.fields.as_ref(), Some(&ready.query));
+                    out.push(("record", json.into()));
                 } else {
-                    store.read(|view| self.record(view, held, &mut out))?;
+                    store.read(|view| self.record(view, &Hit::of(held), &mut out))?;
                 }
-            } else if !self.sent.contains(held.id())
+            } else if !self.sent.contains(&held.header.id)
                 && let Some(i) = self.includes(now, arrived)
             {
-                store.read(|view| self.before(view, held, i + 1, &mut out))?;
-                out.push((
-                    "included",
-                    shape(held, self.query.includes[i].fields.as_ref(), None),
-                ));
+                store.read(|view| self.before(view, &Hit::of(held), i + 1, &mut out))?;
+                let json = shape(held, self.query.includes[i].fields.as_ref(), None);
+                out.push(("included", json.into()));
             }
         }
         let Some(ready) = &self.ready else {
@@ -269,10 +267,7 @@ impl Live {
                     .as_ref()
                     .is_some_and(|held| View::admits(now, held, &ready.query));
             if went && !still && View::admits(now, &gone.held, &ready.query) {
-                out.push((
-                    "gone",
-                    answer::object([("id", gone.held.id().into())]).into(),
-                ));
+                out.push(("gone", id(&gone.held.header.id)));
             }
         }
         Ok(out)

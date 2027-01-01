@@ -3,6 +3,7 @@
 //! A parser of its own, as general ones let through what Ankh must refuse: a
 //! member given twice, and numbers that aren't integers from 0 to 2^53 - 1.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::fmt::Write as _;
 use std::iter::Map;
@@ -241,8 +242,78 @@ impl<'a> Apart<'a> {
     /// Takes the value as text, which is only JSON if it parses: all that's looked for is where it ends.
     pub fn text(&mut self) -> Result<&'a str, Error> {
         let text = self.rest();
-        if text.starts_with(['{', '[']) { self.parser.pass().map_err(No::error)? } else { self.value().map(drop)? }
+        if text.starts_with(['{', '[']) {
+            self.take(end_of_nested(text.as_bytes()).ok_or_else(|| No::NotJson.error())?);
+        } else {
+            self.value()?;
+        }
         Ok(&text[..text.len() - self.rest().len()])
+    }
+}
+
+/// Where a string ends that these bytes start with, after its closing quote.
+fn end_of_string(bytes: &[u8]) -> Option<usize> {
+    let mut at = 1;
+    loop {
+        at += plain(bytes.get(at..)?);
+        match bytes.get(at)? {
+            b'"' => return Some(at + 1),
+            // What's escaped is no end, whatever it is.
+            b'\\' => at += 2,
+            _ => return None,
+        }
+    }
+}
+
+/// Where the object or array ends that these bytes start with.
+fn end_of_nested(bytes: &[u8]) -> Option<usize> {
+    let (mut at, mut open) = (0, 0);
+    loop {
+        match bytes.get(at)? {
+            b'"' => {
+                at += end_of_string(&bytes[at..])?;
+                continue;
+            }
+            b'{' | b'[' => open += 1,
+            b'}' | b']' if open == 1 => return Some(at + 1),
+            b'}' | b']' => open -= 1,
+            _ => {}
+        }
+        at += 1;
+    }
+}
+
+/// The value of an object's member, as text, without reading the others. The object is in canonical form, which is known
+/// to be right, and nothing in the name is escaped there.
+pub(crate) fn member<'a>(object: &'a [u8], name: &str) -> Option<&'a [u8]> {
+    let mut at = 1;
+    while object.get(at) == Some(&b'"') {
+        let end = at + end_of_string(&object[at..])?;
+        let start = end + 1;
+        let length = match object.get(start)? {
+            b'"' => end_of_string(&object[start..])?,
+            b'{' | b'[' => end_of_nested(&object[start..])?,
+            _ => object[start..].iter().position(|b| matches!(b, b',' | b'}'))?,
+        };
+        if &object[at + 1..end - 1] == name.as_bytes() {
+            return object.get(start..start + length);
+        }
+        // After the comma.
+        at = start + length + 1;
+    }
+    None
+}
+
+/// What a string in canonical form says. `None` if it's none.
+pub(crate) fn string(text: &[u8]) -> Option<Cow<'_, str>> {
+    let text = std::str::from_utf8(text).ok()?;
+    let inner = text.strip_prefix('"')?.strip_suffix('"')?;
+    if !inner.contains('\\') {
+        return Some(Cow::Borrowed(inner));
+    }
+    match Value::parse(text).ok()? {
+        Value::String(s) => Some(Cow::Owned(s)),
+        _ => None,
     }
 }
 
@@ -602,31 +673,6 @@ impl<'a> Parser<'a> {
         Ok(Some(name))
     }
 
-    /// Passes over an object or an array, to its end.
-    fn pass(&mut self) -> Result<(), No> {
-        let bytes = self.text.as_bytes();
-        let mut open = 0;
-        loop {
-            let byte = *bytes.get(self.at).ok_or(No::NotJson)?;
-            self.at += 1;
-            match byte {
-                b'{' | b'[' => open += 1,
-                b'}' | b']' if open == 1 => return Ok(()),
-                b'}' | b']' => open -= 1,
-                b'"' => loop {
-                    self.at += plain(&bytes[self.at..]);
-                    match bytes.get(self.at) {
-                        Some(b'"') => break self.at += 1,
-                        // What's escaped is no end, whatever it is.
-                        Some(b'\\') if self.at + 1 < bytes.len() => self.at += 2,
-                        _ => return Err(No::NotJson),
-                    }
-                },
-                _ => {}
-            }
-        }
-    }
-
     fn digits(&mut self) -> Result<(), No> {
         let start = self.at;
         while matches!(self.peek(), Some(b'0'..=b'9')) {
@@ -809,6 +855,21 @@ mod tests {
         assert_eq!((object.name(), object.rest()), (Ok(Some("a".into())), r#"{"b":1},"c":[2]}"#));
         object.take(7);
         assert_eq!((object.name(), object.value(), object.name()), (Ok(Some("c".into())), Ok(vec![2.into()].into()), Ok(None)));
+    }
+
+    #[test]
+    fn finds_members_by_what_is_before_them() {
+        let object = Value::parse(r#"{"":0,"a":"]}\\\"","an":{"b":["}",{}]},"b":[],"c":12,"d":null,"e\\":1,"é":"é\\é","f":{"a":true}}"#).unwrap();
+        let text = object.canonical();
+        for (name, value) in object.as_object().unwrap() {
+            assert_eq!(member(text.as_bytes(), name), (name != "e\\").then_some(value.canonical().as_bytes()), "{name}");
+        }
+        for (object, name) in [(&text[..], "am"), (&text, "e"), (&text, "ann"), (&text, "true"), ("{}", ""), ("{}", "a")] {
+            assert_eq!(member(object.as_bytes(), name), None, "{name}");
+        }
+        for (text, says) in [(r#""a b""#, Some("a b")), (r#""""#, Some("")), (r#""\\n""#, Some("\\n")), (r#""\"""#, Some("\"")), ("1", None), ("[]", None)] {
+            assert_eq!(string(text.as_bytes()).as_deref(), says, "{text}");
+        }
     }
 
     #[test]

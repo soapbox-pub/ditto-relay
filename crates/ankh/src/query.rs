@@ -154,7 +154,7 @@ impl Query {
     /// Reads what a count takes.
     pub fn parse_count(value: &Value, limits: &Limits) -> Result<(Self, CountBy), Error> {
         let mut query = value.as_object().ok_or_else(|| invalid("a query is an object"))?.clone();
-        if let Some(name) = ["sort", "limit", "fields", "include"].into_iter().find(|name| query.contains_key(*name)) {
+        if let Some(name) = ["sort", "limit", "fields", "include"].into_iter().find(|name| query.contains_key(name)) {
             return Err(invalid(format!("a count has no {name}")));
         }
         let (split, by) = (query.remove("split"), query.remove("by"));

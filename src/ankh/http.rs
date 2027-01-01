@@ -37,7 +37,7 @@ use super::query::Bounds;
 use super::rules::{self, MAX_RECORD_BYTES, Sent, What};
 use super::schedule::{self, Scheduled};
 use super::store::{
-    Fail, MAX_DEFINITION_BYTES, Refusal, Result, Store, Taken, With, refuse, refuse_with,
+    Fail, MAX_DEFINITION_BYTES, Reads, Refusal, Result, Store, Taken, With, refuse, refuse_with,
 };
 use crate::capture::{self, Asks, Ended};
 use crate::metrics::METRICS;
@@ -51,8 +51,10 @@ const MAX_QUERY_BYTES: usize = 4_194_304;
 const MAX_PUSH_BYTES: usize = 65_536;
 const MAX_SCHEDULED: usize = 100;
 
-/// Answers smaller than this go uncompressed.
-const COMPRESS_FROM: usize = 1_024;
+/// Answers smaller than this go uncompressed: they fit in a few packets, and
+/// what those of one record or two would save takes as long as the rest of
+/// answering.
+const COMPRESS_FROM: usize = 4_096;
 /// The longest a request's body may take to come.
 const BODY_TIMEOUT: Duration = Duration::from_secs(60);
 /// Bodies larger than this wait until those being read, all together, leave
@@ -195,7 +197,11 @@ type Answered<T> = std::result::Result<T, Refused>;
 /// What's answered, before it's compressed.
 struct Answer {
     status: StatusCode,
-    body: Option<Value>,
+    /// JSON.
+    body: Option<Vec<u8>>,
+    /// What tells it from what the same request gets another time, if
+    /// that's less than all of it.
+    tag: Option<Vec<u8>>,
     schema: Option<&'static str>,
     headers: Vec<(HeaderName, String)>,
 }
@@ -203,11 +209,35 @@ struct Answer {
 impl Answer {
     fn new(status: StatusCode, body: Value, schema: &'static str) -> Answer {
         Answer {
-            status,
-            body: Some(body),
+            body: Some(body.canonical().into()),
             schema: Some(schema),
+            ..Answer::empty(status)
+        }
+    }
+
+    fn empty(status: StatusCode) -> Answer {
+        Answer {
+            status,
+            body: None,
+            tag: None,
+            schema: None,
             headers: Vec::new(),
         }
+    }
+
+    /// Its `ETag`.
+    fn etag(&self) -> Option<String> {
+        let mut hash = digest::Context::new(&digest::SHA256);
+        match &self.tag {
+            Some(tag) => {
+                // Another version may write the same differently.
+                hash.update(env!("CARGO_PKG_VERSION").as_bytes());
+                hash.update(tag);
+            }
+            None => hash.update(self.body.as_ref()?),
+        }
+        let hash = BASE64_URL_SAFE_NO_PAD.encode(&hash.finish().as_ref()[..16]);
+        Some(format!("\"{hash}\""))
     }
 
     fn with(mut self, name: HeaderName, value: impl Into<String>) -> Answer {
@@ -227,6 +257,15 @@ impl Encoding {
         match self {
             Encoding::Zstd => "zstd",
             Encoding::Gzip => "gzip",
+        }
+    }
+
+    /// The largest body that's compressed where it's sent, which takes less
+    /// than a fifth of a millisecond.
+    fn quick(self) -> usize {
+        match self {
+            Encoding::Zstd => 64 << 10,
+            Encoding::Gzip => 32 << 10,
         }
     }
 
@@ -263,13 +302,16 @@ fn weights(headers: &HeaderMap, name: HeaderName) -> Vec<(String, f32)> {
         .collect()
 }
 
+/// At the lowest level: over half of a record is a signature, which doesn't
+/// get smaller, so the others take up to three times as long for a few
+/// percent.
 fn compress(body: &[u8], encoding: Encoding) -> std::io::Result<Vec<u8>> {
     match encoding {
-        Encoding::Zstd => zstd::bulk::compress(body, 3),
+        Encoding::Zstd => zstd::bulk::compress(body, 1),
         Encoding::Gzip => {
             let mut out = flate2::write::GzEncoder::new(
-                Vec::with_capacity(body.len() / 3),
-                flate2::Compression::default(),
+                Vec::with_capacity(body.len()),
+                flate2::Compression::fast(),
             );
             out.write_all(body)?;
             out.finish()
@@ -331,16 +373,19 @@ impl Encoder {
         })
     }
 
-    fn write(&mut self, text: &str) -> std::io::Result<()> {
+    fn write(&mut self, text: &[u8]) -> std::io::Result<()> {
         match self {
-            Encoder::Plain(out) => out.write_all(text.as_bytes()),
-            Encoder::Gzip(out) => out.write_all(text.as_bytes()),
-            Encoder::Zstd(out) => out.write_all(text.as_bytes()),
+            Encoder::Plain(out) => out.write_all(text),
+            Encoder::Gzip(out) => out.write_all(text),
+            Encoder::Zstd(out) => out.write_all(text),
         }
     }
 
     fn event(&mut self, (name, data): &Message) -> std::io::Result<()> {
-        self.write(&format!("event: {name}\ndata: {}\n\n", data.canonical()))
+        for part in [b"event: ", name.as_bytes(), b"\ndata: ", data, b"\n\n"] {
+            self.write(part)?;
+        }
+        Ok(())
     }
 
     /// All that was written, so that it can be read.
@@ -748,6 +793,11 @@ impl Ankh {
     /// Send JSON, linked to its schema (07 §1.7), and compressed if that's
     /// worth it.
     async fn send(&self, head: &Head, answer: Answer) -> Answered<Response<Body>> {
+        let etag = if answer.status == StatusCode::OK && head.reads() {
+            answer.etag()
+        } else {
+            None
+        };
         let mut out = Response::builder().status(answer.status);
         let headers = out.headers_mut().expect("nothing was wrong yet");
         cors(headers);
@@ -773,24 +823,6 @@ impl Ankh {
                 HeaderValue::from_str(&self.link(schema)).map_err(anyhow::Error::from)?,
             );
         }
-        let reads = head.reads();
-        let status = answer.status;
-        let encoding = Encoding::accepted(&head.headers);
-        // Off the runtime's threads, if there's much of it.
-        let finish = move || {
-            let body = body.canonical().into_bytes();
-            let etag = (status == StatusCode::OK && reads).then(|| {
-                format!(
-                    "\"{}\"",
-                    BASE64_URL_SAFE_NO_PAD
-                        .encode(&digest::digest(&digest::SHA256, &body).as_ref()[..16])
-                )
-            });
-            (etag, encode(body, encoding))
-        };
-        let (etag, (body, encoding)) = tokio::task::spawn_blocking(finish)
-            .await
-            .map_err(anyhow::Error::from)?;
         if let Some(etag) = etag {
             let same = matches_etag(head, &etag);
             headers.insert(
@@ -804,6 +836,15 @@ impl Ankh {
                     .map_err(anyhow::Error::from)?);
             }
         }
+        let encoding = Encoding::accepted(&head.headers).filter(|_| body.len() >= COMPRESS_FROM);
+        let (body, encoding) = match encoding {
+            Some(encoding) if body.len() > encoding.quick() => {
+                tokio::task::spawn_blocking(move || encode(body, Some(encoding)))
+                    .await
+                    .map_err(anyhow::Error::from)?
+            }
+            _ => encode(body, encoding),
+        };
         finish_body(head, out, body, encoding)
     }
 
@@ -1065,6 +1106,28 @@ impl Ankh {
         read.await.map_err(anyhow::Error::from)?
     }
 
+    /// Answer a query where it's asked, if that's quick, and if not, as
+    /// [`Self::reading`] does. `found` says how much it found.
+    async fn answer<T: Send + 'static>(
+        &self,
+        asked: Option<capture::Asked>,
+        read: impl Fn(&Reads) -> Result<T> + Send + 'static,
+        found: impl Fn(&T) -> usize + Send + 'static,
+    ) -> Result<T> {
+        let quickly = || self.store.quickly(&read).transpose();
+        let (answer, asked) = capture::during(asked, quickly, |answer| {
+            answer.as_ref().map(|answer| outcome(answer, &found))
+        });
+        if let Some(answer) = answer {
+            return answer;
+        }
+        self.reading(move |store| {
+            let read = || read(&store.reads());
+            capture::during(asked, read, |answer| Some(outcome(answer, &found))).0
+        })
+        .await
+    }
+
     /// A request to publish or schedule, checked but for what storing it
     /// checks.
     async fn read_publish(
@@ -1147,16 +1210,10 @@ impl Ankh {
             self.settings.bounds.clone(),
         );
         let asked = capture::ask(Asks::AnkhQuery, || value.canonical());
-        let page = self
-            .reading(move |store| {
-                let read = || {
-                    store.read(|view| {
-                        view.page(&query, identity.as_deref(), after.as_deref(), &bounds)
-                    })
-                };
-                capture::during(asked, read, |r| Some(outcome(r, |p| p.records.len()))).0
-            })
-            .await?;
+        let page = move |reads: &Reads| {
+            reads.read(|view| view.page(&query, identity.as_deref(), after.as_deref(), &bounds))
+        };
+        let page = self.answer(asked, page, |page| page.found).await?;
         METRICS.ankh_queries.since(start);
         // A record by its id alone changes only as it expires, or is deleted
         // (07 §1.5).
@@ -1170,7 +1227,7 @@ impl Ankh {
         });
         let cache = if viewer.is_some() {
             "private, no-cache".to_owned()
-        } else if one && page.records.len() == 1 {
+        } else if one && page.found == 1 {
             let left = page
                 .expires
                 .map_or(YEAR, |at| ((at - self.store.now()) / 1000).clamp(0, YEAR));
@@ -1178,7 +1235,13 @@ impl Ankh {
         } else {
             "public, max-age=2, stale-while-revalidate=30".to_owned()
         };
-        Ok(Answer::new(StatusCode::OK, page.into(), "page")
+        let answer = Answer {
+            body: Some(page.json),
+            tag: Some(page.tag),
+            schema: Some("page"),
+            ..Answer::empty(StatusCode::OK)
+        };
+        Ok(answer
             .with(header::CACHE_CONTROL, cache)
             .with(header::VARY, "Accept, Accept-Encoding"))
     }
@@ -1199,14 +1262,11 @@ impl Ankh {
         };
         let (identity, bounds) = (viewer.map(|v| v.identity), self.settings.bounds.clone());
         let asked = capture::ask(Asks::AnkhCount, || value.canonical());
+        let count = move |reads: &Reads| reads.count(&query, &by, identity.as_deref(), &bounds);
+        let found = |count: &Value| count.get("count").and_then(Value::as_integer);
         let count = self
-            .reading(move |store| {
-                let count = || store.count(&query, &by, identity.as_deref(), &bounds);
-                let count_of = |v: &Value| match v.get("count") {
-                    Some(Value::Integer(n)) => *n as usize,
-                    _ => 0,
-                };
-                capture::during(asked, count, |r| Some(outcome(r, count_of))).0
+            .answer(asked, count, move |count| {
+                found(count).unwrap_or(0) as usize
             })
             .await?;
         METRICS.ankh_counts.since(start);
@@ -1262,12 +1322,7 @@ impl Ankh {
                 {
                     return Err(missing());
                 }
-                Ok(no_store(Answer {
-                    status: StatusCode::NO_CONTENT,
-                    body: None,
-                    schema: None,
-                    headers: Vec::new(),
-                }))
+                Ok(no_store(Answer::empty(StatusCode::NO_CONTENT)))
             }
             Some(id) => {
                 let found = self
@@ -1290,12 +1345,7 @@ impl Ankh {
             if !self.push.remove(&viewer.identity, id, &viewer.key).await? {
                 return Err(refuse("not-found", "no such registration").into());
             }
-            Answer {
-                status: StatusCode::NO_CONTENT,
-                body: None,
-                schema: None,
-                headers: Vec::new(),
-            }
+            Answer::empty(StatusCode::NO_CONTENT)
         } else if head.method == Method::POST {
             let text = self
                 .read_text(head, body, MAX_PUSH_BYTES * 2, Some(&viewer))
@@ -1400,7 +1450,7 @@ impl Ankh {
         if after.is_some() {
             return Err(refuse("invalid", "a stream has no pages").into());
         }
-        let query = Query::parse_live(&value, &self.settings.bounds.limits)?;
+        let query = Arc::new(Query::parse_live(&value, &self.settings.bounds.limits)?);
         if query.distinct {
             return Err(refuse(
                 "invalid",
@@ -1424,19 +1474,17 @@ impl Ankh {
         // From before what's stored is read, so that nothing is missed.
         let changes = self.store.changes();
         let asked = capture::ask(Asks::AnkhLive, || value.canonical());
-        let (live, stored, seen) = self
-            .reading(move |store| {
-                let read = || {
-                    let mut live = Live::new(store.clone(), query, identity, bounds);
-                    store.read(|view| {
-                        live.refresh(view)?;
-                        let stored = live.stored(view, limit)?;
-                        Ok((live, stored, view.txn.id()))
-                    })
-                };
-                capture::during(asked, read, |r| Some(outcome(r, |(_, s, _)| s.len()))).0
+        let store = self.store.clone();
+        let open = move |reads: &Reads| {
+            let (store, query) = (store.clone(), query.clone());
+            let mut live = Live::new(store, query, identity.clone(), bounds.clone());
+            reads.read(|view| {
+                live.refresh(view)?;
+                let stored = live.stored(view, limit)?;
+                Ok((live, stored, view.txn.id()))
             })
-            .await?;
+        };
+        let (live, stored, seen) = self.answer(asked, open, |(_, s, _)| s.len()).await?;
         let encoding = Encoding::accepted(&head.headers);
         let encoder = Encoder::new(encoding).map_err(anyhow::Error::from)?;
         let (send, receive) = mpsc::channel::<Bytes>(4);
@@ -1511,7 +1559,7 @@ impl Stream {
 
     async fn close(&mut self, refusal: &Refusal) -> Option<()> {
         self.encoder
-            .event(&("closed", answer::refusal(refusal)))
+            .event(&("closed", answer::refusal(refusal).canonical().into()))
             .ok()?;
         self.flush().await
     }
@@ -1525,7 +1573,7 @@ impl Stream {
             }
         }
         drop(stored);
-        self.encoder.event(&("live", object([]).into())).ok()?;
+        self.encoder.event(&("live", b"{}".into())).ok()?;
         self.flush().await?;
         let remembered = self.live.remembered();
         let store = self.ankh.store.clone();
@@ -1545,7 +1593,7 @@ impl Stream {
                     return self.close(&refusal).await;
                 }
                 () = &mut idle => {
-                    self.encoder.write(": nothing new for a while\n\n").ok()?;
+                    self.encoder.write(b": nothing new for a while\n\n").ok()?;
                     self.flush().await?;
                     idle.as_mut().reset(tokio::time::Instant::now() + HEARTBEAT);
                     continue;

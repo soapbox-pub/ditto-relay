@@ -25,7 +25,7 @@
 //! done, with the relay's process id for its argument.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Write as _};
 use std::net::SocketAddr;
 use std::os::fd::FromRawFd;
 use std::os::unix::process::CommandExt;
@@ -36,6 +36,7 @@ use std::time::{Duration, Instant};
 
 use ankh::hashwx::HashWx;
 use ankh::json::{Object, Value};
+use ankh::kind::Kind;
 use ankh::live::{self, Way};
 use ankh::record::Record;
 use ankh::sign::SigningKey;
@@ -494,6 +495,30 @@ impl Http {
         )
     }
 
+    async fn more(&mut self) {
+        let read = self.tcp.read_buf(&mut self.read).await;
+        assert_ne!(read.expect("an answer"), 0);
+    }
+
+    /// The next chunk of a body that comes in chunks.
+    async fn chunk(&mut self) -> BytesMut {
+        loop {
+            if let Some(end) = memchr::memmem::find(&self.read, b"\r\n") {
+                let size = std::str::from_utf8(&self.read[..end]).expect("text");
+                let size = usize::from_str_radix(size, 16).expect("a size");
+                assert_ne!(size, 0, "it goes on");
+                while self.read.len() < end + size + 4 {
+                    self.more().await;
+                }
+                self.read.advance(end + 2);
+                let chunk = self.read.split_to(size);
+                self.read.advance(2);
+                return chunk;
+            }
+            self.more().await;
+        }
+    }
+
     /// The status, and the body.
     async fn ask(&mut self, request: &str) -> (u16, BytesMut) {
         self.tcp
@@ -502,10 +527,7 @@ impl Http {
             .expect("it's open");
         loop {
             let Some(end) = memchr::memmem::find(&self.read, b"\r\n\r\n") else {
-                assert_ne!(
-                    self.tcp.read_buf(&mut self.read).await.expect("an answer"),
-                    0
-                );
+                self.more().await;
                 continue;
             };
             let head = std::str::from_utf8(&self.read[..end])
@@ -520,13 +542,82 @@ impl Http {
                 .parse()
                 .expect("a number");
             while self.read.len() < end + 4 + length {
-                assert_ne!(
-                    self.tcp.read_buf(&mut self.read).await.expect("an answer"),
-                    0
-                );
+                self.more().await;
             }
             self.read.advance(end + 4);
             return (status, self.read.split_to(length));
+        }
+    }
+}
+
+/// An event stream, over a connection of its own.
+struct Events {
+    http: Http,
+    unpack: Unpack,
+}
+
+/// What a stream said, as it was before it was compressed.
+enum Unpack {
+    Plain(Vec<u8>),
+    Gzip(flate2::write::GzDecoder<Vec<u8>>),
+    Zstd(zstd::stream::write::Decoder<'static, Vec<u8>>),
+}
+
+impl Events {
+    /// Open one, and read until it's live.
+    async fn open(addr: SocketAddr, target: &str, headers: &str) -> Events {
+        let mut http = Http::open(addr).await;
+        let headers = format!("accept: text/event-stream\r\n{headers}");
+        let ask = http.request("GET", target, &headers, "");
+        http.tcp.write_all(ask.as_bytes()).await.expect("it's open");
+        let end = loop {
+            if let Some(end) = memchr::memmem::find(&http.read, b"\r\n\r\n") {
+                break end + 4;
+            }
+            http.more().await;
+        };
+        let head = http.read.split_to(end).to_ascii_lowercase();
+        let head = String::from_utf8(head).expect("text");
+        assert!(head.starts_with("http/1.1 200"), "{head}");
+        let has = |encoding: &str| head.contains(&format!("content-encoding: {encoding}"));
+        let unpack = if has("gzip") {
+            Unpack::Gzip(flate2::write::GzDecoder::new(Vec::new()))
+        } else if has("zstd") {
+            let decoder = zstd::stream::write::Decoder::new(Vec::new());
+            Unpack::Zstd(decoder.expect("it starts"))
+        } else {
+            Unpack::Plain(Vec::new())
+        };
+        let mut out = Events { http, unpack };
+        out.hear("live").await;
+        out
+    }
+
+    /// Read on to the end of the next event of that name.
+    async fn hear(&mut self, name: &str) {
+        let start = format!("event: {name}\n");
+        loop {
+            let text = match &mut self.unpack {
+                Unpack::Plain(text) => text,
+                Unpack::Gzip(gzip) => gzip.get_mut(),
+                Unpack::Zstd(zstd) => zstd.get_mut(),
+            };
+            if let Some(at) = memchr::memmem::find(text, start.as_bytes())
+                && let Some(end) = memchr::memmem::find(&text[at..], b"\n\n")
+            {
+                text.drain(..at + end + 2);
+                return;
+            }
+            let chunk = self.http.chunk().await;
+            let unpacked = match &mut self.unpack {
+                Unpack::Plain(text) => {
+                    text.extend(chunk);
+                    Ok(())
+                }
+                Unpack::Gzip(gzip) => gzip.write_all(&chunk).and_then(|()| gzip.flush()),
+                Unpack::Zstd(zstd) => zstd.write_all(&chunk).and_then(|()| zstd.flush()),
+            };
+            unpacked.expect("it's compressed right");
         }
     }
 }
@@ -583,6 +674,9 @@ fn words(n: usize, from: usize) -> String {
 // Nostr.
 
 const NOSTR_AUTHORS: usize = 50;
+/// How many people someone follows, most of whom say little: they're asked
+/// for with the rest, and have nothing.
+const FOLLOWED: usize = 200;
 
 fn keypair(n: usize) -> Keypair {
     Keypair::from_secret_bytes([n as u8 + 1; 32]).expect("a key")
@@ -658,9 +752,13 @@ async fn nostr(relay: &Relay) {
     let one: Vec<String> = (0..NOSTR_AUTHORS)
         .map(|n| json!({"kinds": [1], "authors": [pubkey(n)], "limit": 1}).to_string())
         .collect();
+    let quiet = (NOSTR_AUTHORS..FOLLOWED).map(|n| format!("{n:064x}"));
+    let followed: Vec<String> = (0..NOSTR_AUTHORS).map(pubkey).chain(quiet).collect();
+    let feed = vec![json!({"kinds": [1], "authors": followed, "limit": 20}).to_string()];
     for (name, filters, many, connections) in [
         ("nostr: ask for a note", &one, 4_000, 1),
         ("nostr: ask for 20 notes", &latest, 4_000, 1),
+        ("nostr: ask for 20 notes of 200 people", &feed, 4_000, 1),
         (
             "nostr: ask for 20 notes, 64 at once",
             &latest,
@@ -695,6 +793,21 @@ async fn nostr(relay: &Relay) {
         relay
             .time(name, spread(ears, notes, writer, publish, b"[\"EVENT\""))
             .await;
+    }
+
+    let name = "nostr: store a note, as 500 ask for others";
+    if relay.wants(name) {
+        let mut others = sockets(relay, 500, "/").await;
+        for (n, other) in others.iter_mut().enumerate() {
+            let filter = json!({"kinds": [1], "authors": [format!("{n:064x}")], "limit": 0});
+            other
+                .send(TEXT, format!(r#"["REQ","a",{filter}]"#).as_bytes())
+                .await;
+            other.until("[\"EOSE\"").await;
+        }
+        let notes = notes(95_000_000, 3_000);
+        let sockets = sockets(relay, 1, "/").await;
+        relay.time(name, share(&notes, sockets, publish)).await;
     }
 }
 
@@ -741,8 +854,8 @@ async fn spread<C>(
 
 // Ankh.
 
-/// The specification's kind of posts.
-fn post() -> Value {
+/// The definition of one of the specification's kinds.
+fn definition(name: &str) -> Value {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/crates/ankh/vectors/kinds.json"
@@ -750,11 +863,22 @@ fn post() -> Value {
     let file = std::fs::read_to_string(path).expect("the vectors are there");
     let file: serde_json::Value = serde_json::from_str(&file).expect("they're JSON");
     let all = file["valid"].as_array().expect("an array").iter();
-    let post = all
+    let found = all
         .map(|k| &k["definition"])
-        .find(|d| d["name"] == "post")
+        .find(|d| d["name"] == name)
         .expect("it's there");
-    Value::parse(&post.to_string()).expect("Ankh's JSON")
+    Value::parse(&found.to_string()).expect("Ankh's JSON")
+}
+
+/// Someone whom nobody here knows.
+fn stranger(like: &str, n: usize) -> String {
+    const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let (mut out, at) = (like.to_owned(), like.len() / 2);
+    let own: String = (0..3)
+        .map(|i| char::from(LETTERS[n / LETTERS.len().pow(i) % LETTERS.len()]))
+        .collect();
+    out.replace_range(at..at + own.len(), &own);
+    out
 }
 
 struct Person {
@@ -835,14 +959,15 @@ async fn https(relay: &Relay, n: usize) -> Vec<Http> {
     all
 }
 
-async fn publish(http: &mut Http, body: &String) {
+async fn publish(http: &mut Http, body: &str) {
     let request = http.request("POST", "/records", "", body);
     let (status, answer) = http.ask(&request).await;
     assert_eq!(status, 201, "{}", String::from_utf8_lossy(&answer));
 }
 
 async fn ankh_relay(relay: &Relay, people: &[Person]) {
-    let post = post();
+    let publish = async |http: &mut Http, body: &String| publish(http, body).await;
+    let post = definition("post");
     let kind = cid::of(&post);
     let posts = |from: usize, n: usize| {
         many(n, |i| {
@@ -941,6 +1066,62 @@ async fn ankh_relay(relay: &Relay, people: &[Person]) {
         }
     }
 
+    // The first follows the others, and many who say nothing.
+    let feeds = [
+        "ankh: ask for 20 posts of 200 people",
+        "ankh: ask for a feed, with who wrote each",
+    ];
+    if feeds.iter().any(|name| relay.wants(name)) {
+        let (follow, profile) = (definition("follow"), definition("profile"));
+        let (follows, profiles) = (cid::of(&follow), cid::of(&profile));
+        let strangers = (people.len()..FOLLOWED).map(|n| stranger(&author(0), n));
+        let followed: Vec<String> = (0..people.len()).map(author).chain(strangers).collect();
+        let at = now() - 50_000_000;
+        let slotted = |slot: String| {
+            [
+                ("slot", slot.into()),
+                ("updated", time::timestamp(at).into()),
+            ]
+        };
+        let slots = Kind::parse(&follow).expect("a kind");
+        let mut records = many(followed.len(), |n| {
+            let body = Object::from([("subject".to_owned(), followed[n][..].into())]);
+            let unsigned = Object::from([("body".to_owned(), body.clone().into())]);
+            let slot = slotted(slots.slot_of(&Record::trusted(unsigned)));
+            to_publish(people[0].sign(&follow, at, body.into(), &slot), &follow)
+        });
+        records.extend(many(people.len(), |n| {
+            let body = Object::from([
+                ("name".to_owned(), format!("Person {n}").into()),
+                ("content".to_owned(), words(12, n).into()),
+            ]);
+            let slot = slotted(String::new());
+            to_publish(people[n].sign(&profile, at, body.into(), &slot), &profile)
+        }));
+        share(&records, https(relay, CROWD).await, publish).await;
+        let mine =
+            json!({"$from": {"kind": follows, "author": author(0)}, "$select": "body.subject"});
+        let include = json!([{"where": {
+            "kind": profiles, "slot": "", "author": {"$in": {"$select": "author"}},
+        }}]);
+        let queries = [
+            json!({"where": {"kind": kind, "author": {"$in": followed}}, "limit": 20}),
+            json!({"where": {"kind": kind, "author": {"$in": mine}}, "limit": 20, "include": include}),
+        ];
+        for (name, query) in feeds.iter().zip(queries) {
+            if relay.wants(name) {
+                let http = Http::open(relay.addr).await;
+                let query = http.request("POST", "/query", "", &query.to_string());
+                let ask = async |http: &mut Http, _: &()| {
+                    let (status, answer) = http.ask(&query).await;
+                    let found = memchr::memmem::find_iter(&answer, b"\"sig\"").count();
+                    assert!(status == 200 && found >= 20, "{status} {found}");
+                };
+                relay.time(name, share(&[(); 2_000], vec![http], ask)).await;
+            }
+        }
+    }
+
     // As what's in front of a relay asks: many at once over one connection.
     let name = "ankh: ask for 20 posts, 64 at once over HTTP/2";
     if relay.wants(name) {
@@ -964,32 +1145,48 @@ async fn ankh_relay(relay: &Relay, people: &[Person]) {
             .await;
     }
 
-    let name = "ankh: send a post to one of 100 who ask";
-    if relay.wants(name) {
-        let target = query("/query", 1, json!({"limit": 0}));
-        let mut readers = Vec::new();
-        for _ in 0..100 {
-            let mut http = Http::open(relay.addr).await;
-            let ask = http.request("GET", &target, "accept: text/event-stream\r\n", "");
-            http.tcp.write_all(ask.as_bytes()).await.expect("it's open");
-            while memchr::memmem::find(&http.read, b"event: live").is_none() {
-                assert_ne!(http.tcp.read_buf(&mut http.read).await.expect("more"), 0);
+    let asked = query("/query", 1, json!({"limit": 0}));
+    for (name, headers) in [
+        ("ankh: send a post to one of 100 who ask", ""),
+        (
+            "ankh: send a post to one of 100 who ask, compressed",
+            "accept-encoding: gzip, deflate, br, zstd\r\n",
+        ),
+    ] {
+        if relay.wants(name) {
+            let mut readers = Vec::new();
+            for _ in 0..100 {
+                readers.push(Events::open(relay.addr, &asked, headers).await);
             }
-            http.read.clear();
-            readers.push(http);
+            let from = 3_000_001 + 1_000_000 * headers.len();
+            let posts: Vec<String> = posts(from, 400 * people.len())
+                .into_iter()
+                .step_by(people.len())
+                .collect();
+            relay
+                .time(name, stream(readers, posts, Http::open(relay.addr).await))
+                .await;
         }
-        let posts: Vec<String> = posts(3_000_001, 400 * people.len())
-            .into_iter()
-            .step_by(people.len())
-            .collect();
-        relay
-            .time(name, stream(readers, posts, Http::open(relay.addr).await))
-            .await;
+    }
+
+    let name = "ankh: store a post, as 500 ask for others";
+    if relay.wants(name) {
+        let mut others = Vec::new();
+        for n in 0..500 {
+            let query = json!({
+                "where": {"kind": kind, "author": stranger(&author(0), n)}, "limit": 0,
+            });
+            let query = Value::parse_query(&query.to_string()).expect("a query");
+            let target = query_url::target("/query", &query, None);
+            others.push(Events::open(relay.addr, &target, "").await);
+        }
+        let (posts, https) = (posts(90_000_000, 2_000), https(relay, 1).await);
+        relay.time(name, share(&posts, https, publish)).await;
     }
 }
 
 /// As [`spread`], to event streams.
-async fn stream(readers: Vec<Http>, posts: Vec<String>, mut writer: Http) -> Done {
+async fn stream(readers: Vec<Events>, posts: Vec<String>, mut writer: Http) -> Done {
     let (began, got) = (Instant::now(), Arc::new(Semaphore::new(0)));
     let sent: Arc<Vec<_>> = Arc::new(
         posts
@@ -1000,20 +1197,12 @@ async fn stream(readers: Vec<Http>, posts: Vec<String>, mut writer: Http) -> Don
     let many = readers.len();
     let hear: Vec<_> = readers
         .into_iter()
-        .map(|mut http| {
+        .map(|mut events| {
             let (got, sent) = (got.clone(), sent.clone());
             tokio::spawn(async move {
                 let mut took = Vec::new();
                 for sent in sent.iter() {
-                    let end = loop {
-                        let start = memchr::memmem::find(&http.read, b"event: record\n");
-                        let rest = start.map_or(&[][..], |start| &http.read[start..]);
-                        if let Some(end) = memchr::memmem::find(rest, b"\n\n") {
-                            break start.unwrap_or(0) + end;
-                        }
-                        assert_ne!(http.tcp.read_buf(&mut http.read).await.expect("more"), 0);
-                    };
-                    http.read.advance(end);
+                    events.hear("record").await;
                     let sent = sent.load(std::sync::atomic::Ordering::Relaxed);
                     took.push(began.elapsed() - Duration::from_nanos(sent));
                     got.add_permits(1);

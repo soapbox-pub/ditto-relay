@@ -150,12 +150,7 @@ impl Ankh {
                 if !released {
                     return Err(refuse("not-found", "the file isn't kept for this identity").into());
                 }
-                Ok(no_store(Answer {
-                    status: StatusCode::NO_CONTENT,
-                    body: None,
-                    schema: None,
-                    headers: Vec::new(),
-                }))
+                Ok(no_store(Answer::empty(StatusCode::NO_CONTENT)))
             }
         }
     }

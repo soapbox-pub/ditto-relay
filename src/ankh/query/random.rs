@@ -313,7 +313,7 @@ fn by_looking(view: &View, query: &Query, bounds: &Bounds) -> Result<Vec<Held>> 
     let mut found: Vec<(Vec<u8>, Held)> = all
         .into_iter()
         .filter(|h| (q.all_versions || h.header.replaced.is_none()) && View::admits(view.now, h, q))
-        .map(|h| (View::place(&h, q), h))
+        .map(|h| (view.place(&Hit::of(&h), q).unwrap(), h))
         .collect();
     found.sort_by(|a, b| a.0.cmp(&b.0));
     if q.sort.descending {
@@ -360,8 +360,11 @@ fn compare(seed: u64, records: usize, queries: usize) {
                 Ok(page) => page,
                 Err(err) => panic!("{}: {err:?}", value.canonical()),
             };
+            let sent = Value::parse(std::str::from_utf8(&page.json).unwrap()).unwrap();
+            let records = sent.get("records").and_then(Value::as_array).unwrap();
+            assert_eq!(page.found, records.len());
             got.extend(
-                page.records
+                records
                     .iter()
                     .map(|x| x.get("id").and_then(Value::as_str).unwrap().to_owned()),
             );
@@ -383,9 +386,13 @@ fn compare(seed: u64, records: usize, queries: usize) {
         let mut counted = value.as_object().unwrap().clone();
         ["limit", "sort"]
             .iter()
-            .for_each(|m| drop(counted.remove(*m)));
+            .for_each(|m| drop(counted.remove(m)));
         if let Ok((query, by)) = Query::parse_count(&counted.clone().into(), &bounds.limits) {
-            let count = made.store.count(&query, &by, None, &bounds).unwrap();
+            let count = made
+                .store
+                .reads()
+                .count(&query, &by, None, &bounds)
+                .unwrap();
             // Those without what they're sorted by aren't found, but count.
             let sorted_by_stars = value
                 .get("sort")
@@ -489,7 +496,7 @@ fn speed() {
         for _ in 0..50 {
             found = made
                 .store
-                .read(|view| Ok(view.page(&query, None, None, &bounds)?.records.len()));
+                .read(|view| Ok(view.page(&query, None, None, &bounds)?.found));
         }
         println!("{name}: {:?} ({found:?})", start.elapsed() / 50);
         if let Ok((query, by)) = Query::parse_count(
@@ -505,6 +512,7 @@ fn speed() {
             let start = std::time::Instant::now();
             let count = made
                 .store
+                .reads()
                 .count(&query, &by, None, &bounds)
                 .map(|c| c.canonical());
             println!("    counted in {:?} ({count:?})", start.elapsed());

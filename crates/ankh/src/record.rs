@@ -1,11 +1,12 @@
 //! Records (02), and what their keys say of them (01).
 
+use std::borrow::Cow;
 use std::sync::{Arc, OnceLock};
 
 use sha2::{Digest, Sha256};
 
 use crate::cid::{self, Cid};
-use crate::filter::Filter;
+use crate::filter::{Field, Filter, Scalar};
 use crate::hashwx::HashWx;
 use crate::json::{self, Apart, MAX_INTEGER, Object, Value};
 use crate::key::{self, Identity, Key, NOBODY};
@@ -71,7 +72,7 @@ impl Record {
 
     fn check(&self) -> Result<(), Error> {
         let no = |why: &str| Err(Error::invalid(why));
-        if let Some(name) = REQUIRED.iter().find(|name| !self.object.contains_key(**name)) {
+        if let Some(name) = REQUIRED.iter().find(|name| !self.object.contains_key(name)) {
             return Err(Error::invalid(format!("a record has {name}")));
         }
         if let Some(name) = self.object.keys().find(|name| !MEMBERS.contains(&name.as_str())) {
@@ -378,6 +379,66 @@ pub(crate) fn check_body(value: &Value, depth: usize) -> Result<(), Error> {
     Ok(())
 }
 
+/// A record that was checked before, in its canonical form, as a relay's own database has it. Of it, only what's asked for
+/// is read.
+#[derive(Clone, Copy, Debug)]
+pub struct Text<'a>(pub &'a [u8]);
+
+impl<'a> Text<'a> {
+    /// What one of its members is, if that's a string.
+    pub fn string(&self, name: &str) -> Option<Cow<'a, str>> {
+        json::string(json::member(self.0, name)?)
+    }
+
+    pub fn author(&self) -> &'a str {
+        self.name("author")
+    }
+
+    pub fn kind(&self) -> &'a str {
+        self.name("kind")
+    }
+
+    /// What a member that every record has says, in which nothing is ever escaped.
+    fn name(&self, name: &str) -> &'a str {
+        match self.string(name) {
+            Some(Cow::Borrowed(name)) => name,
+            _ => "",
+        }
+    }
+
+    /// The values it has at a path, as [`Subject::select`](crate::filter::Subject::select) finds them. `None` if that
+    /// takes reading it.
+    pub fn select(&self, kind: &Kind, field: &Field) -> Option<Vec<Scalar>> {
+        let found = match field {
+            Field::Header("updated") => json::member(self.0, "updated").or_else(|| json::member(self.0, "published")),
+            Field::Header(name) => json::member(self.0, name),
+            Field::Body(path) => {
+                let path = &path["body.".len()..];
+                if kind.is_through_union(path) {
+                    return None;
+                }
+                let mut at = json::member(self.0, "body");
+                for name in path.split('.') {
+                    at = match at {
+                        Some(object) if object.starts_with(b"{") => json::member(object, name),
+                        // Each element may have some.
+                        Some(array) if array.starts_with(b"[") => return None,
+                        _ => None,
+                    };
+                }
+                at
+            }
+            _ => return None,
+        };
+        let Some(found) = found else { return Some(Vec::new()) };
+        if let Some(string) = json::string(found) {
+            return Some(vec![Scalar::String(string.into_owned())]);
+        }
+        let value = Value::parse(std::str::from_utf8(found).ok()?).ok()?;
+        Some(value.as_array().unwrap_or(std::slice::from_ref(&value)).iter().filter_map(Scalar::of).collect())
+    }
+}
+
 /// What the current version of a key record says of the key it issues (01 §6).
 #[derive(Clone, Debug)]
 pub struct KeyState {
@@ -490,8 +551,39 @@ impl Publish {
 mod tests {
     use super::*;
     use crate::derive;
+    use crate::filter::Subject;
     use crate::sign::SigningKey;
     use crate::signer::issue;
+
+    /// What's found in a record's text is what's found in the record, at any path of any kind's.
+    #[test]
+    fn finds_values_in_text_as_in_records() {
+        let read = |name: &str| std::fs::read_to_string(format!("{}/vectors/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let kinds: serde_json::Value = serde_json::from_str(&read("kinds.json")).unwrap();
+        let kinds: Vec<Kind> = kinds["valid"].as_array().unwrap().iter().map(|k| Kind::parse(&Value::parse(&k["definition"].to_string()).unwrap()).unwrap()).collect();
+        let cases: serde_json::Value = serde_json::from_str(&read("records.json")).unwrap();
+        let (mut told, mut left) = (0, 0);
+        for case in cases["cases"].as_array().unwrap() {
+            let Ok(record) = Value::parse(&case["record"].to_string()).and_then(Record::parse) else { continue };
+            let Some(kind) = kinds.iter().find(|k| k.id() == record.kind()).filter(|k| k.check(&record).is_ok()) else { continue };
+            let subject = Subject { record: &record, kind, meta: &|_| None, found: &|_, _| false };
+            let text = Text(record.canonical().as_bytes());
+            assert_eq!((text.author(), text.kind()), (record.author(), record.kind()));
+            let header = ["id", "author", "key", "kind", "slot", "published", "updated", "expires", "client", "source"].map(Field::Header);
+            let under = kind.fields().keys().flat_map(|name| ["", ".uri", ".a.b"].map(|rest| Field::Body(format!("body.{name}{rest}"))));
+            let indexed = kind.indexes().keys().map(|path| Field::Body(path.clone()));
+            for field in header.into_iter().chain(under).chain(indexed) {
+                match text.select(kind, &field) {
+                    Some(values) => {
+                        assert_eq!(values, subject.select(&field), "{field:?} of {}", record.canonical());
+                        told += usize::from(!values.is_empty());
+                    }
+                    None => left += 1,
+                }
+            }
+        }
+        assert!(told > 1000 && left > 10, "{told} {left}");
+    }
 
     #[test]
     fn keeps_what_it_worked_out_up_to_date() {

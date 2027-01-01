@@ -195,7 +195,7 @@ impl Pusher {
         let live = |query: &ankh::query::Query| {
             Live::new(
                 self.store.clone(),
-                query.clone(),
+                Arc::new(query.clone()),
                 Some(identity.to_owned()),
                 self.bounds.clone(),
             )

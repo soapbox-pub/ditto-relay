@@ -96,12 +96,33 @@ pub type Hash = [u8; 16];
 
 /// A hash of these parts, each told from the next.
 pub fn hash(parts: &[&[u8]]) -> Hash {
-    let mut context = digest::Context::new(&digest::SHA256);
-    for part in parts {
-        context.update(&(part.len() as u32).to_be_bytes());
-        context.update(part);
+    hash_of(parts.iter().map(|part| [*part]))
+}
+
+/// The same, of parts that are in pieces.
+fn hash_of<'a, const N: usize>(parts: impl Iterator<Item = [&'a [u8]; N]>) -> Hash {
+    // Hashing them in one go takes half as long, and they're mostly short.
+    let (mut room, mut len) = ([0; 512], 0);
+    let mut long = Vec::new();
+    let mut put = |bytes: &[u8]| match room.get_mut(len..len + bytes.len()) {
+        Some(room) if long.is_empty() => {
+            room.copy_from_slice(bytes);
+            len += bytes.len();
+        }
+        _ => {
+            if long.is_empty() {
+                long.extend(&room[..len]);
+            }
+            long.extend(bytes);
+        }
+    };
+    for pieces in parts {
+        let len = pieces.iter().map(|piece| piece.len()).sum::<usize>();
+        put(&(len as u32).to_be_bytes());
+        pieces.iter().for_each(|piece| put(piece));
     }
-    context.finish().as_ref()[..16]
+    let all = if long.is_empty() { &room[..len] } else { &long };
+    digest::digest(&digest::SHA256, all).as_ref()[..16]
         .try_into()
         .expect("sixteen bytes")
 }
@@ -174,7 +195,8 @@ pub const DELETES_ANY: &str = "meta.deletes?";
 pub const TEXT: &str = "$text";
 
 pub fn author_kind(author: &str, kind: &str) -> Hash {
-    term(None, AUTHOR_KIND, format!("{author} {kind}").as_bytes())
+    let value = [author.as_bytes(), b" ", kind.as_bytes()];
+    hash_of([[&b""[..]; 3], [AUTHOR_KIND.as_bytes(), b"", b""], value].into_iter())
 }
 
 /// The table of values in order that a kind's path has for a mode.
