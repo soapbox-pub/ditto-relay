@@ -239,7 +239,7 @@ impl Relay {
         // All that clients do here, one address does.
         let config = format!(
             "bind = \"{addr}\"\nurl = \"ws://{addr}/\"\ndata_dir = \"{}\"\nlog = \"warn\"\n\
-             metrics_bind = \"\"\nreq_bytes_per_second = 0\nwot_seeds = []\n[ankh]\nenabled = true\nmax_subscriptions = 1000\n\
+             metrics_bind = \"\"\nreq_bytes_per_second = 0\nwot_seeds = []\n[ankh]\nenabled = true\nmax_subscriptions = 10000\n\
              [ankh.files]\nenabled = false\n",
             dir.path().display()
         );
@@ -1408,34 +1408,61 @@ async fn live_channels(relay: &Relay, people: &[Person]) {
 async fn memory(relay: &Relay, people: &[Person]) {
     let token = people[0].token(&format!("http://{}/", relay.addr));
     const MANY: usize = 2_000;
-    for what in [
-        "memory: a Nostr connection that asks",
-        "memory: someone in a live channel",
-    ] {
-        if !relay.wants(what) {
-            continue;
+    // They all stay open to the end, as what one took is given back only a
+    // while after it's closed.
+    let (mut sockets_open, mut https_open, mut streams_open) = (vec![], vec![], vec![]);
+    let said = async |what: &str, before: f64, many: usize| {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let each = (relay.memory() - before) / many as f64 / 1e3;
+        println!("{what:<46} {each:.1} KB");
+    };
+    let what = "memory: a Nostr connection that asks";
+    if relay.wants(what) {
+        let before = relay.memory();
+        let mut all = sockets(relay, MANY, "/").await;
+        for socket in &mut all {
+            let filter = json!({"kinds": [1], "authors": [pubkey(1)], "limit": 1});
+            socket
+                .send(TEXT, format!(r#"["REQ","a",{filter}]"#).as_bytes())
+                .await;
+            socket.until("[\"EOSE\"").await;
         }
+        said(what, before, MANY).await;
+        sockets_open.extend(all);
+    }
+    let what = "memory: an HTTP connection that asked";
+    if relay.wants(what) {
+        let before = relay.memory();
+        for _ in 0..MANY {
+            let mut http = Http::open(relay.addr).await;
+            let ask = http.request("GET", ankh::uri::INFO_PATH, "", "");
+            assert_eq!(http.ask(&ask).await.0, 200);
+            https_open.push(http);
+        }
+        said(what, before, MANY).await;
+    }
+    let what = "memory: an Ankh stream";
+    if relay.wants(what) {
+        let before = relay.memory();
+        let query = json!({
+            "where": {"kind": cid::of(&definition("post")), "author": people[1].record.author()},
+            "limit": 1,
+        });
+        let query = Value::parse_query(&query.to_string()).expect("a query");
+        let target = query_url::target("/query", &query, None);
+        for _ in 0..MANY {
+            streams_open.push(Events::open(relay.addr, &target, "").await);
+        }
+        said(what, before, MANY).await;
+    }
+    let what = "memory: someone in a live channel";
+    if relay.wants(what) {
         let before = relay.memory();
         let mut all = Vec::new();
-        if what.contains("Nostr") {
-            all = sockets(relay, MANY, "/").await;
-            for socket in &mut all {
-                let filter = json!({"kinds": [1], "authors": [pubkey(1)], "limit": 1});
-                socket
-                    .send(TEXT, format!(r#"["REQ","a",{filter}]"#).as_bytes())
-                    .await;
-                socket.until("[\"EOSE\"").await;
-            }
-        } else {
-            for n in 0..MANY / 8 {
-                all.extend(channel(relay, &token, 5_000 + n, 8).await);
-            }
+        for n in 0..MANY / 8 {
+            all.extend(channel(relay, &token, 5_000 + n, 8).await);
         }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        println!(
-            "{what:<46} {:.1} KB",
-            (relay.memory() - before) / all.len() as f64 / 1e3
-        );
+        said(what, before, all.len()).await;
     }
 }
 
