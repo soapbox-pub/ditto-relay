@@ -15,6 +15,7 @@ pub mod event;
 pub mod export;
 pub mod facets;
 pub mod filter;
+pub mod gzip;
 pub mod headers;
 pub mod hll;
 pub mod import;

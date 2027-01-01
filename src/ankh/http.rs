@@ -4,7 +4,7 @@ mod files;
 mod stream;
 
 use std::collections::HashMap;
-use std::io::{Read, Write as _};
+use std::io::Read;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -42,6 +42,7 @@ use super::store::{
     Fail, MAX_DEFINITION_BYTES, Reads, Refusal, Result, Store, Taken, With, refuse, refuse_with,
 };
 use crate::capture::{self, Asks, Ended};
+use crate::gzip;
 use crate::metrics::METRICS;
 use crate::plugin::Peer;
 use crate::relay::throttle::{Client, Throttle, Verdict};
@@ -57,6 +58,9 @@ const MAX_SCHEDULED: usize = 100;
 /// what those of one record or two would save takes as long as the rest of
 /// answering.
 const COMPRESS_FROM: usize = 4_096;
+/// The largest that's compressed where it's sent, as that takes less than a
+/// fifth of a millisecond.
+const COMPRESS_HERE: usize = 64 * 1024;
 /// The longest a request's body may take to come.
 const BODY_TIMEOUT: Duration = Duration::from_secs(60);
 /// Bodies larger than this wait until those being read, all together, leave
@@ -257,15 +261,6 @@ impl Encoding {
         }
     }
 
-    /// The largest body that's compressed where it's sent, which takes less
-    /// than a fifth of a millisecond.
-    fn quick(self) -> usize {
-        match self {
-            Encoding::Zstd => 64 << 10,
-            Encoding::Gzip => 32 << 10,
-        }
-    }
-
     /// The best that a request's `Accept-Encoding` allows, if any.
     fn accepted(headers: &HeaderMap) -> Option<Encoding> {
         Encoding::first([Encoding::Zstd, Encoding::Gzip], headers)
@@ -308,14 +303,7 @@ fn weights(headers: &HeaderMap, name: HeaderName) -> Vec<(String, f32)> {
 fn compress(body: &[u8], encoding: Encoding) -> std::io::Result<Vec<u8>> {
     match encoding {
         Encoding::Zstd => zstd::bulk::compress(body, 1),
-        Encoding::Gzip => {
-            let mut out = flate2::write::GzEncoder::new(
-                Vec::with_capacity(body.len()),
-                flate2::Compression::fast(),
-            );
-            out.write_all(body)?;
-            out.finish()
-        }
+        Encoding::Gzip => Ok(gzip::whole(body)),
     }
 }
 
@@ -787,7 +775,7 @@ impl Ankh {
         }
         let encoding = Encoding::accepted(&head.headers).filter(|_| body.len() >= COMPRESS_FROM);
         let (body, encoding) = match encoding {
-            Some(encoding) if body.len() > encoding.quick() => {
+            Some(encoding) if body.len() > COMPRESS_HERE => {
                 tokio::task::spawn_blocking(move || encode(body, Some(encoding)))
                     .await
                     .map_err(anyhow::Error::from)?

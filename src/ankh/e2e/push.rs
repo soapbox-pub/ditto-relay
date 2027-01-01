@@ -110,7 +110,7 @@ async fn pushes_what_those_followed_write() {
         ("updated", now(0)),
         ("expires", now(HOUR)),
     ];
-    relay.publish(ann.sign_at(0, FOLLOW, body, more)).await;
+    relay.publish(ann.sign_at(-1000, FOLLOW, body, more)).await;
     relay.note(&mut ben, "to Ann").await;
     relay.pushed().await;
     relay.note(&mut cat, "to nobody").await;

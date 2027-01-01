@@ -1019,7 +1019,9 @@ async fn ankh_relay(relay: &Relay, people: &[Person]) {
         "authorization: {}\r\n",
         people[0].token(&format!("http://{}/", relay.addr))
     );
-    let squeezed = "accept-encoding: gzip, br\r\n";
+    // As Cloudflare asks, and as browsers do.
+    let gzip = "accept-encoding: gzip, br\r\n";
+    let zstd = "accept-encoding: gzip, deflate, br, zstd\r\n";
     let (one, twenty) = (
         of_each("/query", json!({"limit": 1})),
         of_each("/query", json!({"limit": 20})),
@@ -1035,13 +1037,8 @@ async fn ankh_relay(relay: &Relay, people: &[Person]) {
             1,
         ),
         ("ankh: ask for 20 posts", &twenty, "", 4_000, 1),
-        (
-            "ankh: ask for 20 posts, compressed",
-            &twenty,
-            squeezed,
-            4_000,
-            1,
-        ),
+        ("ankh: ask for 20 posts, in gzip", &twenty, gzip, 4_000, 1),
+        ("ankh: ask for 20 posts, in zstd", &twenty, zstd, 4_000, 1),
         (
             "ankh: ask for 20 posts, 64 at once",
             &twenty,
@@ -1148,10 +1145,7 @@ async fn ankh_relay(relay: &Relay, people: &[Person]) {
     let asked = query("/query", 1, json!({"limit": 0}));
     for (name, headers) in [
         ("ankh: send a post to one of 100 who ask", ""),
-        (
-            "ankh: send a post, compressed, to one of 100",
-            "accept-encoding: gzip, deflate, br, zstd\r\n",
-        ),
+        ("ankh: send a post, in gzip, to one of 100", zstd),
     ] {
         if relay.wants(name) {
             let mut readers = Vec::new();

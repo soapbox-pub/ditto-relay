@@ -3,7 +3,6 @@
 //! sends it, so what's written goes from the store straight to those whom
 //! it's for, with no task of their own in between.
 
-use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::net::IpAddr;
@@ -13,7 +12,6 @@ use std::task::{Context, Poll, ready};
 use std::time::Duration;
 
 use bytes::Bytes;
-use flate2::{Compress, Compression, FlushCompress};
 use hyper::body::{Body, Frame};
 use tokio::time::{Instant, Sleep};
 
@@ -22,6 +20,7 @@ use crate::ankh::answer;
 use crate::ankh::listeners::Ear;
 use crate::ankh::live::{Live, Message};
 use crate::ankh::store::{Change, Fail};
+use crate::gzip;
 
 /// A stream with nothing to say says so this often.
 const HEARTBEAT: Duration = Duration::from_secs(30);
@@ -52,7 +51,7 @@ pub struct Stream {
     /// counts toward what the client may download, as on Nostr.
     parts: VecDeque<Part>,
     stored: usize,
-    gzip: Option<Gzip>,
+    gzip: Option<gzip::Parts>,
     over: bool,
     /// When it said something last, and when the token that it was opened
     /// with expires. By the first of what follows from those, the alarm goes.
@@ -105,7 +104,7 @@ impl Stream {
             seen,
             stored: parts.len(),
             parts,
-            gzip: gzip.then(Gzip::default),
+            gzip: gzip.then(gzip::Parts::default),
             over: false,
             spoke: now,
             expires,
@@ -143,7 +142,8 @@ impl Stream {
                         write("record", json.as_bytes(), &mut out);
                         out.into()
                     });
-                    let packed = || arrived.event.packed.get_or_init(|| pack(plain).into());
+                    let packed = &arrived.event.packed;
+                    let packed = || packed.get_or_init(|| gzip::part(plain).into());
                     self.parts.push_back(Part {
                         plain: plain.clone(),
                         packed: self.gzip.is_some().then(|| packed().clone()),
@@ -204,7 +204,7 @@ impl Body for Stream {
             if let Some(part) = this.parts.pop_front() {
                 this.spoke = Instant::now();
                 let bytes = match &mut this.gzip {
-                    Some(gzip) => gzip.write(part),
+                    Some(gzip) => part.pack(gzip),
                     None => part.plain,
                 };
                 if this.stored > 0 {
@@ -214,8 +214,8 @@ impl Body for Stream {
                 return Poll::Ready(Some(Ok(Frame::data(bytes))));
             }
             if this.over {
-                let end = this.gzip.take().map(Gzip::end);
-                return Poll::Ready(end.map(|bytes| Ok(Frame::data(bytes))));
+                let end = this.gzip.take().map(gzip::Parts::end);
+                return Poll::Ready(end.map(|bytes| Ok(Frame::data(bytes.into()))));
             }
             match this.ear.poll_next(cx) {
                 Poll::Ready(Some(change)) => this.hear(&change),
@@ -237,6 +237,16 @@ impl Part {
             packed: None,
         }
     }
+
+    fn pack(self, gzip: &mut gzip::Parts) -> Bytes {
+        let first = gzip.add(&self.plain);
+        let packed = self.packed;
+        let packed = packed.unwrap_or_else(|| gzip::part(&self.plain).into());
+        match first {
+            [] => packed,
+            first => [first, &packed].concat().into(),
+        }
+    }
 }
 
 /// An event, as Server-Sent Events have it.
@@ -244,106 +254,5 @@ fn write(name: &str, data: &[u8], out: &mut Vec<u8>) {
     out.reserve(name.len() + data.len() + 17);
     for part in [b"event: ", name.as_bytes(), b"\ndata: ", data, b"\n\n"] {
         out.extend(part);
-    }
-}
-
-/// A body in gzip (RFC 1952), each part of which is compressed by itself, so
-/// that one which many are sent is compressed once.
-#[derive(Default)]
-struct Gzip {
-    began: bool,
-    sum: crc32fast::Hasher,
-    size: u32,
-}
-
-/// What it starts with: that it's compressed by deflate, as fast as can be,
-/// and nothing else of what it could say.
-const GZIP: [u8; 10] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 4, 255];
-
-impl Gzip {
-    fn write(&mut self, part: Part) -> Bytes {
-        self.sum.update(&part.plain);
-        self.size = self.size.wrapping_add(part.plain.len() as u32);
-        let packed = part.packed.unwrap_or_else(|| pack(&part.plain).into());
-        if std::mem::replace(&mut self.began, true) {
-            return packed;
-        }
-        [&GZIP[..], &packed].concat().into()
-    }
-
-    fn end(self) -> Bytes {
-        let mut out = Vec::new();
-        if !self.began {
-            out.extend(GZIP);
-        }
-        // A last block, with nothing in it.
-        out.extend([3, 0]);
-        out.extend(self.sum.finalize().to_le_bytes());
-        out.extend(self.size.to_le_bytes());
-        out.into()
-    }
-}
-
-/// What doesn't get shorter by being compressed.
-const SHORT: usize = 100;
-
-/// Text as some whole bytes of deflate (RFC 1951), which refer to nothing
-/// before them, and after which there may be more.
-fn pack(text: &[u8]) -> Vec<u8> {
-    thread_local! {
-        static DEFLATE: RefCell<Compress> = RefCell::new(Compress::new(Compression::fast(), false));
-    }
-    if text.len() <= SHORT {
-        let size = (text.len() as u16).to_le_bytes();
-        let not = (!(text.len() as u16)).to_le_bytes();
-        return [&[0][..], &size, &not, text].concat();
-    }
-    DEFLATE.with_borrow_mut(|deflate| {
-        deflate.reset();
-        let mut out = Vec::with_capacity(text.len() + text.len() / 1_000 + 64);
-        loop {
-            let read = deflate.total_in() as usize;
-            let _ = deflate.compress_vec(&text[read..], &mut out, FlushCompress::Sync);
-            // It's done once it had room for more.
-            if out.len() < out.capacity() {
-                return out;
-            }
-            out.reserve(text.len());
-        }
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use std::io::Read;
-
-    use super::*;
-
-    #[test]
-    fn packs_parts_apart() {
-        let long: String = (0..40_000).map(|n| format!("{}", n * n)).collect();
-        let parts = [
-            "event: live\ndata: {}\n\n",
-            &long,
-            "",
-            &"again ".repeat(900),
-            &long[..SHORT],
-            &long[..=SHORT],
-        ];
-        for count in 0..=parts.len() {
-            let (mut gzip, mut out) = (Gzip::default(), Vec::new());
-            for part in &parts[..count] {
-                out.extend(gzip.write(Part::new(part.as_bytes().into())));
-                // All that was written can be read.
-                let mut read = Vec::new();
-                let _ = flate2::read::GzDecoder::new(&out[..]).read_to_end(&mut read);
-                assert!(read.ends_with(part.as_bytes()));
-            }
-            out.extend(gzip.end());
-            let mut read = String::new();
-            let all = flate2::read::GzDecoder::new(&out[..]).read_to_string(&mut read);
-            assert_eq!(all.unwrap(), read.len());
-            assert_eq!(read, parts[..count].concat());
-        }
     }
 }
