@@ -173,10 +173,9 @@ max_total_bits_per_second = 300000000    # for all channels together
 authors = ["did:key:u…"]                 # only these open channels, and anyone they ask joins
 ```
 
-Past that total, channels that take more than their share of it, which is as much for each,
-slow down: whoever sends there isn't read until there's room again, so nothing is lost. The
-others don't notice. `max_people`, `max_bits_per_second`, for each of them, and `max_channels`
-limit it further.
+Past that total, channels that take more than an equal share of it slow down: whoever sends
+there isn't read until there's room again, so nothing is lost. The others don't notice. You can
+also lower `max_people`, `max_channels`, and `max_bits_per_second`, which is for each person.
 
 - **Each message takes little**: no signature is checked, nothing is written, and what several
   people say at once goes out in one piece. The relay gives channels up to four threads of their
