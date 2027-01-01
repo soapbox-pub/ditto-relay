@@ -2,6 +2,7 @@
 //! with fewer names, and mean the same whatever becomes of queries.
 
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
@@ -455,7 +456,7 @@ pub struct Subject<'a> {
 impl Subject<'_> {
     /// The values the record has at a path, an array's one by one, as `$select` finds them (08 §8).
     pub fn select(&self, field: &Field) -> Vec<Scalar> {
-        let deciding = Deciding { subject: self, body: self.kind.visible(self.record), alone: false };
+        let deciding = Deciding { subject: self, body: OnceCell::new(), alone: false };
         let values = deciding.values(field, None);
         let leaves = values.iter().flat_map(|v| match &**v {
             Value::Array(items) => &items[..],
@@ -487,7 +488,8 @@ fn any(parts: impl Iterator<Item = Tri>) -> Tri {
 /// What deciding a filter keeps at hand.
 struct Deciding<'a> {
     subject: &'a Subject<'a>,
-    body: Cow<'a, Object>,
+    /// The body as paths see it, once one does.
+    body: OnceCell<Cow<'a, Object>>,
     /// Whether it's decided from the record alone, whatever is indexed (03 §5.17).
     alone: bool,
 }
@@ -516,15 +518,13 @@ impl Filter {
     /// something that this version doesn't know, which mustn't be taken for either.
     pub fn matches_alone(&self, record: &Record, kind: &Kind) -> Option<bool> {
         let subject = Subject { record, kind, meta: &|m| m.of(record, kind), found: &|_, _| false };
-        let body = Cow::Borrowed(record.body());
-        self.decide(&Deciding { subject: &subject, body, alone: true }, None)
+        self.decide(&Deciding { subject: &subject, body: OnceCell::new(), alone: true }, None)
     }
 
     /// Whether a record matches. Who may read it is for others to check, but not whether an unlisted one is
     /// named, or one with readers has its kind named: see [`Filter::finds`].
     pub fn matches(&self, subject: &Subject) -> bool {
-        let body = subject.kind.visible(subject.record);
-        self.decide(&Deciding { subject, body, alone: false }, None) == Some(true)
+        self.decide(&Deciding { subject, body: OnceCell::new(), alone: false }, None) == Some(true)
     }
 
     /// Whether records like this one can be found by the filter, whatever else it says (08 §12): one of a kind
@@ -583,6 +583,7 @@ impl Filter {
             Clause::And(filters) => all(filters.iter().map(|f| f.decide(d, element))),
             Clause::Or(filters) => any(filters.iter().map(|f| f.decide(d, element))),
             Clause::Text(search) => Some(search.matches(&texts(d.subject.record, d.subject.kind))),
+            Clause::On(field @ Field::Header(name), ops) => decide_ops(ops, field, d.header(name).map(Cow::Borrowed).as_slice(), d),
             Clause::On(field, ops) => decide_ops(ops, field, &d.values(field, element), d),
             Clause::Unknown(_) => None,
         }))
@@ -611,13 +612,26 @@ fn values_at<'a>(object: &'a Object, path: &str, out: &mut Vec<&'a Value>) {
 }
 
 impl Deciding<'_> {
+    fn body(&self) -> &Object {
+        let record = self.subject.record;
+        self.body.get_or_init(|| if self.alone { Cow::Borrowed(record.body()) } else { self.subject.kind.visible(record) })
+    }
+
+    /// The value of a member of the envelope, if it has one.
+    fn header(&self, name: &str) -> Option<&Value> {
+        let get = |name| self.subject.record.get(name);
+        match name {
+            // A regular record's `updated` is its `published`, and a null member is absent (08 §2.2).
+            "updated" => get("updated").or_else(|| get("published")),
+            name => get(name).filter(|v| **v != Value::Null),
+        }
+    }
+
     fn values<'a>(&'a self, field: &Field, element: Option<&'a Value>) -> Vec<Cow<'a, Value>> {
         let mut found = Vec::new();
         match field {
-            // A regular record's `updated` is its `published`, and a null member is absent (08 §2.2).
-            Field::Header("updated") => found.extend(self.subject.record.get("updated").or_else(|| self.subject.record.get("published"))),
-            Field::Header(name) => found.extend(self.subject.record.get(name).filter(|v| **v != Value::Null)),
-            Field::Body(path) => values_at(&self.body, &path["body.".len()..], &mut found),
+            Field::Header(name) => found.extend(self.header(name)),
+            Field::Body(path) => values_at(self.body(), &path["body.".len()..], &mut found),
             Field::Meta(meta) => return (self.subject.meta)(meta).into_iter().map(Cow::Owned).collect(),
             Field::Element { path, .. } => {
                 if let Some(Value::Object(object)) = element {

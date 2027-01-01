@@ -1,15 +1,18 @@
 //! Random queries of random records, each answered as if every record were
 //! looked at: which index a query is read by must never be told by what it
-//! finds.
+//! finds. Nor what a stream is filed by, by what it says.
+
+use std::task::{Context, Poll, Waker};
 
 use ankh::cid;
-use ankh::kind::Kind;
+use ankh::kind::{DELETION, Kind};
 use ankh::sign::RootKey;
 
 use super::*;
-use crate::ankh::answer;
+use crate::ankh::answer::{self, object};
+use crate::ankh::live::{Live, Message};
 use crate::ankh::rules::{Rules, Sent};
-use crate::ankh::store::{Store, system_clock};
+use crate::ankh::store::{Change, Store, system_clock};
 
 struct Random(u64);
 
@@ -49,6 +52,7 @@ const KINDS: [&str; 2] = [
 struct Made {
     store: Arc<Store>,
     authors: Vec<String>,
+    definitions: [Value; 2],
     kinds: Vec<String>,
     _dir: tempfile::TempDir,
 }
@@ -80,72 +84,82 @@ fn make(r: &mut Random, records: usize) -> Made {
     let authors: Vec<String> = (1..=7)
         .map(|n| RootKey::from_seed(&[n; 48]).identity())
         .collect();
-    let time = |ms: i64| Value::from(ankh::time::timestamp(ms));
+    let made = Made {
+        store,
+        authors,
+        definitions,
+        kinds,
+        _dir: dir,
+    };
     let mut left = records;
     while left > 0 {
         let batch: Vec<Sent> = (0..left.min(2_000))
-            .map(|_| {
-                let k = usize::from(r.one_in(3));
-                let tags: Vec<Value> = (0..r.below(4)).map(|_| (*r.of(&WORDS)).into()).collect();
-                let mut body = answer::object([]);
-                if !r.one_in(4) {
-                    body.insert("tags".into(), tags.into());
-                }
-                if !r.one_in(5) {
-                    body.insert("stars".into(), Value::Integer(r.below(12) as i64));
-                }
-                body.insert(["text", "title"][k].into(), texts_of(r, 6).into());
-                // Few enough times that many are at the same one.
-                let at = START + r.below(records / 2 + 1) as i64 * 1_000;
-                // Mostly the first author's.
-                let author = if r.one_in(2) {
-                    &authors[0]
-                } else {
-                    r.of(&authors)
-                };
-                let mut record = answer::object([
-                    ("author", author.clone().into()),
-                    ("key", cid::of_bytes(b"key").into()),
-                    ("kind", kinds[k].clone().into()),
-                    ("published", time(at)),
-                    ("body", body.into()),
-                ]);
-                if k == 1 {
-                    record.insert(
-                        "slot".into(),
-                        format!("s{}", r.below(records / 30 + 1)).into(),
-                    );
-                    record.insert("updated".into(), time(at + r.below(100_000) as i64));
-                }
-                if r.one_in(20) {
-                    let ahead = if r.one_in(2) { 1_000_000_000_000 } else { 1 };
-                    record.insert("expires".into(), time(START + 1_000_000_000 + ahead));
-                }
-                let id = cid::of(&Value::Object(record.clone()));
-                record.insert("id".into(), id.into());
-                record.insert("sig".into(), "AAAA".into());
-                let request = answer::object([
-                    ("record", record.into()),
-                    ("definition", definitions[k].clone()),
-                ]);
-                Sent::parse(&Value::from(request).canonical(), None, &ankh::kind::Anew)
-                    .unwrap_or_else(|e| panic!("{}", e.message))
-            })
+            .map(|_| made.record(r, records))
             .collect();
         left -= batch.len();
-        store
+        made.store
             .write_now(move |w| batch.iter().try_for_each(|sent| w.put_record(sent)))
             .unwrap();
     }
-    Made {
-        store,
-        authors,
-        kinds,
-        _dir: dir,
-    }
+    made
 }
 
 impl Made {
+    /// A record, at random, among so many.
+    fn record(&self, r: &mut Random, records: usize) -> Sent {
+        let k = usize::from(r.one_in(3));
+        let tags: Vec<Value> = (0..r.below(4)).map(|_| (*r.of(&WORDS)).into()).collect();
+        let mut body = answer::object([]);
+        if !r.one_in(4) {
+            body.insert("tags".into(), tags.into());
+        }
+        if !r.one_in(5) {
+            body.insert("stars".into(), Value::Integer(r.below(12) as i64));
+        }
+        body.insert(["text", "title"][k].into(), texts_of(r, 6).into());
+        // Few enough times that many are at the same one.
+        let at = START + r.below(records / 2 + 1) as i64 * 1_000;
+        // Mostly the first author's.
+        let author = if r.one_in(2) {
+            &self.authors[0]
+        } else {
+            r.of(&self.authors)
+        };
+        let mut more = answer::object([]);
+        if k == 1 {
+            let slot = format!("s{}", r.below(records / 30 + 1));
+            more.insert("slot".into(), slot.into());
+            let updated = ankh::time::timestamp(at + r.below(100_000) as i64);
+            more.insert("updated".into(), updated.into());
+        }
+        if r.one_in(20) {
+            let ahead = if r.one_in(2) { 1_000_000_000_000 } else { 1 };
+            let expires = ankh::time::timestamp(START + 1_000_000_000 + ahead);
+            more.insert("expires".into(), expires.into());
+        }
+        self.sent(&self.definitions[k], author, at, body, more)
+    }
+
+    fn sent(&self, definition: &Value, author: &str, at: i64, body: Object, more: Object) -> Sent {
+        let mut record = answer::object([
+            ("author", author.into()),
+            ("key", cid::of_bytes(b"key").into()),
+            ("kind", cid::of(definition).into()),
+            ("published", ankh::time::timestamp(at).into()),
+            ("body", body.into()),
+        ]);
+        record.extend(more);
+        let id = cid::of(&Value::Object(record.clone()));
+        record.insert("id".into(), id.into());
+        record.insert("sig".into(), "AAAA".into());
+        let request = answer::object([
+            ("record", record.into()),
+            ("definition", definition.clone()),
+        ]);
+        Sent::parse(&Value::from(request).canonical(), None, &ankh::kind::Anew)
+            .unwrap_or_else(|e| panic!("{}", e.message))
+    }
+
     /// A condition on something, at random.
     fn condition(&self, r: &mut Random, out: &mut Object, records: usize) {
         let word = |r: &mut Random| Value::from(*r.of(&WORDS));
@@ -300,17 +314,71 @@ impl Made {
     }
 }
 
-/// What a query finds, by looking at all there is.
-fn by_looking(view: &View, query: &Query, bounds: &Bounds) -> Result<Vec<Held>> {
-    let ready = view.prepare(query, None, bounds)?;
+impl Made {
+    /// A query as feeds have them, of what some others say who or what it's
+    /// of, and with something of who or what each is.
+    fn feed(&self, r: &mut Random, records: usize) -> Value {
+        let any = |name: &str, by: Value| {
+            let by = object([("$in", by)]);
+            object([(name, by.into())])
+        };
+        let word = |r: &mut Random| Value::from(*r.of(&WORDS));
+        let slot = |r: &mut Random| Value::from(format!("s{}", r.below(records / 30 + 1)));
+        let page = || ("kind", Value::from(self.kinds[1].clone()));
+        let what = *r.of(&["author", "body.tags"]);
+        let from = match r.below(3) {
+            0 => object([page(), ("body.tags", word(r))]),
+            1 => object([
+                page(),
+                ("slot", slot(r)),
+                ("author", r.of(&self.authors).clone().into()),
+            ]),
+            _ => object([("body.stars", Value::Integer(r.below(12) as i64))]),
+        };
+        let from = object([("$from", from.into()), ("$select", what.into())]);
+        let mut filter = match r.below(3) {
+            // Only what includes find depends on others then.
+            0 => object([("body.stars", Value::Integer(r.below(12) as i64))]),
+            _ => any(what, from.into()),
+        };
+        if !r.one_in(3) {
+            filter.insert("kind".into(), r.of(&self.kinds).clone().into());
+        }
+        let mut out = object([("where", filter.into())]);
+        if !r.one_in(3) {
+            let what = *r.of(&["author", "body.tags"]);
+            let mut filter = any(what, object([("$select", what.into())]).into());
+            filter.extend(if what == "author" {
+                object([page(), ("slot", slot(r))])
+            } else {
+                object([
+                    ("kind", r.of(&self.kinds).clone().into()),
+                    ("author", r.of(&self.authors).clone().into()),
+                ])
+            });
+            let include = Value::from(object([("where", filter.into())]));
+            out.insert("include".into(), vec![include].into());
+        }
+        out.into()
+    }
+}
+
+/// All there is.
+fn everything(view: &View) -> Result<Vec<Held>> {
     let mut all = Vec::new();
     view.each(view.t().records, b"", |key, _| {
         let seq = u64::from_be_bytes(key.try_into().unwrap());
         all.extend(view.load(seq)?);
         Ok(true)
     })?;
+    Ok(all)
+}
+
+/// What a query finds, by looking at all there is.
+fn by_looking(view: &View, query: &Query, bounds: &Bounds) -> Result<Vec<Held>> {
+    let ready = view.prepare(query, None, bounds)?;
     let q = &ready.query;
-    let mut found: Vec<(Vec<u8>, Held)> = all
+    let mut found: Vec<(Vec<u8>, Held)> = everything(view)?
         .into_iter()
         .filter(|h| (q.all_versions || h.header.replaced.is_none()) && View::admits(view.now, h, q))
         .map(|h| (view.place(&Hit::of(&h), q).unwrap(), h))
@@ -414,6 +482,107 @@ fn compare(seed: u64, records: usize, queries: usize) {
 #[test]
 fn finds_what_looking_at_everything_does() {
     compare(0x5eed, 400, 200);
+}
+
+/// Streams that are told what they're filed by say what they would if they
+/// were told everything.
+fn compare_streams(seed: u64, records: usize, streams: usize, rounds: usize) {
+    let r = &mut Random(seed);
+    let made = make(r, records);
+    let (bounds, mut told) = (Bounds::default(), made.store.changes());
+    let mut open = Vec::new();
+    while open.len() < streams {
+        let value = if r.one_in(2) {
+            made.query(r, records)
+        } else {
+            made.feed(r, records)
+        };
+        let Ok(query) = Query::parse_live(&value, &bounds.limits) else {
+            continue;
+        };
+        if query.distinct {
+            continue;
+        }
+        let (query, ear) = (Arc::new(query), made.store.listen());
+        let live = || Live::new(made.store.clone(), query.clone(), None, bounds.clone());
+        let mut both = [live(), live()];
+        // Few, so that what's included is mostly found later.
+        let stored = r.below(3);
+        let opened = made.store.read(|view| {
+            both.iter_mut().try_for_each(|live| {
+                live.refresh(view)?;
+                live.stored(view, stored).map(drop)
+            })
+        });
+        if opened.is_err() {
+            continue;
+        }
+        let (keys, also) = both[0].to_file().unwrap();
+        ear.file(keys, also);
+        open.push((value, ear, both));
+    }
+    let say = |live: &mut Live, change: &Change| -> Vec<String> {
+        let messages = live.change(change).unwrap().into_iter();
+        let say = |message| match message {
+            Message::Own(name, data) => format!("{name} {}", String::from_utf8(data).unwrap()),
+            Message::Whole(arrived) => format!("record {}", arrived.held.record.canonical()),
+        };
+        messages.map(say).collect()
+    };
+    let deletion = ankh::kind::protocol().iter().find(|k| k.id() == DELETION);
+    let deletion = Value::parse(deletion.unwrap().canonical()).unwrap();
+    let cx = &Context::from_waker(Waker::noop());
+    let (mut changes, mut heard, mut said) = (0, 0, 0);
+    for _ in 0..rounds {
+        for _ in 0..=r.below(8) {
+            let sent = if r.one_in(5) {
+                // One that's deleted, by who wrote it.
+                let all = made.store.read(everything).unwrap();
+                let gone = r.of(&all).record.clone();
+                let ids = object([("ids", vec![Value::from(gone.id())].into())]);
+                let at = START + 2_000_000_000;
+                made.sent(&deletion, gone.author(), at, ids, object([]))
+            } else {
+                made.record(r, records)
+            };
+            made.store.write_now(move |w| w.put_record(&sent)).unwrap();
+        }
+        let all: Vec<_> = std::iter::from_fn(|| told.try_recv().ok()).collect();
+        changes += all.len();
+        for (value, ear, [filed, other]) in &mut open {
+            let expected: Vec<_> = all.iter().flat_map(|change| say(other, change)).collect();
+            let mut got = Vec::new();
+            while let Poll::Ready(change) = ear.poll_next(cx) {
+                got.extend(say(filed, &change.expect("it missed nothing")));
+                if let Some((keys, also)) = filed.to_file() {
+                    ear.file(keys, also);
+                }
+                heard += 1;
+            }
+            assert!(
+                got == expected,
+                "{}: said {got:#?}, and would have {expected:#?}",
+                value.canonical()
+            );
+            said += got.len();
+        }
+    }
+    println!("of {changes} changes, {streams} streams heard {heard}, and said {said}");
+    assert!(heard < changes * streams * 3 / 4 && said > heard / 5);
+}
+
+#[test]
+fn says_what_it_would_if_told_everything() {
+    compare_streams(0xea5, 300, 150, 60);
+}
+
+/// The same with more of everything: for changes to how streams are filed.
+#[test]
+#[ignore]
+fn says_what_it_would_if_told_everything_in_more() {
+    for seed in 1..=8 {
+        compare_streams(seed * 0x9e37_79b9, 1_000, 300, 100);
+    }
 }
 
 /// The same with more of everything: for changes to how queries are read.

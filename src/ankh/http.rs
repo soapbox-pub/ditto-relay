@@ -1,6 +1,7 @@
 //! Ankh over HTTP (07): what each endpoint answers.
 
 mod files;
+mod stream;
 
 use std::collections::HashMap;
 use std::io::{Read, Write as _};
@@ -22,16 +23,17 @@ use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use bytes::Bytes;
 use futures_util::StreamExt;
 use ring::digest;
-use tokio::sync::{Notify, Semaphore, broadcast, mpsc};
+use tokio::sync::{Notify, Semaphore};
 use tokio_util::sync::CancellationToken;
 
+use self::stream::{Opened, Stream};
 use super::Place;
 use super::answer::{self, object};
 use super::channels::{self, Channels};
 use super::files::Files;
 use super::follows::{self, Follower};
 use super::internet::Outside;
-use super::live::{Live, Message};
+use super::live::Live;
 use super::push::Pusher;
 use super::query::Bounds;
 use super::rules::{self, MAX_RECORD_BYTES, Sent, What};
@@ -66,11 +68,6 @@ const LARGE_BODIES: usize = 256 * 1024;
 /// less time than it takes to have another thread do it. Those that a root
 /// key signed, which take far longer to check, are all larger.
 const SMALL_PUBLISH: usize = 16 * 1024;
-/// How long one write to a stream may take before its client is taken to
-/// have stopped reading.
-const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
-/// The longest a stream says nothing (08 §10).
-const HEARTBEAT: Duration = Duration::from_secs(30);
 const PURGE_EVERY: Duration = Duration::from_secs(60);
 /// Records dropped at once, others being stored in between.
 const PURGE_BATCH: usize = 500;
@@ -271,6 +268,11 @@ impl Encoding {
 
     /// The best that a request's `Accept-Encoding` allows, if any.
     fn accepted(headers: &HeaderMap) -> Option<Encoding> {
+        Encoding::first([Encoding::Zstd, Encoding::Gzip], headers)
+    }
+
+    /// The first of some that a request's `Accept-Encoding` allows.
+    fn first<const N: usize>(of: [Encoding; N], headers: &HeaderMap) -> Option<Encoding> {
         let offered = weights(headers, header::ACCEPT_ENCODING);
         let weight = |name: &str| {
             offered
@@ -279,9 +281,7 @@ impl Encoding {
                 .or_else(|| offered.iter().find(|(n, _)| n == "*"))
                 .map_or(0.0, |(_, q)| *q)
         };
-        [Encoding::Zstd, Encoding::Gzip]
-            .into_iter()
-            .find(|e| weight(e.name()) > 0.0)
+        of.into_iter().find(|e| weight(e.name()) > 0.0)
     }
 }
 
@@ -347,62 +347,6 @@ fn too_large(max: usize) -> Fail {
         "too-large",
         format!("request bodies are at most {max} bytes"),
     )
-}
-
-/// A stream's bytes, compressed as they're written.
-enum Encoder {
-    Plain(Vec<u8>),
-    Gzip(flate2::write::GzEncoder<Vec<u8>>),
-    Zstd(Box<zstd::stream::write::Encoder<'static, Vec<u8>>>),
-}
-
-impl Encoder {
-    fn new(encoding: Option<Encoding>) -> std::io::Result<Encoder> {
-        Ok(match encoding {
-            None => Encoder::Plain(Vec::new()),
-            Some(Encoding::Gzip) => Encoder::Gzip(flate2::write::GzEncoder::new(
-                Vec::new(),
-                flate2::Compression::fast(),
-            )),
-            Some(Encoding::Zstd) => {
-                let mut encoder = zstd::stream::write::Encoder::new(Vec::new(), 1)?;
-                // Thousands may be open, and each keeps this much.
-                encoder.window_log(17)?;
-                Encoder::Zstd(Box::new(encoder))
-            }
-        })
-    }
-
-    fn write(&mut self, text: &[u8]) -> std::io::Result<()> {
-        match self {
-            Encoder::Plain(out) => out.write_all(text),
-            Encoder::Gzip(out) => out.write_all(text),
-            Encoder::Zstd(out) => out.write_all(text),
-        }
-    }
-
-    fn event(&mut self, (name, data): &Message) -> std::io::Result<()> {
-        for part in [b"event: ", name.as_bytes(), b"\ndata: ", data, b"\n\n"] {
-            self.write(part)?;
-        }
-        Ok(())
-    }
-
-    /// All that was written, so that it can be read.
-    fn flush(&mut self) -> std::io::Result<Bytes> {
-        let out = match self {
-            Encoder::Plain(out) => out,
-            Encoder::Gzip(out) => {
-                out.flush()?;
-                out.get_mut()
-            }
-            Encoder::Zstd(out) => {
-                out.flush()?;
-                out.get_mut()
-            }
-        };
-        Ok(std::mem::take(out).into())
-    }
 }
 
 /// One of a client's streams, for as long as it's open.
@@ -579,6 +523,11 @@ impl Ankh {
                 });
             }
         }
+        let (store, stop) = (self.store.clone(), self.stop.clone());
+        tokio::spawn(async move {
+            stop.cancelled().await;
+            store.hush();
+        });
         let (store, stop) = (self.store.clone(), self.stop.clone());
         tokio::spawn(async move {
             while stop
@@ -1471,35 +1420,32 @@ impl Ankh {
             viewer.as_ref().map(|v| v.identity.clone()),
             self.settings.bounds.clone(),
         );
-        // From before what's stored is read, so that nothing is missed.
-        let changes = self.store.changes();
         let asked = capture::ask(Asks::AnkhLive, || value.canonical());
         let store = self.store.clone();
         let open = move |reads: &Reads| {
+            let ear = store.listen();
             let (store, query) = (store.clone(), query.clone());
             let mut live = Live::new(store, query, identity.clone(), bounds.clone());
-            reads.read(|view| {
+            let (stored, seen) = reads.read(|view| {
                 live.refresh(view)?;
-                let stored = live.stored(view, limit)?;
-                Ok((live, stored, view.txn.id()))
+                Ok((live.stored(view, limit)?, view.txn.id()))
+            })?;
+            if let Some((keys, also)) = live.to_file() {
+                ear.file(keys, also);
+            }
+            Ok(Opened {
+                live,
+                ear,
+                stored,
+                seen,
             })
         };
-        let (live, stored, seen) = self.answer(asked, open, |(_, s, _)| s.len()).await?;
-        let encoding = Encoding::accepted(&head.headers);
-        let encoder = Encoder::new(encoding).map_err(anyhow::Error::from)?;
-        let (send, receive) = mpsc::channel::<Bytes>(4);
-        let stream = Stream {
-            live,
-            changes,
-            seen,
-            encoder,
-            send,
-            expires: viewer.map(|v| v.expires),
-            ip: head.ip,
-            ankh: self.clone(),
-            _slot: slot,
-        };
-        tokio::spawn(stream.run(stored));
+        let opened = self.answer(asked, open, |o| o.stored.len()).await?;
+        // The one that parts can be compressed in by themselves.
+        let encoding = Encoding::first([Encoding::Gzip], &head.headers);
+        let expires = viewer.map(|v| v.expires);
+        let gzip = encoding.is_some();
+        let stream = Stream::new(self.clone(), opened, gzip, expires, head.ip, slot);
         let mut out = Response::builder();
         let headers = out.headers_mut().expect("nothing was wrong yet");
         cors(headers);
@@ -1517,117 +1463,7 @@ impl Ankh {
                 HeaderValue::from_static(encoding.name()),
             );
         }
-        let body = futures_util::stream::unfold(receive, |mut receive| async move {
-            receive
-                .recv()
-                .await
-                .map(|bytes| (Ok::<_, std::convert::Infallible>(bytes), receive))
-        });
-        Ok(out
-            .body(Body::from_stream(body))
-            .map_err(anyhow::Error::from)?)
-    }
-}
-
-/// A stream that's open.
-struct Stream {
-    live: Live,
-    changes: broadcast::Receiver<Arc<super::store::Change>>,
-    /// The commit that what was stored was read of.
-    seen: u64,
-    encoder: Encoder,
-    send: mpsc::Sender<Bytes>,
-    /// When the token that it was opened with expires.
-    expires: Option<i64>,
-    ip: IpAddr,
-    ankh: Arc<Ankh>,
-    _slot: Slot,
-}
-
-impl Stream {
-    async fn run(mut self, stored: Vec<Message>) {
-        // Whatever it ends for, the client opens it again, unless it's told
-        // not to.
-        let _ = self.go_on(stored).await;
-    }
-
-    async fn flush(&mut self) -> Option<()> {
-        let bytes = self.encoder.flush().ok()?;
-        self.ankh.charge(self.ip, bytes.len());
-        self.send.send_timeout(bytes, WRITE_TIMEOUT).await.ok()
-    }
-
-    async fn close(&mut self, refusal: &Refusal) -> Option<()> {
-        self.encoder
-            .event(&("closed", answer::refusal(refusal).canonical().into()))
-            .ok()?;
-        self.flush().await
-    }
-
-    async fn go_on(&mut self, stored: Vec<Message>) -> Option<()> {
-        for message in &stored {
-            self.encoder.event(message).ok()?;
-            // Each can be shown once it's there with what's included for it.
-            if message.0 == "record" {
-                self.flush().await?;
-            }
-        }
-        drop(stored);
-        self.encoder.event(&("live", b"{}".into())).ok()?;
-        self.flush().await?;
-        let remembered = self.live.remembered();
-        let store = self.ankh.store.clone();
-        let left = self
-            .expires
-            .map(|at| Duration::from_millis((at - store.now()).max(0) as u64));
-        let expiry = tokio::time::sleep(left.unwrap_or(Duration::MAX));
-        tokio::pin!(expiry);
-        let idle = tokio::time::sleep(HEARTBEAT);
-        tokio::pin!(idle);
-        loop {
-            let change = tokio::select! {
-                () = self.ankh.stop.cancelled() => return None,
-                () = self.send.closed() => return None,
-                () = &mut expiry, if left.is_some() => {
-                    let refusal = Refusal { code: "auth-required", message: "the token has expired".into(), with: With::Nothing };
-                    return self.close(&refusal).await;
-                }
-                () = &mut idle => {
-                    self.encoder.write(b": nothing new for a while\n\n").ok()?;
-                    self.flush().await?;
-                    idle.as_mut().reset(tokio::time::Instant::now() + HEARTBEAT);
-                    continue;
-                }
-                // One that's too far behind starts over.
-                change = self.changes.recv() => change.ok()?,
-            };
-            if change.commit <= self.seen {
-                continue;
-            }
-            let messages = match tokio::task::block_in_place(|| self.live.change(&change)) {
-                Ok(messages) => messages,
-                Err(fail) => {
-                    if let Fail::Failed(err) = &fail {
-                        tracing::error!("matching a change for an Ankh stream failed: {err:#}");
-                    }
-                    return self.close(&answer::told(&fail)).await;
-                }
-            };
-            if messages.is_empty() {
-                continue;
-            }
-            for message in &messages {
-                self.encoder.event(message).ok()?;
-            }
-            self.flush().await?;
-            idle.as_mut().reset(tokio::time::Instant::now() + HEARTBEAT);
-            // Too much to remember for its includes: it starts over.
-            if self.live.remembered() - remembered
-                > self.ankh.settings.bounds.limits.subquery_values
-            {
-                return None;
-            }
-        }
+        Ok(out.body(Body::new(stream)).map_err(anyhow::Error::from)?)
     }
 }
 

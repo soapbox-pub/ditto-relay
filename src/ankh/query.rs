@@ -213,7 +213,7 @@ pub fn shape(held: &Held, fields: Option<&Fields>, q: Option<&Prepared>) -> Stri
 /// A condition that every match meets, which an index may find, or a
 /// record's header or text decide.
 #[derive(Debug, Clone)]
-enum Cond<'q> {
+pub(super) enum Cond<'q> {
     /// A value there is one of these.
     Any(&'q Field, Vec<&'q Scalar>),
     Range(&'q Field, &'q [(Bound, Scalar)]),
@@ -225,7 +225,7 @@ enum Cond<'q> {
 
 /// The conditions every match meets: the filter's own, and those of its
 /// `$and`s. Whether that's all that the filter says.
-fn conditions<'q>(
+pub(super) fn conditions<'q>(
     filter: &'q Filter,
     found: &'q [HashSet<Scalar>],
     out: &mut Vec<Cond<'q>>,

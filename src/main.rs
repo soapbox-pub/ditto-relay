@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, bail};
 use axum::serve::ListenerExt;
 use clap::{Parser, Subcommand};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
 use ditto_relay::config::{Config, Environment};
@@ -943,7 +943,7 @@ async fn serve(config: Config, store: Arc<Store>) -> anyhow::Result<()> {
             }
             let listener = tls
                 .listener(listener)?
-                .tap_io(|tls| nodelay(tls.get_ref().0));
+                .tap_io(|tls| http::settle(tls.get_ref().0));
             tls.start(state.shutdown.clone());
             if state.config.ankh.is_some() {
                 http::serve(listener, relay::router(state.clone()), shutdown).await;
@@ -954,11 +954,11 @@ async fn serve(config: Config, store: Arc<Store>) -> anyhow::Result<()> {
             }
         }
         None if state.config.ankh.is_some() => {
-            let listener = listener.tap_io(|tcp| nodelay(tcp));
+            let listener = listener.tap_io(|tcp| http::settle(tcp));
             http::serve(listener, relay::router(state.clone()), shutdown).await;
         }
         None => {
-            axum::serve(listener.tap_io(|tcp| nodelay(tcp)), app)
+            axum::serve(listener.tap_io(|tcp| http::settle(tcp)), app)
                 .with_graceful_shutdown(shutdown)
                 .await?
         }
@@ -988,15 +988,6 @@ async fn bind(address: &str) -> anyhow::Result<TcpListener> {
         };
         anyhow::Error::new(error).context(format!("couldn't listen on {address}{hint}"))
     })
-}
-
-/// A REQ's events and its EOSE go out as they're ready: Nagle's algorithm
-/// would hold the last back until the client acknowledged the rest, which
-/// with delayed ACKs is some 40 ms.
-fn nodelay(tcp: &TcpStream) {
-    if let Err(err) = tcp.set_nodelay(true) {
-        tracing::debug!("couldn't set TCP_NODELAY: {err}");
-    }
 }
 
 /// The command line.

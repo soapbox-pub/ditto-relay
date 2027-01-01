@@ -1149,7 +1149,7 @@ async fn ankh_relay(relay: &Relay, people: &[Person]) {
     for (name, headers) in [
         ("ankh: send a post to one of 100 who ask", ""),
         (
-            "ankh: send a post to one of 100 who ask, compressed",
+            "ankh: send a post, compressed, to one of 100",
             "accept-encoding: gzip, deflate, br, zstd\r\n",
         ),
     ] {

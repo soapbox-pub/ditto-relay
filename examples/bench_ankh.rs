@@ -21,6 +21,7 @@ use std::io::{BufRead, Write};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
 use ankh::json::{Object, Value};
@@ -737,12 +738,15 @@ fn streams(store: &Arc<Store>, bounds: &Bounds) -> anyhow::Result<()> {
         for i in 0..STREAMS {
             let query = Query::parse_live(&value(&json!({"where": make(i)})), &bounds.limits)
                 .map_err(|e| anyhow::anyhow!(e.message))?;
+            let ear = store.listen();
             let mut live = Live::new(store.clone(), query.into(), None, bounds.clone());
             store.read(|view| live.refresh(view)).map_err(fail)?;
-            streams.push(live);
+            if let Some((keys, also)) = live.to_file() {
+                ear.file(keys, also);
+            }
+            streams.push((live, ear));
         }
         for what in ["post", "follow"] {
-            let mut changes = store.changes();
             for i in 0..ARRIVE {
                 maker.at += 1;
                 maker.made += 1;
@@ -758,17 +762,21 @@ fn streams(store: &Arc<Store>, bounds: &Bounds) -> anyhow::Result<()> {
                     .write_now(move |w| w.publish(&sent).map(drop))
                     .map_err(fail)?;
             }
-            let (mut told, mut took) = (0, Duration::ZERO);
-            while let Ok(change) = changes.try_recv() {
-                let start = Instant::now();
-                for live in &mut streams {
+            let (mut heard, mut told, start) = (0, 0, Instant::now());
+            let cx = &Context::from_waker(Waker::noop());
+            for (live, ear) in &mut streams {
+                while let Poll::Ready(Some(change)) = ear.poll_next(cx) {
+                    heard += 1;
                     told += live.change(&change).map_err(fail)?.len();
+                    if let Some((keys, also)) = live.to_file() {
+                        ear.file(keys, also);
+                    }
                 }
-                took += start.elapsed();
             }
             println!(
-                "{:>9.3} ms for a {what} to {STREAMS} streams of {name}, {:.1} of which it's sent to",
-                took.as_secs_f64() * 1e3 / ARRIVE as f64,
+                "{:>9.3} ms for a {what} to {STREAMS} streams of {name}, {:.1} of which hear of it, and {:.1} are sent it",
+                start.elapsed().as_secs_f64() * 1e3 / ARRIVE as f64,
+                heard as f64 / ARRIVE as f64,
                 told as f64 / ARRIVE as f64,
             );
         }

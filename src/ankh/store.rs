@@ -50,6 +50,8 @@ use anyhow::Context;
 use tokio::sync::{broadcast, oneshot};
 
 use super::keys::{self, Hash, IdKey, TAIL, Terms, id_key, id_of, tail, time_key};
+use super::listeners::{Ear, Listeners};
+use super::live::Event;
 use super::rules::{self, Copied, Rules};
 use crate::checkpoint;
 use crate::lmdb::{self, Cursor, Db, DbFlags, Env, RwTxn, Txn};
@@ -79,7 +81,8 @@ const ERASE_BATCH: usize = 2_000;
 const MAX_GONE: usize = 1_000;
 /// Jobs done in one commit.
 const MAX_BATCH: usize = 256;
-/// Changes that a stream may be behind by before it has to start over.
+/// Changes that who hears of all may be behind by before it has to look at
+/// everything again.
 const CHANGES: usize = 4_096;
 
 /// Why something wasn't done.
@@ -300,6 +303,7 @@ pub struct Arrived {
     /// Whether it came back, as what a stolen key did was undone, or came
     /// late from another relay: that's no news to who is pushed what arrives.
     pub back: bool,
+    pub event: Event,
 }
 
 /// A record that a write took away.
@@ -549,6 +553,7 @@ pub struct Store {
     /// change is a small request, and may be much to do (01 §8.1).
     since_every: i64,
     changes: broadcast::Sender<Arc<Change>>,
+    listeners: Arc<Listeners>,
     /// How often key records changed. What was checked by one before is to
     /// be checked anew.
     keys: AtomicU64,
@@ -635,6 +640,7 @@ impl Store {
             rules,
             since_every,
             changes: broadcast::channel(CHANGES).0,
+            listeners: Arc::default(),
             keys: AtomicU64::new(0),
             jobs: Mutex::default(),
             writer: Mutex::default(),
@@ -660,6 +666,16 @@ impl Store {
     /// Everything written from now on.
     pub fn changes(&self) -> broadcast::Receiver<Arc<Change>> {
         self.changes.subscribe()
+    }
+
+    /// What's written from now on that someone asks for.
+    pub fn listen(&self) -> Ear {
+        self.listeners.listen()
+    }
+
+    /// Tell nobody who listens anything any more.
+    pub fn hush(&self) {
+        self.listeners.close();
     }
 
     /// How often key records have changed.
@@ -783,9 +799,11 @@ impl Store {
                 learned
                     .into_values()
                     .for_each(|kind| self.kinds.remember(kind));
+                let changes: Vec<_> = changes.into_iter().map(Arc::new).collect();
+                self.listeners.tell(&changes);
                 for change in changes {
                     // Nobody may be listening.
-                    let _ = self.changes.send(Arc::new(change));
+                    let _ = self.changes.send(change);
                 }
                 after.into_iter().for_each(|f| f(true));
             }
@@ -1878,6 +1896,7 @@ impl<'a, 'e> Write<'a, 'e> {
                 current: true,
                 before: None,
                 back: false,
+                event: Event::default(),
             });
             self.waits_no_more(record, kind)?;
             return Ok(Taken::Passed);
@@ -1986,6 +2005,7 @@ impl<'a, 'e> Write<'a, 'e> {
             current,
             before,
             back,
+            event: Event::default(),
         });
         self.delete_named(&held)?;
         Ok(current)
