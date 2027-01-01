@@ -25,6 +25,9 @@ it is tagged.
   `[ankh.follows]`: it gets what those people publish from their own homes,
   and keeps it for 30 days. It's off by default, as anyone can name a relay
   as their home; `users` says who it's for.
+- WebSockets are read and written as the TCP streams they are. Since 2.5.2
+  each went through a lock and two wrappers of the HTTP server's, as the
+  relay looked for the stream in the wrong one.
 - The landing page and the NIP-11 document, which are at one URL, are sent
   with `Vary: Accept`, so that a cache in front of the relay doesn't mix
   them up.

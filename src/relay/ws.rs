@@ -20,8 +20,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use bytes::{Buf, Bytes, BytesMut};
 use futures_util::FutureExt;
-use hyper::upgrade::OnUpgrade;
+use hyper::upgrade::{OnUpgrade, Upgraded};
 use hyper_util::rt::TokioIo;
+use hyper_util::server::conn::auto::upgrade::downcast;
 use sha1::{Digest, Sha1};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 use tokio::net::TcpStream;
@@ -121,20 +122,27 @@ impl Upgrade {
     }
 }
 
+/// The TCP stream that a connection is, and what's been read of it already,
+/// if nothing's between, as TLS is. Hyper's own `downcast` never finds one:
+/// what serves both HTTP/1.1 and HTTP/2 on a port wraps the stream.
+fn tcp(upgraded: Upgraded) -> Result<(TcpStream, Bytes), Upgraded> {
+    let parts = downcast::<TokioIo<TcpStream>>(upgraded)?;
+    Ok((parts.io.into_inner(), parts.read_buf))
+}
+
 /// The connection's halves: a TCP stream's own, which share no lock, or
 /// any other stream's, split.
-fn split(upgraded: hyper::upgrade::Upgraded, max: usize) -> (Reader, Writer) {
-    let (read, write, buffered): (Box<dyn Read>, Box<dyn Write>, Bytes) =
-        match upgraded.downcast::<TokioIo<TcpStream>>() {
-            Ok(parts) => {
-                let (read, write) = parts.io.into_inner().into_split();
-                (Box::new(read), Box::new(write), parts.read_buf)
-            }
-            Err(upgraded) => {
-                let (read, write) = tokio::io::split(TokioIo::new(upgraded));
-                (Box::new(read), Box::new(write), Bytes::new())
-            }
-        };
+fn split(upgraded: Upgraded, max: usize) -> (Reader, Writer) {
+    let (read, write, buffered): (Box<dyn Read>, Box<dyn Write>, Bytes) = match tcp(upgraded) {
+        Ok((tcp, buffered)) => {
+            let (read, write) = tcp.into_split();
+            (Box::new(read), Box::new(write), buffered)
+        }
+        Err(upgraded) => {
+            let (read, write) = tokio::io::split(TokioIo::new(upgraded));
+            (Box::new(read), Box::new(write), Bytes::new())
+        }
+    };
     let mut buf = BytesMut::with_capacity(READ_AHEAD.max(buffered.len()));
     buf.extend_from_slice(&buffered);
     let reader = Reader {
@@ -1048,6 +1056,41 @@ mod tests {
             writer.flush().await.unwrap();
             assert_eq!(*got.lock().unwrap(), expect, "round {round}");
             assert_eq!(writer.state().unsent(), 0);
+        }
+    }
+
+    /// However it's served, a connection over TCP is read and written as
+    /// one, and not through what it was served with.
+    #[tokio::test]
+    async fn finds_the_tcp_stream_of_a_connection() {
+        let (send, mut found) = tokio::sync::mpsc::unbounded_channel();
+        let app = axum::Router::new().route(
+            "/",
+            axum::routing::get(move |upgrade: Upgrade| async move {
+                tokio::spawn(async move {
+                    let tcp = tcp(upgrade.on_upgrade.await.unwrap());
+                    send.send(tcp.map(|(_, read)| read).ok()).unwrap();
+                });
+                StatusCode::SWITCHING_PROTOCOLS
+            }),
+        );
+        let request = b"GET / HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\nmore";
+        for ours in [false, true] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let mut client = TcpStream::connect(listener.local_addr().unwrap())
+                .await
+                .unwrap();
+            let app = app.clone();
+            let serving = tokio::spawn(async move {
+                match ours {
+                    true => crate::serve::serve(listener, app, std::future::pending()).await,
+                    false => axum::serve(listener, app).await.unwrap(),
+                }
+            });
+            client.write_all(request).await.unwrap();
+            let found = found.recv().await.unwrap();
+            assert_eq!(found.as_deref(), Some(&b"more"[..]), "ours: {ours}");
+            serving.abort();
         }
     }
 
