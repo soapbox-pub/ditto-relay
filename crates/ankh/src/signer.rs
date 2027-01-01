@@ -27,10 +27,10 @@ pub fn sign(template: Value, definition: &Value, key: &mut SigningKey, key_recor
     let name = key_record.slot().ok_or_else(|| Error::new("unavailable", "the key has no record"))?;
     let state = KeyState::of(key_record).filter(|state| state.public_key == key.public_key()).ok_or_else(|| Error::new("unavailable", "the key has no record"))?;
     let author = Value::from(key_record.author());
-    if *fields.entry("author".into()).or_insert_with(|| author.clone()) != author {
+    if *fields.get_or_insert_with("author", || author.clone()) != author {
         return Err(Error::invalid("author: not the identity that signs"));
     }
-    let named = fields.entry("key".into()).or_insert_with(|| name.into()).clone();
+    let named = fields.get_or_insert_with("key", || name.into()).clone();
 
     let kind = Arc::new(Kind::parse(definition)?);
     if fields.get("kind").and_then(Value::as_str) != Some(kind.id()) {

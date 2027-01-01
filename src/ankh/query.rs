@@ -11,7 +11,7 @@
 //! while.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
+use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::sync::Arc;
 
 use ankh::filter::{Bound, Clause, Field, Filter, Meta, Op, Scalar, Subject, Values, texts};
@@ -1614,7 +1614,7 @@ fn slots_from<'c>(
         bodies
             .into_iter()
             .map(|body| {
-                kind.slot_of(&Record::trusted(BTreeMap::from([
+                kind.slot_of(&Record::trusted(Object::from([
                     ("author".to_owned(), author.into()),
                     ("body".to_owned(), body.into()),
                 ])))

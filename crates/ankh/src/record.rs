@@ -207,7 +207,7 @@ impl Record {
     }
 
     pub fn canonical(&self) -> String {
-        json::write_object(&self.0)
+        self.0.canonical()
     }
 
     /// Whether it names its author's root as the key that signed it (03 §3.11).
@@ -232,7 +232,7 @@ impl Record {
 
     /// Puts a proof in place of any that it has by the same algorithm.
     pub fn set_proof(&mut self, algorithm: &str, proof: Value) {
-        let work = self.0.entry("work".to_owned()).or_insert_with(|| Object::new().into());
+        let work = self.0.get_or_insert_with("work", || Object::new().into());
         if let Value::Object(work) = work {
             work.insert(algorithm.to_owned(), proof);
         }
@@ -241,7 +241,7 @@ impl Record {
     /// Leaves out the proofs that this version can't check, which relays don't keep (02 §7).
     pub fn drop_unknown_work(&mut self) {
         let Some(Value::Object(work)) = self.0.get_mut("work") else { return };
-        work.retain(|name, _| WORK.contains(&name.as_str()));
+        work.retain(|name, _| WORK.contains(&name));
         if work.is_empty() {
             self.0.remove("work");
         }

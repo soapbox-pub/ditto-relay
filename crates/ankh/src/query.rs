@@ -433,7 +433,7 @@ impl Fields {
                     Meta::Deletes => "deletes",
                     Meta::Score => "score",
                     Meta::Work(algorithm) => {
-                        if let Value::Object(work) = values.entry("work".to_owned()).or_insert_with(|| Object::new().into()) {
+                        if let Value::Object(work) = values.get_or_insert_with("work", || Object::new().into()) {
                             work.insert((*algorithm).to_owned(), value);
                         }
                         continue;
