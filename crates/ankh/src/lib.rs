@@ -9,7 +9,7 @@ mod ciphertext;
 pub mod derive;
 pub mod files;
 pub mod filter;
-mod hashwx;
+pub mod hashwx;
 pub mod json;
 pub mod key;
 pub mod kind;

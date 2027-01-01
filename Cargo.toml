@@ -161,6 +161,7 @@ lmdb-master-sys          = { path = "vendor/lmdb-master-sys" }
 cc = "1"
 
 [dev-dependencies]
+memchr = "2"
 rand = "0.10.3"
 tempfile = "3.27.0"
 # Certificates' validity, for rcgen.

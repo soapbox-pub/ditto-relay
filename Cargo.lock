@@ -1452,6 +1452,7 @@ dependencies = [
  "instant-acme",
  "libc",
  "lmdb-master-sys",
+ "memchr",
  "memmap2",
  "mimalloc",
  "rand 0.10.3",

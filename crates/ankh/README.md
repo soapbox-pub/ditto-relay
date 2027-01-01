@@ -42,6 +42,7 @@ The vectors are of the commit in [`vectors/COMMIT`](vectors/COMMIT).
 | `kind` | Definitions of kinds, and checking records against them |
 | `pattern` | I-Regexps, in linear time |
 | `record` | Records, their proofs of work and signatures, and requests to publish |
+| `hashwx` | The hash that proofs of work are made with |
 | `filter`, `query`, `text` | Filters, queries and searches: reading, checking and matching them |
 | `auth` | Who a request is from |
 | `push` | Registering for push notifications, and sending them |
